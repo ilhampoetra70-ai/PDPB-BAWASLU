@@ -67,11 +67,12 @@ pip install openpyxl beautifulsoup4 matplotlib reportlab python-docx
 
 ## 💻 Cara Menjalankan
 
-### Cara 1: Menggunakan File Batch (Rekomendasi untuk Windows)
+### Cara 1: Menggunakan File Batch (Otomatis & Sangat Direkomendasikan)
 Cukup klik dua kali berkas:
 ```text
 Jalankan_Aplikasi_PDPB.bat
 ```
+> **Catatan Portabilitas Komputer Baru**: Skrip `.bat` ini telah dilengkapi fitur *auto-bootstrap*. Apabila repositori ini diunduh di komputer lain yang belum memiliki pustaka dependensi, skrip akan secara otomatis mendeteksi, mengunduh, dan memasang seluruh paket yang diperlukan (`pip install -r requirements.txt`) sebelum membuka aplikasi secara mulus.
 
 ### Cara 2: Melalui Terminal / Command Prompt
 ```bash

@@ -11,6 +11,9 @@ import tempfile
 import email
 import math
 import glob
+import json
+import copy
+from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from bs4 import BeautifulSoup
@@ -369,11 +372,23 @@ def calculate_ols_regression(x_vals, y_vals):
 
 
 def parse_dataset_summary(file_path):
-    """Membaca dan merangkum metrik lengkap satu file Sidalih untuk keperluan komparasi dinamis."""
-    meta, tbls = parse_sidalih_file(file_path)
-    data = extract_sidalih_tables(tbls)
-    period_lbl = detect_sidalih_period(file_path, meta)
-    sort_k = get_period_sort_key(period_lbl, file_path)
+    """Membaca dan merangkum metrik lengkap satu file Sidalih (.mhtml / .html) atau Snapshot Berkas Revisi (.pdpb / .json) untuk keperluan komparasi dinamis."""
+    if file_path.lower().endswith(('.pdpb', '.json')):
+        with open(file_path, 'r', encoding='utf-8') as f:
+            snapshot = json.load(f)
+        meta = {
+            'tahapan': snapshot.get('periode', ''),
+            'periode': snapshot.get('periode', ''),
+            'title': snapshot.get('label', '')
+        }
+        data = snapshot.get('extracted_data', {})
+        period_lbl = snapshot.get('label', f"Revisi {detect_sidalih_period(file_path, meta)}")
+        sort_k = get_period_sort_key(period_lbl, file_path)
+    else:
+        meta, tbls = parse_sidalih_file(file_path)
+        data = extract_sidalih_tables(tbls)
+        period_lbl = detect_sidalih_period(file_path, meta)
+        sort_k = get_period_sort_key(period_lbl, file_path)
 
     total_kpu = sum(d.get('total', 0) for d in data['aktif'].values())
     tot_lk = sum(d.get('lk', 0) for d in data['aktif'].values())
@@ -524,6 +539,12 @@ class PDPBConverterApp:
         self.summary_stats = {}
         self.canvas_dashboard = None
 
+        # State Data Revisi / Koreksi Pasca-Pleno
+        self.raw_extracted_data = None
+        self.raw_pemilih_awal_dict = None
+        self.correction_history = []
+        self.is_data_revised = False
+
         # Data State untuk Komparasi & Prediksi Timeline Multi-Periode
         self.timeline_datasets = []
         self.active_timeline_slice = []
@@ -568,24 +589,30 @@ class PDPBConverterApp:
         f_row = ttk.Frame(ctrl_frame)
         f_row.pack(fill=tk.X, pady=2)
 
-        ttk.Label(f_row, text="File Sidalih KPU (.mhtml / .html):", width=28, font=('Arial', 9, 'bold')).pack(side=tk.LEFT)
+        ttk.Label(f_row, text="File Sidalih / Snapshot (.mhtml / .pdpb):", width=32, font=('Arial', 9, 'bold')).pack(side=tk.LEFT)
         self.file_entry = ttk.Entry(f_row, font=('Arial', 9))
         self.file_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
 
         btn_browse = ttk.Button(f_row, text="Pilih File...", command=self.browse_sidalih_file)
         btn_browse.pack(side=tk.LEFT)
 
-        # Baris 2: Periode & Baseline
+        # Baris 2: Periode, Baseline & Koreksi Pasca-Pleno
         p_row = ttk.Frame(ctrl_frame)
         p_row.pack(fill=tk.X, pady=(4, 2))
 
-        ttk.Label(p_row, text="Periode Penetapan Form A:", width=28, font=('Arial', 9)).pack(side=tk.LEFT)
+        ttk.Label(p_row, text="Periode Penetapan Form A:", width=32, font=('Arial', 9)).pack(side=tk.LEFT)
         self.periode_entry = ttk.Entry(p_row, font=('Arial', 9))
         self.periode_entry.insert(0, "Triwulan III Tahun 2026 (Bulan September 2026)")
         self.periode_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
 
-        btn_edit_baseline = ttk.Button(p_row, text="Atur Pemilih Awal (TW Sebelumnya)...", command=self.open_baseline_editor)
-        btn_edit_baseline.pack(side=tk.LEFT)
+        btn_edit_baseline = ttk.Button(p_row, text="Atur Pemilih Awal...", command=self.open_baseline_editor)
+        btn_edit_baseline.pack(side=tk.LEFT, padx=(0, 4))
+
+        btn_koreksi = ttk.Button(p_row, text="✏️ Koreksi Pasca-Pleno...", command=self.open_koreksi_editor)
+        btn_koreksi.pack(side=tk.LEFT, padx=4)
+
+        btn_snapshot = ttk.Button(p_row, text="💾 Simpan Snapshot (.pdpb)...", command=self.save_revision_snapshot)
+        btn_snapshot.pack(side=tk.LEFT, padx=4)
 
         # 3. Bottom Action Bar (Packed FIRST with side=BOTTOM so it is NEVER squished by the tabs/canvas!)
         bottom_frame = tk.Frame(self.root, bg='#EAEFF5', padx=15, pady=8, highlightbackground='#CCD6E0', highlightthickness=1)
@@ -756,8 +783,30 @@ class PDPBConverterApp:
 
     def setup_tab_forma(self):
         f = self.tab_forma
+
+        # Toolbar Form A
+        tb_forma = ttk.Frame(f, padding="6 6")
+        tb_forma.pack(side=tk.TOP, fill=tk.X)
+
+        ttk.Label(tb_forma, text="Tabel Rekonsiliasi Form A vs Sidalih KPU", font=('Arial', 9, 'bold')).pack(side=tk.LEFT, padx=(4, 15))
+
+        btn_koreksi_fa = ttk.Button(tb_forma, text="✏️ Koreksi Pasca-Pleno...", command=self.open_koreksi_editor)
+        btn_koreksi_fa.pack(side=tk.LEFT, padx=3)
+
+        btn_snapshot_fa = ttk.Button(tb_forma, text="💾 Simpan Snapshot (.pdpb)...", command=self.save_revision_snapshot)
+        btn_snapshot_fa.pack(side=tk.LEFT, padx=3)
+
+        btn_reset_fa = ttk.Button(tb_forma, text="🔄 Reset ke Data Asli Sidalih", command=self.reset_to_raw_data)
+        btn_reset_fa.pack(side=tk.LEFT, padx=3)
+
+        lbl_hint = ttk.Label(tb_forma, text="*Klik ganda baris kecamatan untuk mengoreksi angka", font=('Arial', 8, 'italic'), foreground='#555555')
+        lbl_hint.pack(side=tk.RIGHT, padx=4)
+
+        tree_container = ttk.Frame(f)
+        tree_container.pack(fill=tk.BOTH, expand=True)
+
         cols = ('No', 'Kecamatan', 'Pemilih Awal', 'Meninggal', 'Ganda', 'Pindah', 'Total TMS', 'Pemilih Baru', 'Hasil Form A', 'KPU Aktif', 'Selisih', 'Status')
-        self.tree_forma = ttk.Treeview(f, columns=cols, show='headings', height=14)
+        self.tree_forma = ttk.Treeview(tree_container, columns=cols, show='headings', height=14)
 
         col_widths = {
             'No': 45, 'Kecamatan': 140, 'Pemilih Awal': 95, 'Meninggal': 70, 'Ganda': 60,
@@ -769,7 +818,7 @@ class PDPBConverterApp:
             self.tree_forma.heading(c, text=c)
             self.tree_forma.column(c, width=col_widths.get(c, 80), anchor='center' if c in ('No', 'Selisih', 'Status') else ('w' if c == 'Kecamatan' else 'e'))
 
-        sb = ttk.Scrollbar(f, orient='vertical', command=self.tree_forma.yview)
+        sb = ttk.Scrollbar(tree_container, orient='vertical', command=self.tree_forma.yview)
         self.tree_forma.configure(yscrollcommand=sb.set)
 
         self.tree_forma.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -778,6 +827,17 @@ class PDPBConverterApp:
         self.tree_forma.tag_configure('match', background='#EAF7EA')
         self.tree_forma.tag_configure('diff', background='#FDEAEA', foreground='#A80000')
         self.tree_forma.tag_configure('total', font=('Arial', 9, 'bold'), background='#E8E8E8')
+
+        def on_forma_double_click(event):
+            selected = self.tree_forma.selection()
+            if selected:
+                item = self.tree_forma.item(selected[0])
+                vals = item.get('values', [])
+                if len(vals) >= 2 and vals[1] != 'JUMLAH TOTAL':
+                    kec_name = vals[1]
+                    self.open_koreksi_editor(default_kec=kec_name)
+
+        self.tree_forma.bind('<Double-1>', on_forma_double_click)
 
     def setup_tab_tms(self):
         f = self.tab_tms
@@ -1158,7 +1218,7 @@ class PDPBConverterApp:
         """Memindai folder kerja secara otomatis untuk mendeteksi semua berkas Sidalih dan memuatnya ke timeline."""
         target_dir = os.path.dirname(self.current_file) if self.current_file and os.path.exists(self.current_file) else os.getcwd()
         found_files = []
-        for ext in ('*.mhtml', '*.html', '*.htm'):
+        for ext in ('*.mhtml', '*.html', '*.htm', '*.pdpb'):
             found_files.extend(glob.glob(os.path.join(target_dir, ext)))
 
         added = 0
@@ -1745,13 +1805,22 @@ class PDPBConverterApp:
 
     def browse_sidalih_file(self):
         fn = filedialog.askopenfilename(
-            title="Pilih File Sidalih KPU",
-            filetypes=[("File MHTML / HTML", "*.mhtml *.html *.htm"), ("Semua File", "*.*")]
+            title="Pilih File Sidalih KPU atau Snapshot Revisi",
+            filetypes=[
+                ("Semua Berkas PDPB & Sidalih", "*.mhtml *.html *.htm *.pdpb *.json"),
+                ("Snapshot Berkas Revisi (*.pdpb)", "*.pdpb"),
+                ("File MHTML / HTML Sidalih", "*.mhtml *.html *.htm"),
+                ("Semua File (*.*)", "*.*")
+            ]
         )
         if fn:
             self.load_sidalih_file(fn)
 
     def load_sidalih_file(self, fn):
+        if fn.lower().endswith(('.pdpb', '.json')):
+            self.load_revision_snapshot(fn)
+            return
+
         self.current_file = fn
         self.file_entry.delete(0, tk.END)
         self.file_entry.insert(0, fn)
@@ -1760,6 +1829,12 @@ class PDPBConverterApp:
             meta, tbls = parse_sidalih_file(fn)
             self.parsed_metadata = meta
             self.extracted_data = extract_sidalih_tables(tbls)
+
+            # Simpan data mentah asli Sidalih untuk perbandingan dan rollback
+            self.raw_extracted_data = copy.deepcopy(self.extracted_data)
+            self.raw_pemilih_awal_dict = copy.deepcopy(self.pemilih_awal_dict)
+            self.correction_history = []
+            self.is_data_revised = False
 
             if meta.get('tahapan'):
                 self.periode_entry.delete(0, tk.END)
@@ -1890,6 +1965,710 @@ class PDPBConverterApp:
             dlg.destroy()
 
         ttk.Button(b_f, text="Simpan & Tutup", command=save_and_close, style='Primary.TButton').pack(side=tk.RIGHT)
+
+    def open_koreksi_editor(self, default_kec=None):
+        """Membuka dialog interaktif untuk mengoreksi angka per kecamatan pasca-pleno KPU."""
+        if not self.extracted_data:
+            messagebox.showwarning("Peringatan", "Harap muat file Sidalih atau Snapshot terlebih dahulu sebelum melakukan koreksi!")
+            return
+
+        if not self.raw_extracted_data:
+            self.raw_extracted_data = copy.deepcopy(self.extracted_data)
+            self.raw_pemilih_awal_dict = copy.deepcopy(self.pemilih_awal_dict)
+
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Modul Koreksi Data Pasca-Pleno (Tindak Lanjut Saran Perbaikan Bawaslu)")
+        dlg.geometry("1060x730")
+        dlg.minsize(980, 680)
+        dlg.transient(self.root)
+        dlg.grab_set()
+
+        # Header Frame
+        hdr_f = tk.Frame(dlg, bg='#003366', padx=14, pady=10)
+        hdr_f.pack(fill=tk.X)
+        tk.Label(
+            hdr_f, text="✏️ MODUL KOREKSI DATA PASCA-PLENO & TINDAK LANJUT SARAN PERBAIKAN",
+            font=('Arial', 12, 'bold'), fg='#FFFFFF', bg='#003366'
+        ).pack(anchor='w')
+        tk.Label(
+            hdr_f,
+            text="Gunakan modul ini jika KPU menindaklanjuti Saran Perbaikan Bawaslu atau mengubah angka pada Pleno Rekapitulasi setelah portal Sidalih ditutup.\nSeluruh kalkulasi Form A, analisis statistik, dan grafik akan diperbarui secara otomatis.",
+            font=('Arial', 8), fg='#DDEEFF', bg='#003366', justify=tk.LEFT
+        ).pack(anchor='w', pady=(2, 0))
+
+        # Kontainer Utama
+        main_body = ttk.Frame(dlg, padding="10 8")
+        main_body.pack(fill=tk.BOTH, expand=True)
+
+        # Baris Pemilihan Kecamatan
+        top_sel_f = ttk.Frame(main_body)
+        top_sel_f.pack(fill=tk.X, pady=(0, 8))
+
+        ttk.Label(top_sel_f, text="Pilih Kecamatan:", font=('Arial', 10, 'bold')).pack(side=tk.LEFT, padx=(0, 6))
+        kec_names = [k for k, _ in DEFAULT_KECAMATAN]
+        selected_kec_var = tk.StringVar()
+        cb_kec = ttk.Combobox(top_sel_f, textvariable=selected_kec_var, values=kec_names, state='readonly', width=22, font=('Arial', 10))
+        cb_kec.pack(side=tk.LEFT, padx=(0, 15))
+
+        lbl_status_badge = tk.Label(top_sel_f, text="[Data Asli Sidalih]", font=('Arial', 9, 'bold'), fg='#006600', bg='#EAF7EA', padx=8, pady=2, relief=tk.SOLID, bd=1)
+        lbl_status_badge.pack(side=tk.LEFT)
+
+        lbl_quick_hint = ttk.Label(top_sel_f, text="*Klik baris pada tabel di bawah untuk berpindah kecamatan dengan cepat", font=('Arial', 8, 'italic'), foreground='#666666')
+        lbl_quick_hint.pack(side=tk.RIGHT)
+
+        # Area Editor (Kiri: Form Input dalam Tab, Kanan: Card Rekonsiliasi Real-Time)
+        mid_f = ttk.Frame(main_body)
+        mid_f.pack(fill=tk.BOTH, expand=True)
+
+        # Kolom Kiri: Notebook Tab Form Input
+        nb_input = ttk.Notebook(mid_f)
+        nb_input.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 10))
+
+        tab_utama = ttk.Frame(nb_input, padding="10 8")
+        tab_tms_dis = ttk.Frame(nb_input, padding="10 8")
+        nb_input.add(tab_utama, text="1. Form A & Sidalih Aktif")
+        nb_input.add(tab_tms_dis, text="2. Rincian 8 TMS & Disabilitas")
+
+        # --- TAB 1: FORM A & REKAP KPU AKTIF ---
+        # Group 1: Pemilih Awal & Sidalih Aktif
+        grp_awal = ttk.LabelFrame(tab_utama, text=" Pemilih Awal (TW Lalu) & Sidalih Aktif KPU ", padding="8 6")
+        grp_awal.pack(fill=tk.X, pady=(0, 6))
+
+        ttk.Label(grp_awal, text="Pemilih Awal (BA Periode Lalu):", font=('Arial', 9)).grid(row=0, column=0, sticky='w', pady=2)
+        ent_c3 = ttk.Entry(grp_awal, width=14, font=('Arial', 9))
+        ent_c3.grid(row=0, column=1, sticky='w', padx=(6, 20), pady=2)
+
+        ttk.Label(grp_awal, text="Jumlah TPS:", font=('Arial', 9)).grid(row=0, column=2, sticky='w', pady=2)
+        ent_tps = ttk.Entry(grp_awal, width=10, font=('Arial', 9))
+        ent_tps.grid(row=0, column=3, sticky='w', padx=(6, 0), pady=2)
+
+        ttk.Label(grp_awal, text="KPU Aktif (Laki-laki / LK):", font=('Arial', 9)).grid(row=1, column=0, sticky='w', pady=2)
+        ent_aktif_lk = ttk.Entry(grp_awal, width=14, font=('Arial', 9))
+        ent_aktif_lk.grid(row=1, column=1, sticky='w', padx=(6, 20), pady=2)
+
+        ttk.Label(grp_awal, text="KPU Aktif (Perempuan / PR):", font=('Arial', 9)).grid(row=1, column=2, sticky='w', pady=2)
+        ent_aktif_pr = ttk.Entry(grp_awal, width=14, font=('Arial', 9))
+        ent_aktif_pr.grid(row=1, column=3, sticky='w', padx=(6, 0), pady=2)
+
+        ttk.Label(grp_awal, text="Total KPU Aktif (LK + PR):", font=('Arial', 9, 'bold')).grid(row=2, column=0, sticky='w', pady=2)
+        lbl_aktif_total = ttk.Label(grp_awal, text="0", font=('Arial', 9, 'bold'), foreground='#003366')
+        lbl_aktif_total.grid(row=2, column=1, sticky='w', padx=6, pady=2)
+
+        # Group 2: Pemilih Baru & Ubah Data
+        grp_baru = ttk.LabelFrame(tab_utama, text=" Pemilih Baru & Perbaikan Data (Ubah Data) ", padding="8 6")
+        grp_baru.pack(fill=tk.X, pady=(0, 6))
+
+        ttk.Label(grp_baru, text="Pemilih Baru (LK):", font=('Arial', 9)).grid(row=0, column=0, sticky='w', pady=2)
+        ent_baru_lk = ttk.Entry(grp_baru, width=14, font=('Arial', 9))
+        ent_baru_lk.grid(row=0, column=1, sticky='w', padx=(6, 20), pady=2)
+
+        ttk.Label(grp_baru, text="Pemilih Baru (PR):", font=('Arial', 9)).grid(row=0, column=2, sticky='w', pady=2)
+        ent_baru_pr = ttk.Entry(grp_baru, width=14, font=('Arial', 9))
+        ent_baru_pr.grid(row=0, column=3, sticky='w', padx=(6, 0), pady=2)
+
+        ttk.Label(grp_baru, text="Total Pemilih Baru:", font=('Arial', 9, 'bold')).grid(row=1, column=0, sticky='w', pady=2)
+        lbl_baru_total = ttk.Label(grp_baru, text="0", font=('Arial', 9, 'bold'), foreground='#006600')
+        lbl_baru_total.grid(row=1, column=1, sticky='w', padx=6, pady=2)
+
+        ttk.Label(grp_baru, text="Ubah Data (LK):", font=('Arial', 9)).grid(row=2, column=0, sticky='w', pady=2)
+        ent_ubah_lk = ttk.Entry(grp_baru, width=14, font=('Arial', 9))
+        ent_ubah_lk.grid(row=2, column=1, sticky='w', padx=(6, 20), pady=2)
+
+        ttk.Label(grp_baru, text="Ubah Data (PR):", font=('Arial', 9)).grid(row=2, column=2, sticky='w', pady=2)
+        ent_ubah_pr = ttk.Entry(grp_baru, width=14, font=('Arial', 9))
+        ent_ubah_pr.grid(row=2, column=3, sticky='w', padx=(6, 0), pady=2)
+
+        ttk.Label(grp_baru, text="Total Ubah Data:", font=('Arial', 9, 'bold')).grid(row=3, column=0, sticky='w', pady=2)
+        lbl_ubah_total = ttk.Label(grp_baru, text="0", font=('Arial', 9, 'bold'), foreground='#555555')
+        lbl_ubah_total.grid(row=3, column=1, sticky='w', padx=6, pady=2)
+
+        # Group 3: Dasar Berita Acara / Catatan
+        grp_catatan = ttk.LabelFrame(tab_utama, text=" Catatan Dasar Koreksi / Nomor Berita Acara ", padding="8 6")
+        grp_catatan.pack(fill=tk.X, pady=(0, 2))
+
+        ttk.Label(grp_catatan, text="Keterangan Dasar Perubahan (Saran Perbaikan / BA Pleno):", font=('Arial', 8, 'italic')).pack(anchor='w')
+        ent_catatan = ttk.Entry(grp_catatan, font=('Arial', 9))
+        ent_catatan.pack(fill=tk.X, pady=2)
+
+        # --- TAB 2: RINCIAN TMS & DISABILITAS ---
+        # Group TMS (8 Kategori)
+        grp_tms = ttk.LabelFrame(tab_tms_dis, text=" Rincian 8 Kategori Pemilih TMS (Tidak Memenuhi Syarat) ", padding="8 6")
+        grp_tms.pack(fill=tk.X, pady=(0, 6))
+
+        tms_field_names = [
+            ("Meninggal:", "meninggal"),
+            ("Ganda:", "ganda"),
+            ("Di Bawah Umur:", "umur"),
+            ("Pindah Domisili:", "pindah"),
+            ("WNA:", "wna"),
+            ("TNI:", "tni"),
+            ("Polri:", "polri"),
+            ("TPS Tidak Sesuai:", "tps")
+        ]
+        tms_entries = []
+        for i, (label_tms, _) in enumerate(tms_field_names):
+            r = i // 2
+            c_label = (i % 2) * 2
+            c_entry = c_label + 1
+            ttk.Label(grp_tms, text=label_tms, font=('Arial', 9)).grid(row=r, column=c_label, sticky='w', pady=2)
+            e = ttk.Entry(grp_tms, width=12, font=('Arial', 9))
+            e.grid(row=r, column=c_entry, sticky='w', padx=(4, 15), pady=2)
+            tms_entries.append(e)
+
+        ttk.Label(grp_tms, text="Total TMS (Semua Kategori):", font=('Arial', 9, 'bold')).grid(row=4, column=0, columnspan=2, sticky='w', pady=4)
+        lbl_tms_total = ttk.Label(grp_tms, text="0", font=('Arial', 9, 'bold'), foreground='#A80000')
+        lbl_tms_total.grid(row=4, column=2, sticky='w', pady=4)
+
+        # Group Disabilitas (6 Kategori)
+        grp_dis = ttk.LabelFrame(tab_tms_dis, text=" Rincian 6 Kategori Pemilih Disabilitas (Opsional) ", padding="8 6")
+        grp_dis.pack(fill=tk.X, pady=(0, 2))
+
+        dis_field_names = ["Fisik:", "Intelektual:", "Mental:", "Sensorik Wicara:", "Sensorik Rungu:", "Sensorik Netra:"]
+        dis_entries = []
+        for i, label_dis in enumerate(dis_field_names):
+            r = i // 2
+            c_label = (i % 2) * 2
+            c_entry = c_label + 1
+            ttk.Label(grp_dis, text=label_dis, font=('Arial', 9)).grid(row=r, column=c_label, sticky='w', pady=2)
+            e = ttk.Entry(grp_dis, width=12, font=('Arial', 9))
+            e.grid(row=r, column=c_entry, sticky='w', padx=(4, 15), pady=2)
+            dis_entries.append(e)
+
+        ttk.Label(grp_dis, text="Total Disabilitas:", font=('Arial', 9, 'bold')).grid(row=3, column=0, columnspan=2, sticky='w', pady=4)
+        lbl_dis_total = ttk.Label(grp_dis, text="0", font=('Arial', 9, 'bold'), foreground='#003366')
+        lbl_dis_total.grid(row=3, column=2, sticky='w', pady=4)
+
+        # --- KOLOM KANAN: CARD REKONSILIASI REAL-TIME & AKSI KECAMATAN ---
+        right_card = tk.LabelFrame(mid_f, text=" 📐 Simulasi Rekonsiliasi Form A (Live) ", font=('Arial', 9, 'bold'), padx=10, pady=10, bg='#F8F9FA')
+        right_card.pack(side=tk.RIGHT, fill=tk.BOTH, expand=False)
+        right_card.config(width=340)
+
+        lbl_live_kec = tk.Label(right_card, text="KECAMATAN", font=('Arial', 11, 'bold'), fg='#003366', bg='#F8F9FA')
+        lbl_live_kec.pack(anchor='w', pady=(0, 8))
+
+        f_calc = tk.Frame(right_card, bg='#FFFFFF', relief=tk.SOLID, bd=1, padx=10, pady=8)
+        f_calc.pack(fill=tk.X, pady=(0, 10))
+
+        def make_calc_row(parent, lbl_txt, val_txt="", fg_color="#333333", is_bold=False):
+            f_r = tk.Frame(parent, bg='#FFFFFF')
+            f_r.pack(fill=tk.X, pady=1)
+            f_style = ('Arial', 9, 'bold') if is_bold else ('Arial', 9)
+            l = tk.Label(f_r, text=lbl_txt, font=f_style, fg=fg_color, bg='#FFFFFF')
+            l.pack(side=tk.LEFT)
+            v = tk.Label(f_r, text=val_txt, font=f_style, fg=fg_color, bg='#FFFFFF')
+            v.pack(side=tk.RIGHT)
+            return v
+
+        v_c3 = make_calc_row(f_calc, "(+) Pemilih Awal (TW Lalu):", "0")
+        v_tms = make_calc_row(f_calc, "(-) Total TMS:", "0", fg_color="#A80000")
+        v_baru = make_calc_row(f_calc, "(+) Total Pemilih Baru:", "0", fg_color="#006600")
+
+        div1 = tk.Frame(f_calc, height=1, bg='#CCCCCC')
+        div1.pack(fill=tk.X, pady=4)
+
+        v_forma = make_calc_row(f_calc, "(=) Hasil Form A (Hitungan BA):", "0", fg_color="#003366", is_bold=True)
+        v_kpu = make_calc_row(f_calc, "(S) Sidalih KPU Aktif:", "0", fg_color="#333333", is_bold=True)
+
+        div2 = tk.Frame(f_calc, height=1, bg='#CCCCCC')
+        div2.pack(fill=tk.X, pady=4)
+
+        v_diff = make_calc_row(f_calc, "(Δ) Selisih (KPU - Form A):", "0", is_bold=True)
+
+        lbl_match_badge = tk.Label(
+            right_card, text="KLOP (Sinkron)", font=('Arial', 11, 'bold'),
+            fg='#006600', bg='#EAF7EA', padx=10, pady=5, relief=tk.SOLID, bd=1
+        )
+        lbl_match_badge.pack(fill=tk.X, pady=(0, 10))
+
+        btn_apply_kec = tk.Button(
+            right_card, text="✅ Terapkan Koreksi Kecamatan Ini", font=('Arial', 9, 'bold'),
+            bg='#003366', fg='#FFFFFF', activebackground='#004080', activeforeground='#FFFFFF',
+            relief=tk.RAISED, bd=2, pady=5, cursor='hand2'
+        )
+        btn_apply_kec.pack(fill=tk.X, pady=(0, 4))
+
+        btn_reset_kec = tk.Button(
+            right_card, text="🔄 Reset Kecamatan Ini ke Data Asli", font=('Arial', 8),
+            bg='#E8E8E8', fg='#333333', relief=tk.GROOVE, pady=3, cursor='hand2'
+        )
+        btn_reset_kec.pack(fill=tk.X, pady=(0, 4))
+
+        lbl_save_status = tk.Label(right_card, text="", font=('Arial', 8, 'italic'), fg='#006600', bg='#F8F9FA')
+        lbl_save_status.pack(fill=tk.X)
+
+        # Bagian Bawah: Ringkasan Tabel 12 Kecamatan
+        bot_frame = ttk.Frame(main_body)
+        bot_frame.pack(fill=tk.BOTH, expand=True, pady=(10, 4))
+
+        ttk.Label(bot_frame, text="Status Rekonsiliasi 12 Kecamatan Seluruh Wilayah:", font=('Arial', 9, 'bold')).pack(anchor='w', pady=(0, 2))
+
+        cols_ov = ('No', 'Kecamatan', 'Pemilih Awal', 'Total TMS', 'Total Baru', 'Hasil Form A', 'KPU Aktif', 'Selisih', 'Status Form A', 'Status Revisi')
+        tree_ov = ttk.Treeview(bot_frame, columns=cols_ov, show='headings', height=5)
+
+        widths_ov = {
+            'No': 35, 'Kecamatan': 130, 'Pemilih Awal': 95, 'Total TMS': 80,
+            'Total Baru': 85, 'Hasil Form A': 100, 'KPU Aktif': 95,
+            'Selisih': 65, 'Status Form A': 90, 'Status Revisi': 100
+        }
+        for c in cols_ov:
+            tree_ov.heading(c, text=c)
+            tree_ov.column(c, width=widths_ov.get(c, 80), anchor='center' if c in ('No', 'Selisih', 'Status Form A', 'Status Revisi') else ('w' if c == 'Kecamatan' else 'e'))
+
+        sb_ov = ttk.Scrollbar(bot_frame, orient='vertical', command=tree_ov.yview)
+        tree_ov.configure(yscrollcommand=sb_ov.set)
+        tree_ov.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        sb_ov.pack(side=tk.RIGHT, fill=tk.Y)
+
+        tree_ov.tag_configure('match', background='#FFFFFF')
+        tree_ov.tag_configure('diff', background='#FDEAEA', foreground='#A80000')
+        tree_ov.tag_configure('revised', background='#EBF3FB')
+
+        # Action Bar Paling Bawah
+        bbar = ttk.Frame(dlg, padding="10 8")
+        bbar.pack(fill=tk.X)
+
+        btn_save_snap = ttk.Button(bbar, text="💾 Simpan Snapshot Berkas Revisi (.pdpb)...", command=self.save_revision_snapshot)
+        btn_save_snap.pack(side=tk.LEFT, padx=(0, 6))
+
+        btn_add_tl = ttk.Button(bbar, text="📈 Daftarkan ke Timeline Komparasi", command=self.register_revision_to_timeline)
+        btn_add_tl.pack(side=tk.LEFT, padx=(0, 6))
+
+        def reset_all_in_dlg():
+            self.reset_to_raw_data()
+            populate_kec_data(selected_kec_var.get())
+            refresh_tree_ov()
+
+        btn_reset_all = ttk.Button(bbar, text="🔄 Reset Semua ke Asli Sidalih", command=reset_all_in_dlg)
+        btn_reset_all.pack(side=tk.LEFT, padx=(0, 6))
+
+        def close_dialog():
+            self.render_all_tables()
+            dlg.destroy()
+
+        btn_close = ttk.Button(bbar, text="✅ Selesai & Perbarui Tampilan", command=close_dialog, style='Primary.TButton')
+        btn_close.pack(side=tk.RIGHT)
+
+        # Logika Helper Kalkulasi dan Pengisian Form
+        def get_clean_int(val, default=0):
+            try:
+                s = str(val).replace(',', '').strip()
+                return int(s) if s else default
+            except ValueError:
+                return default
+
+        def update_live_calc(event=None):
+            kec = selected_kec_var.get()
+            lbl_live_kec.config(text=f"KECAMATAN: {kec}")
+
+            c3_val = get_clean_int(ent_c3.get())
+
+            tms_vals = [get_clean_int(e.get()) for e in tms_entries]
+            tms_sum = sum(tms_vals)
+            lbl_tms_total.config(text=f"{tms_sum:,}")
+
+            b_lk = get_clean_int(ent_baru_lk.get())
+            b_pr = get_clean_int(ent_baru_pr.get())
+            baru_sum = b_lk + b_pr
+            lbl_baru_total.config(text=f"{baru_sum:,}")
+
+            u_lk = get_clean_int(ent_ubah_lk.get())
+            u_pr = get_clean_int(ent_ubah_pr.get())
+            ubah_sum = u_lk + u_pr
+            lbl_ubah_total.config(text=f"{ubah_sum:,}")
+
+            a_lk = get_clean_int(ent_aktif_lk.get())
+            a_pr = get_clean_int(ent_aktif_pr.get())
+            aktif_sum = a_lk + a_pr
+            lbl_aktif_total.config(text=f"{aktif_sum:,}")
+
+            dis_vals = [get_clean_int(e.get()) for e in dis_entries]
+            dis_sum = sum(dis_vals)
+            lbl_dis_total.config(text=f"{dis_sum:,}")
+
+            hasil_fa = c3_val - tms_sum + baru_sum
+            diff = aktif_sum - hasil_fa
+
+            v_c3.config(text=f"{c3_val:,}")
+            v_tms.config(text=f"- {tms_sum:,}")
+            v_baru.config(text=f"+ {baru_sum:,}")
+            v_forma.config(text=f"{hasil_fa:,}")
+            v_kpu.config(text=f"{aktif_sum:,}")
+
+            if diff == 0:
+                v_diff.config(text="0 (Sinkron)", fg="#006600")
+                lbl_match_badge.config(text="KLOP (Sinkron)", fg="#006600", bg="#EAF7EA")
+            else:
+                v_diff.config(text=f"{diff:+d}", fg="#A80000")
+                lbl_match_badge.config(text=f"SELISIH ({diff:+d})", fg="#A80000", bg="#FDEAEA")
+
+        def populate_kec_data(kec):
+            if not kec:
+                return
+            selected_kec_var.set(kec)
+
+            c3_val = self.pemilih_awal_dict.get(kec, 0)
+            ent_c3.delete(0, tk.END)
+            ent_c3.insert(0, str(c3_val))
+
+            a_info = self.extracted_data.get('aktif', {}).get(kec, {})
+            ent_aktif_lk.delete(0, tk.END)
+            ent_aktif_lk.insert(0, str(a_info.get('lk', 0)))
+            ent_aktif_pr.delete(0, tk.END)
+            ent_aktif_pr.insert(0, str(a_info.get('pr', 0)))
+            ent_tps.delete(0, tk.END)
+            ent_tps.insert(0, str(a_info.get('tps', 0)))
+
+            bu_info = self.extracted_data.get('baru_ubah', {}).get(kec, {})
+            ent_baru_lk.delete(0, tk.END)
+            ent_baru_lk.insert(0, str(bu_info.get('baru_lk', 0)))
+            ent_baru_pr.delete(0, tk.END)
+            ent_baru_pr.insert(0, str(bu_info.get('baru_pr', 0)))
+            ent_ubah_lk.delete(0, tk.END)
+            ent_ubah_lk.insert(0, str(bu_info.get('ubah_lk', 0)))
+            ent_ubah_pr.delete(0, tk.END)
+            ent_ubah_pr.insert(0, str(bu_info.get('ubah_pr', 0)))
+
+            tms_list = self.extracted_data.get('tms', {}).get(kec, [0]*9)
+            for i, ent in enumerate(tms_entries):
+                ent.delete(0, tk.END)
+                ent.insert(0, str(tms_list[i] if i < len(tms_list) else 0))
+
+            dis_list = self.extracted_data.get('disabilitas', {}).get(kec, [0]*7)
+            for i, ent in enumerate(dis_entries):
+                ent.delete(0, tk.END)
+                ent.insert(0, str(dis_list[i] if i < len(dis_list) else 0))
+
+            ent_catatan.delete(0, tk.END)
+            matching_hist = [h for h in self.correction_history if h.get('kecamatan') == kec]
+            if matching_hist:
+                ent_catatan.insert(0, matching_hist[-1].get('catatan', ''))
+                lbl_status_badge.config(text="[Koreksi Pasca-Pleno]", fg="#003366", bg="#DDEEFF")
+            else:
+                lbl_status_badge.config(text="[Data Asli Sidalih]", fg="#006600", bg="#EAF7EA")
+
+            lbl_save_status.config(text="")
+            update_live_calc()
+
+        def refresh_tree_ov():
+            for item in tree_ov.get_children():
+                tree_ov.delete(item)
+
+            for idx, (kec, default_val) in enumerate(DEFAULT_KECAMATAN, 1):
+                c3 = self.pemilih_awal_dict.get(kec, default_val)
+                tms_list = self.extracted_data.get('tms', {}).get(kec, [0]*9)
+                tms_sum = sum(tms_list[:8])
+                bu_info = self.extracted_data.get('baru_ubah', {}).get(kec, {})
+                baru_sum = bu_info.get('total_baru', 0)
+                ak_info = self.extracted_data.get('aktif', {}).get(kec, {})
+                aktif_sum = ak_info.get('total', 0)
+
+                fa_res = c3 - tms_sum + baru_sum
+                diff = aktif_sum - fa_res
+                status_fa = "Klop" if diff == 0 else f"{diff:+d}"
+
+                is_revised = any(h.get('kecamatan') == kec for h in self.correction_history)
+                status_rev = "Dikoreksi" if is_revised else "Asli"
+
+                tag = 'diff' if diff != 0 else ('revised' if is_revised else 'match')
+                tree_ov.insert('', tk.END, values=(
+                    idx, kec, f"{c3:,}", f"{tms_sum:,}", f"{baru_sum:,}",
+                    f"{fa_res:,}", f"{aktif_sum:,}", f"{diff:+d}" if diff != 0 else "0",
+                    status_fa, status_rev
+                ), tags=(tag,))
+
+        def apply_current_kec():
+            kec = selected_kec_var.get()
+            if not kec:
+                return
+
+            c3_val = get_clean_int(ent_c3.get())
+            tps_val = get_clean_int(ent_tps.get())
+            a_lk = get_clean_int(ent_aktif_lk.get())
+            a_pr = get_clean_int(ent_aktif_pr.get())
+            a_tot = a_lk + a_pr
+
+            b_lk = get_clean_int(ent_baru_lk.get())
+            b_pr = get_clean_int(ent_baru_pr.get())
+            b_tot = b_lk + b_pr
+            u_lk = get_clean_int(ent_ubah_lk.get())
+            u_pr = get_clean_int(ent_ubah_pr.get())
+            u_tot = u_lk + u_pr
+
+            tms_vals = [get_clean_int(e.get()) for e in tms_entries]
+            tms_tot = sum(tms_vals)
+            tms_full = tms_vals + [tms_tot]
+
+            dis_vals = [get_clean_int(e.get()) for e in dis_entries]
+            dis_tot = sum(dis_vals)
+            dis_full = dis_vals + [dis_tot]
+
+            catatan = ent_catatan.get().strip() or "Koreksi Pasca-Pleno Rekapitulasi"
+
+            self.pemilih_awal_dict[kec] = c3_val
+            self.extracted_data['aktif'][kec] = {'tps': tps_val, 'lk': a_lk, 'pr': a_pr, 'total': a_tot}
+            self.extracted_data['baru_ubah'][kec] = {
+                'baru_lk': b_lk, 'baru_pr': b_pr, 'ubah_lk': u_lk, 'ubah_pr': u_pr,
+                'total_baru': b_tot, 'total_ubah': u_tot
+            }
+            self.extracted_data['tms'][kec] = tms_full
+            self.extracted_data['disabilitas'][kec] = dis_full
+
+            self.correction_history = [h for h in self.correction_history if h.get('kecamatan') != kec]
+            self.correction_history.append({
+                "timestamp": datetime.now().isoformat(),
+                "kecamatan": kec,
+                "catatan": catatan,
+                "pemilih_awal": c3_val,
+                "tms_total": tms_tot,
+                "baru_total": b_tot,
+                "aktif_total": a_tot,
+                "selisih": a_tot - (c3_val - tms_tot + b_tot)
+            })
+            self.is_data_revised = True
+
+            lbl_status_badge.config(text="[Koreksi Pasca-Pleno]", fg="#003366", bg="#DDEEFF")
+            lbl_save_status.config(text=f"✓ Tersimpan untuk {kec}", fg="#006600")
+            refresh_tree_ov()
+            self.render_all_tables()
+            self.status_lbl.config(text=f"Koreksi pasca-pleno diterapkan untuk Kecamatan {kec}.", foreground='#006600')
+
+        btn_apply_kec.config(command=apply_current_kec)
+
+        def reset_current_kec():
+            kec = selected_kec_var.get()
+            if not kec or not self.raw_extracted_data:
+                return
+
+            if kec in self.raw_extracted_data.get('aktif', {}):
+                self.extracted_data['aktif'][kec] = copy.deepcopy(self.raw_extracted_data['aktif'][kec])
+            if kec in self.raw_extracted_data.get('baru_ubah', {}):
+                self.extracted_data['baru_ubah'][kec] = copy.deepcopy(self.raw_extracted_data['baru_ubah'][kec])
+            if kec in self.raw_extracted_data.get('tms', {}):
+                self.extracted_data['tms'][kec] = copy.deepcopy(self.raw_extracted_data['tms'][kec])
+            if kec in self.raw_extracted_data.get('disabilitas', {}):
+                self.extracted_data['disabilitas'][kec] = copy.deepcopy(self.raw_extracted_data['disabilitas'][kec])
+            if self.raw_pemilih_awal_dict and kec in self.raw_pemilih_awal_dict:
+                self.pemilih_awal_dict[kec] = self.raw_pemilih_awal_dict[kec]
+
+            self.correction_history = [h for h in self.correction_history if h.get('kecamatan') != kec]
+            if not self.correction_history:
+                self.is_data_revised = False
+
+            populate_kec_data(kec)
+            refresh_tree_ov()
+            self.render_all_tables()
+            lbl_save_status.config(text=f"✓ Dikembalikan ke data mentah", fg="#555555")
+
+        btn_reset_kec.config(command=reset_current_kec)
+
+        for e in [ent_c3, ent_tps, ent_aktif_lk, ent_aktif_pr, ent_baru_lk, ent_baru_pr, ent_ubah_lk, ent_ubah_pr] + tms_entries + dis_entries:
+            e.bind('<KeyRelease>', update_live_calc)
+
+        cb_kec.bind('<<ComboboxSelected>>', lambda evt: populate_kec_data(selected_kec_var.get()))
+
+        def on_tree_ov_select(event):
+            sel = tree_ov.selection()
+            if sel:
+                item_vals = tree_ov.item(sel[0], 'values')
+                if len(item_vals) >= 2:
+                    kec_clicked = item_vals[1]
+                    populate_kec_data(kec_clicked)
+
+        tree_ov.bind('<<TreeviewSelect>>', on_tree_ov_select)
+
+        target_kec = default_kec if (default_kec and default_kec in kec_names) else kec_names[0]
+        populate_kec_data(target_kec)
+        refresh_tree_ov()
+
+    def save_revision_snapshot(self, fn=None):
+        """Menyimpan data revisi saat ini ke berkas snapshot mandiri (.pdpb / .json)."""
+        if not self.extracted_data:
+            messagebox.showwarning("Peringatan", "Belum ada data untuk disimpan sebagai snapshot!")
+            return
+        if not fn:
+            periode_str = self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else "TW3_2026"
+            safe_p = "".join(c if c.isalnum() else "_" for c in periode_str.split('(')[0].strip())
+            default_name = f"PDPB_Snapshot_Revisi_{safe_p}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdpb"
+            fn = filedialog.asksaveasfilename(
+                title="Simpan Snapshot Berkas Revisi PDPB",
+                initialfile=default_name,
+                defaultextension=".pdpb",
+                filetypes=[("Snapshot PDPB Bawaslu (*.pdpb)", "*.pdpb"), ("File JSON (*.json)", "*.json"), ("Semua File (*.*)", "*.*")]
+            )
+        if not fn:
+            return
+
+        periode = self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else "Triwulan III Tahun 2026"
+        snapshot = {
+            "version": "2.0",
+            "type": "PDPB_REVISION_SNAPSHOT",
+            "timestamp": datetime.now().isoformat(),
+            "periode": periode,
+            "label": f"Revisi Pasca-Pleno {periode.split('(')[0].strip()}",
+            "is_data_revised": self.is_data_revised,
+            "pemilih_awal_dict": self.pemilih_awal_dict,
+            "extracted_data": self.extracted_data,
+            "correction_history": self.correction_history,
+            "audit_note": f"Snapshot revisi PDPB disimpan pada {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}"
+        }
+        try:
+            with open(fn, 'w', encoding='utf-8') as f:
+                json.dump(snapshot, f, indent=2, ensure_ascii=False)
+
+            messagebox.showinfo(
+                "Sukses",
+                f"Snapshot berkas revisi PDPB berhasil disimpan ke:\n{fn}\n\nBerkas ini dapat dibuka kembali kapan saja secara mandiri tanpa memerlukan akses portal web Sidalih."
+            )
+            self.status_lbl.config(text=f"Snapshot revisi tersimpan: {os.path.basename(fn)}", foreground='#006600')
+
+            try:
+                parsed_summary = parse_dataset_summary(fn)
+                abs_fn = os.path.abspath(fn)
+                self.timeline_datasets = [d for d in self.timeline_datasets if os.path.abspath(d.get('file', '')) != abs_fn]
+                self.timeline_datasets.append(parsed_summary)
+                self.timeline_datasets.sort(key=lambda x: x.get('sort_key', (9999, 99)))
+                self.refresh_timeline_ui()
+            except Exception as ex_sync:
+                print(f"Error sinkronisasi snapshot ke timeline: {ex_sync}")
+        except Exception as e:
+            messagebox.showerror("Error", f"Gagal menyimpan berkas snapshot:\n{e}")
+
+    def load_revision_snapshot(self, fn):
+        """Memuat berkas snapshot revisi (.pdpb / .json) ke dalam aplikasi."""
+        try:
+            with open(fn, 'r', encoding='utf-8') as f:
+                snapshot = json.load(f)
+
+            self.current_file = fn
+            self.file_entry.delete(0, tk.END)
+            self.file_entry.insert(0, fn)
+
+            self.extracted_data = snapshot.get('extracted_data', {})
+            self.pemilih_awal_dict = snapshot.get('pemilih_awal_dict', {kec: val for kec, val in DEFAULT_KECAMATAN})
+            self.correction_history = snapshot.get('correction_history', [])
+            self.is_data_revised = snapshot.get('is_data_revised', True)
+
+            if not self.raw_extracted_data:
+                self.raw_extracted_data = copy.deepcopy(self.extracted_data)
+                self.raw_pemilih_awal_dict = copy.deepcopy(self.pemilih_awal_dict)
+
+            periode = snapshot.get('periode', '')
+            if periode and hasattr(self, 'periode_entry'):
+                self.periode_entry.delete(0, tk.END)
+                self.periode_entry.insert(0, periode)
+
+            self.render_all_tables()
+            self.btn_export.config(state=tk.NORMAL, bg='#107C41', fg='#FFFFFF')
+            self.status_lbl.config(
+                text=f"Berhasil memuat Snapshot Revisi: {os.path.basename(fn)} | {len(self.extracted_data.get('aktif', {}))} Kecamatan dimuat.",
+                foreground='#006600'
+            )
+
+            try:
+                parsed_summary = parse_dataset_summary(fn)
+                abs_fn = os.path.abspath(fn)
+                if not any(os.path.abspath(d.get('file', '')) == abs_fn for d in self.timeline_datasets):
+                    self.timeline_datasets.append(parsed_summary)
+                    self.timeline_datasets.sort(key=lambda x: x.get('sort_key', (9999, 99)))
+                self.scan_folder_for_sidalih(notify=False)
+                self.refresh_timeline_ui()
+            except Exception as ex_sync:
+                print(f"Sinkronisasi timeline error: {ex_sync}")
+        except Exception as e:
+            messagebox.showerror("Error", f"Gagal membaca berkas snapshot PDPB:\n{e}")
+            self.status_lbl.config(text=f"Error saat membaca snapshot: {e}", foreground='#A80000')
+
+    def reset_to_raw_data(self):
+        """Mengembalikan data yang dimuat ke kondisi asli mentah dari file Sidalih awal."""
+        if not self.raw_extracted_data:
+            messagebox.showinfo("Info", "Data saat ini sudah merupakan data asli Sidalih.")
+            return
+
+        confirm = messagebox.askyesno(
+            "Konfirmasi Reset Data",
+            "Apakah Anda yakin ingin membatalkan semua koreksi dan mengembalikan seluruh angka ke data mentah Sidalih?"
+        )
+        if not confirm:
+            return
+
+        self.extracted_data = copy.deepcopy(self.raw_extracted_data)
+        if self.raw_pemilih_awal_dict:
+            self.pemilih_awal_dict = copy.deepcopy(self.raw_pemilih_awal_dict)
+        self.is_data_revised = False
+        self.correction_history = []
+        self.render_all_tables()
+        self.status_lbl.config(text="Seluruh data telah di-reset ke angka asli berkas Sidalih.", foreground='#003366')
+        messagebox.showinfo("Reset Selesai", "Semua angka telah dikembalikan ke data mentah berkas Sidalih awal.")
+
+    def register_revision_to_timeline(self):
+        """Mendaftarkan kondisi data revisi saat ini secara langsung ke timeline komparasi multi-periode."""
+        if not self.extracted_data:
+            messagebox.showwarning("Peringatan", "Belum ada data untuk didaftarkan ke timeline!")
+            return
+
+        periode = self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else "Triwulan III Tahun 2026"
+        lbl = f"Pasca-Koreksi {periode.split('(')[0].strip()}"
+
+        total_kpu = sum(d.get('total', 0) for d in self.extracted_data.get('aktif', {}).values())
+        tot_lk = sum(d.get('lk', 0) for d in self.extracted_data.get('aktif', {}).values())
+        tot_pr = sum(d.get('pr', 0) for d in self.extracted_data.get('aktif', {}).values())
+        tot_tps = sum(d.get('tps', 0) for d in self.extracted_data.get('aktif', {}).values())
+        tot_baru = sum(d.get('total_baru', 0) for d in self.extracted_data.get('baru_ubah', {}).values())
+        tot_ubah = sum(d.get('total_ubah', 0) for d in self.extracted_data.get('baru_ubah', {}).values())
+        tot_tms = sum(sum(t[:8]) for t in self.extracted_data.get('tms', {}).values())
+        tot_meninggal = sum(t[0] for t in self.extracted_data.get('tms', {}).values() if len(t) > 0)
+        tot_pindah = sum(t[3] for t in self.extracted_data.get('tms', {}).values() if len(t) > 3)
+        tot_ganda = sum(t[1] for t in self.extracted_data.get('tms', {}).values() if len(t) > 1)
+        tot_disabilitas = sum(sum(d[:6]) for d in self.extracted_data.get('disabilitas', {}).values())
+
+        per_kec = {}
+        for kec, _ in DEFAULT_KECAMATAN:
+            ak = self.extracted_data.get('aktif', {}).get(kec, {})
+            tm = self.extracted_data.get('tms', {}).get(kec, [0]*9)
+            bu = self.extracted_data.get('baru_ubah', {}).get(kec, {})
+            per_kec[kec] = {
+                'total_kpu': ak.get('total', 0),
+                'lk': ak.get('lk', 0),
+                'pr': ak.get('pr', 0),
+                'tps': ak.get('tps', 0),
+                'total_tms': sum(tm[:8]),
+                'meninggal': tm[0] if len(tm) > 0 else 0,
+                'ganda': tm[1] if len(tm) > 1 else 0,
+                'pindah': tm[3] if len(tm) > 3 else 0,
+                'total_baru': bu.get('total_baru', 0),
+                'total_ubah': bu.get('total_ubah', 0)
+            }
+
+        ref_file = self.current_file or 'Revisi_Pasca_Pleno.pdpb'
+        dataset_summary = {
+            'file': ref_file,
+            'is_baseline': False,
+            'label': lbl,
+            'tahapan': periode,
+            'sort_key': get_period_sort_key(lbl, ref_file),
+            'total_kpu': total_kpu,
+            'tot_lk': tot_lk,
+            'tot_pr': tot_pr,
+            'tot_tps': tot_tps,
+            'tot_baru': tot_baru,
+            'tot_ubah': tot_ubah,
+            'tot_tms': tot_tms,
+            'tot_meninggal': tot_meninggal,
+            'tot_pindah': tot_pindah,
+            'tot_ganda': tot_ganda,
+            'tot_disabilitas': tot_disabilitas,
+            'per_kec': per_kec,
+            'data': self.extracted_data
+        }
+
+        self.timeline_datasets = [d for d in self.timeline_datasets if d.get('label') != lbl]
+        self.timeline_datasets.append(dataset_summary)
+        self.timeline_datasets.sort(key=lambda x: x.get('sort_key', (9999, 99)))
+        self.refresh_timeline_ui()
+        messagebox.showinfo(
+            "Sukses",
+            f"Data revisi berhasil didaftarkan ke Repositori Timeline sebagai:\n'{lbl}'\n\nAnda dapat langsung membandingkan kondisi 'Sebelum Koreksi' vs 'Sesudah Tindak Lanjut' di Tab 8 Komparasi!"
+        )
 
     def render_all_tables(self):
         """Memperbarui semua tampilan tabel, KPI Cards, grafik Matplotlib, dan analisis."""

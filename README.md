@@ -44,6 +44,13 @@ Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermuda
 - **Audit Anomali Statistik Kematian**: Membandingkan angka pencoretan TMS meninggal terhadap rerata Angka Kematian Kasar (CDR) BPS untuk mendeteksi potensi pemilih meninggal yang belum terlapor.
 - **Peringatan Dini Beban TPS**: Mengidentifikasi kecamatan dengan beban TPS padat mendekati/melebihi kapasitas batas regulasi 500 pemilih.
 
+### 5. ✏️ Modul Koreksi Data Pasca-Pleno & Persistensi Snapshot (.pdpb)
+- **Koreksi Data Mandiri Pasca-Pleno**: Memfasilitasi penyesuaian angka pemilih per kecamatan ketika KPU menindaklanjuti Saran Perbaikan Bawaslu atau mengubah data pada Rapat Pleno Rekapitulasi setelah portal Sidalih resmi ditutup di akhir bulan.
+- **Simulasi Rekonsiliasi Real-Time**: Antarmuka dialog interaktif dilengkapi perhitungan otomatis kesesuaian Form A secara langsung saat angka diketik, lengkap dengan indikator badge keselarasan (*Klop* vs *Selisih*).
+- **Format Berkas Snapshot Mandiri (`.pdpb`)**: Memungkinkan data hasil koreksi disimpan ke dalam berkas snapshot portable berformat `.pdpb` (atau `.json`). Berkas ini dapat dibuka kapan saja tanpa memerlukan file Sidalih awal atau akses internet portal Sidalih.
+- **Audit Trail & Rollback**: Setiap perubahan tersimpan dalam jejak riwayat koreksi (*audit log*) beserta catatan Berita Acara, serta fitur pengembalian ke data mentah Sidalih (*Reset to Raw*) kapan saja.
+- **Integrasi Komparasi Sebelum vs Sesudah**: Berkas snapshot revisi dapat langsung didaftarkan ke Repositori Timeline Multi-Periode sehingga pengguna dapat membandingkan data *"Sebelum Koreksi"* vs *"Sesudah Pleno KPU"* di Tab 8.
+
 ---
 
 ## 🛠️ Prasyarat & Instalasi

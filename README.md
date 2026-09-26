@@ -1,0 +1,101 @@
+# 🏛️ Aplikasi Rekapitulasi & Analisis Eksekutif PDPB Bawaslu
+
+**Sistem Konversi Data Sidalih KPU ke Form A.DPB3, Dashboard Visual Analitik, dan Generator Laporan Eksekutif Pengawasan Pemutakhiran Data Pemilih Berkelanjutan (PDPB)**
+
+*Dikembangkan untuk: Badan Pengawas Pemilihan Umum (Bawaslu) Kabupaten Tojo Una-Una*  
+*Divisi Pencegahan, Partisipasi Masyarakat, dan Hubungan Masyarakat*
+
+---
+
+## 📌 Deskripsi Singkat
+
+Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermudah, mengotomatisasi, dan mempercepat tugas pengawasan data pemilih oleh Bawaslu. Aplikasi ini mengonversi berkas rekapitulasi mentah dari sistem Sidalih KPU (`.mhtml` / `.html`) secara presisi ke dalam format baku pengawasan **Form A.DPB3**, menyajikan visualisasi data multi-sudut pandang, melakukan audit rekonsiliasi matematis, serta menghasilkan **Laporan Analisis Eksekutif** otomatis yang dapat diekspor langsung ke **PDF** (dilengkapi diagram ilustrasi) dan **Microsoft Word (.docx)**.
+
+---
+
+## 🚀 Fitur Unggulan
+
+### 1. 🔄 Parser Data Sidalih Otomatis
+- Mampu mengekstrak data langsung dari berkas web archive Sidalih KPU (`.mhtml` / `.html`) tanpa perlu konversi manual.
+- Mengidentifikasi otomatis tabel Pemilih Aktif, Pemilih Baru, Perbaikan Elemen Data, Pemilih TMS (8 kategori), serta Pemilih Disabilitas (6 ragam).
+- Deteksi otomatis tahapan dan periode data (Triwulan I, II, III, IV).
+
+### 2. 📊 Tabulasi Lengkap Sesuai Format Form A
+- **Tab 1: Dashboard Visual Analitik** — Kartu metrik KPI modern, filter pemilih wilayah (Slicer per kecamatan), serta 4 sudut pandang grafik visualisasi interaktif.
+- **Tab 2: Form A.DPB3 (Rekapitulasi)** — Rekonsiliasi matematis: `Jumlah Pemilih Awal - TMS + Baru = Pemilih Seharusnya` berbanding data Sidalih KPU beserta indikator status kesesuaian.
+- **Tab 3: Rincian Pemilih TMS** — Distribusi lengkap 8 kategori TMS (Meninggal, Ganda, Di Bawah Umur, Pindah Domisili, Tidak Dikenal, TNI, Polri, Hak Pilih Dicabut).
+- **Tab 4: Pemilih Baru & Ubah Data** — Rincian pemilih baru menurut jenis kelamin dan pemilih yang melakukan perbaikan elemen data kependudukan.
+- **Tab 5: Pemilih Disabilitas** — Sebaran 6 ragam disabilitas (Fisik, Intelektual, Mental, Sensorik Wicara, Sensorik Rungu, Sensorik Netra).
+- **Tab 6: Rekapitulasi Pemilih Aktif** — Sebaran jumlah TPS, pemilih laki-laki, dan pemilih perempuan di seluruh 12 kecamatan.
+
+### 3. 🏛️ Laporan Analisis Eksekutif & Ekspor PDF / Word
+- **Generator Narasi Analisis Otomatis**: Menyusun narasi evaluatif berbobot institusional, objektif, dan komprehensif tanpa diksi berlebihan.
+- **Ekspor Dokumen PDF Formal**: Menggunakan ReportLab dengan tata letak penasehat eksekutif (*grid* rapi, palet warna *Deep Navy*, kotak *callout*, kartu KPI 4 kolom, tabel bervektor, serta penomoran dinamis *"Halaman X dari Y"*).
+- **Diagram Ilustrasi Inline**: Menyertakan 4 diagram beresolusi tinggi (250 DPI) yang memperkuat narasi:
+  1. Dinamika Mutasi (Baru vs TMS) & Donut Chart Alasan TMS.
+  2. Distribusi 6 Ragam Disabilitas & Wilayah Konsentrasi Tertinggi.
+  3. Kepadatan Rata-rata TPS per Kecamatan vs Ambang Batas Regulasi 500 Pemilih/TPS.
+  4. Kurva Deret Waktu Historis & Model Regresi Linier Prediktif.
+- **Ekspor Microsoft Word (`.docx`) Asli**: Menggunakan `python-docx` sehingga pengguna memperoleh dokumen Word asli dengan tabel terformat dan gambar inline yang siap diedit.
+
+### 4. 📈 Repositori Multi-Periode & Analisis Prediktif
+- **Manajemen Timeline**: Menampung berkas dari berbagai triwulan secara kronologis untuk memantau pergerakan data dari periode ke periode.
+- **Model Prediktif OLS (Ordinary Least Squares)**: Estimasi pergerakan pemilih masa depan ($T+1$ dan $T+2$) dengan 3 skenario proyeksi (*Moderat*, *Konservatif*, dan *Agresif*) beserta pita batas kepercayaan.
+- **Audit Anomali Statistik Kematian**: Membandingkan angka pencoretan TMS meninggal terhadap rerata Angka Kematian Kasar (CDR) BPS untuk mendeteksi potensi pemilih meninggal yang belum terlapor.
+- **Peringatan Dini Beban TPS**: Mengidentifikasi kecamatan dengan beban TPS padat mendekati/melebihi kapasitas batas regulasi 500 pemilih.
+
+---
+
+## 🛠️ Prasyarat & Instalasi
+
+### 1. Kebutuhan Sistem
+- Python 3.10 atau versi yang lebih baru.
+- Sistem Operasi: Windows 10/11 (mendukung resolusi DPI tinggi).
+
+### 2. Instalasi Dependensi
+Jalankan perintah berikut di Terminal atau Command Prompt:
+```bash
+pip install -r requirements.txt
+```
+
+Atau instal paket secara manual:
+```bash
+pip install openpyxl beautifulsoup4 matplotlib reportlab python-docx
+```
+
+---
+
+## 💻 Cara Menjalankan
+
+### Cara 1: Menggunakan File Batch (Rekomendasi untuk Windows)
+Cukup klik dua kali berkas:
+```text
+Jalankan_Aplikasi_PDPB.bat
+```
+
+### Cara 2: Melalui Terminal / Command Prompt
+```bash
+python Aplikasi_Rekap_PDPB_Bawaslu.py
+```
+
+---
+
+## 📁 Struktur Berkas
+
+```text
+├── Aplikasi_Rekap_PDPB_Bawaslu.py   # Kode sumber utama aplikasi desktop
+├── Jalankan_Aplikasi_PDPB.bat       # Skrip peluncur otomatis (Windows batch)
+├── requirements.txt                 # Daftar pustaka dependensi Python
+├── .gitignore                       # Konfigurasi pengabaian berkas data/sementara
+└── README.md                        # Dokumentasi teknis dan panduan penggunaan
+```
+
+---
+
+## 🔒 Privasi Data & Integritas Pengawasan
+Berkas data pemilih asli dari Sidalih (`.mhtml`), berkas spreadsheet rekapitulasi (`.xlsx`), serta dokumen ekspor hasil laporan secara otomatis diabaikan oleh `.gitignore` untuk menjaga kerahasiaan data kependudukan sesuai prinsip perlindungan data pribadi dan integritas kelembagaan.
+
+---
+
+**Badan Pengawas Pemilihan Umum (Bawaslu) Kabupaten Tojo Una-Una**  
+*Bersama Rakyat Awasi Pemilu, Bersama Bawaslu Tegakkan Keadilan Pemilu.*

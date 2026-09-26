@@ -1,0 +1,6 @@
+# Dependensi Aplikasi Rekapitulasi PDPB Bawaslu
+openpyxl>=3.1.2
+beautifulsoup4>=4.12.0
+matplotlib>=3.8.0
+reportlab>=4.0.0
+python-docx>=1.1.0

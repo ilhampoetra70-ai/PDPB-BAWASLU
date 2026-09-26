@@ -1,0 +1,70 @@
+# ==========================================
+# .gitignore - Aplikasi Rekap PDPB Bawaslu
+# Hanya menyertakan berkas program esensial
+# ==========================================
+
+# 1. Berkas Data Mentah & Rekapitulasi (Sensitif / Volume Besar)
+*.mhtml
+*.html
+*.htm
+*.xlsx
+*.xls
+*.csv
+
+# 2. Berkas Hasil Ekspor & Dokumen Laporan
+*.pdf
+*.docx
+*.txt
+*.log
+Laporan_*
+
+# Pengecualian untuk dokumentasi proyek
+!README.md
+!requirements.txt
+
+# 3. Hasil Tangkapan Gambar & Grafik Ekspor
+*.png
+*.jpg
+*.jpeg
+*.svg
+
+# 4. Berkas Python & Lingkungan Eksekusi
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# 5. Editor & Lingkungan IDE
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# 6. Sistem Operasi (Windows & macOS)
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+*.tmp
+test_*

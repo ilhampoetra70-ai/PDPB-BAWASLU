@@ -770,9 +770,41 @@ class PDPBConverterApp:
         self.kpi_audit = ModernKPICard(cards_frame, "Status Audit Bawaslu", "Klop", "Selisih vs BA TW2", bg_color="#FFFFFF", border_color="#303F9F", text_color="#303F9F")
         self.kpi_audit.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=2)
 
+        # Panel Penjelasan Instrumen & Verdict (Khusus Tampilan 5: Peringkat Volatilitas)
+        self.frame_volatility_verdict = tk.Frame(f, bg='#EBF2FA', padx=8, pady=6, highlightbackground='#BCD0E8', highlightthickness=1)
+
+        f_instru = tk.Frame(self.frame_volatility_verdict, bg='#FFFFFF', padx=8, pady=6, highlightbackground='#CBD5E1', highlightthickness=1)
+        f_instru.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 4))
+
+        lbl_instru_hdr = tk.Label(f_instru, text="📐 INSTRUMEN PENGUKURAN & DEFINISI KUADRAN", font=('Arial', 8, 'bold'), fg='#0F2C59', bg='#FFFFFF')
+        lbl_instru_hdr.pack(anchor='w')
+
+        lbl_instru_f1 = tk.Label(f_instru, text="• Gross Churn Rate (%): (Baru + TMS) / Pemilih Aktif × 100% (Perputaran kotor riil)", font=('Arial', 8), fg='#1E293B', bg='#FFFFFF')
+        lbl_instru_f1.pack(anchor='w')
+        lbl_instru_f2 = tk.Label(f_instru, text="• Indeks Aktivitas (%): (Baru + TMS + Ubah Data) / Pemilih Aktif × 100% (Beban pemutakhiran total)", font=('Arial', 8), fg='#1E293B', bg='#FFFFFF')
+        lbl_instru_f2.pack(anchor='w')
+        lbl_instru_f3 = tk.Label(f_instru, text="• 4 Kuadran: Q1 (Ekspansif Dinamis), Q2 (Pembersihan Agresif), Q3 (Erosi Pasif), Q4 (Konsolidasi Stabil)", font=('Arial', 8), fg='#1E293B', bg='#FFFFFF')
+        lbl_instru_f3.pack(anchor='w')
+
+        btn_modal_guide = ttk.Button(f_instru, text="ℹ️ Panduan Lengkap Instrumen & Dasar Hukum...", command=self.show_volatility_guidance_modal)
+        btn_modal_guide.pack(anchor='w', pady=(3, 0))
+
+        f_verdict = tk.Frame(self.frame_volatility_verdict, bg='#FFFFFF', padx=8, pady=6, highlightbackground='#CBD5E1', highlightthickness=1)
+        f_verdict.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(4, 0))
+
+        lbl_verdict_hdr = tk.Label(f_verdict, text="⚖️ VERDICT & ARAHAN OPERASIONAL PENGAWASAN BAWASLU", font=('Arial', 8, 'bold'), fg='#C62828', bg='#FFFFFF')
+        lbl_verdict_hdr.pack(anchor='w')
+
+        self.lbl_verdict_headline = tk.Label(f_verdict, text="STATUS: Memuat penilaian wilayah...", font=('Arial', 8, 'bold'), fg='#0F2C59', bg='#FFFFFF')
+        self.lbl_verdict_headline.pack(anchor='w', pady=(1, 2))
+
+        self.lbl_verdict_body = tk.Label(f_verdict, text="Pilih wilayah pada filter untuk menampilkan kesimpulan dan rekomendasi audit.", font=('Arial', 8), fg='#334155', bg='#FFFFFF', justify=tk.LEFT, wraplength=460)
+        self.lbl_verdict_body.pack(anchor='w')
+
         # Matplotlib Charts Canvas Container (Scrollable Frame)
         chart_container = ttk.Frame(f)
         chart_container.pack(fill=tk.BOTH, expand=True)
+        self.chart_container = chart_container
 
         self.fig, self.axes = plt.subplots(2, 2, figsize=(11.0, 4.8), dpi=95)
         self.fig.patch.set_facecolor('#F8F9FA')
@@ -1207,6 +1239,89 @@ class PDPBConverterApp:
         self.root.clipboard_append(text)
         messagebox.showinfo("Sukses", "Tabel pemeringkatan volatilitas berhasil disalin ke Clipboard!")
 
+    def show_volatility_guidance_modal(self):
+        """Menampilkan dialog modal panduan lengkap instrumen volatilitas, formula, tipologi kuadran, dan dasar hukum."""
+        win = tk.Toplevel(self.root)
+        win.title("Panduan Resmi Instrumen Volatilitas & Tipologi Kerawanan Pemilih - Bawaslu Tona")
+        win.geometry("820x620")
+        win.transient(self.root)
+        win.grab_set()
+
+        hdr_frame = tk.Frame(win, bg='#0F2C59', padx=16, pady=12)
+        hdr_frame.pack(fill=tk.X)
+        tk.Label(hdr_frame, text="PANDUAN INSTRUMEN PENGAWASAN INDEKS VOLATILITAS PEMILIH", font=('Arial', 11, 'bold'), fg='#FFFFFF', bg='#0F2C59').pack(anchor='w')
+        tk.Label(hdr_frame, text="Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una | Divisi HPPH", font=('Arial', 9), fg='#94A3B8', bg='#0F2C59').pack(anchor='w')
+
+        txt_frame = tk.Frame(win, padx=12, pady=10)
+        txt_frame.pack(fill=tk.BOTH, expand=True)
+
+        scrollbar = ttk.Scrollbar(txt_frame)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        txt_info = tk.Text(txt_frame, wrap=tk.WORD, font=('Segoe UI', 10), padx=10, pady=10, yscrollcommand=scrollbar.set, bg='#FAFAFA', fg='#1E293B')
+        txt_info.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.config(command=txt_info.yview)
+
+        guidance_content = """1. LATAR BELAKANG & URGENSI INSTRUMEN VOLATILITAS
+----------------------------------------------------------------------------------------------------
+Dalam pengawasan pemutakhiran data pemilih, indikator konvensional 'Pertumbuhan Bersih' (Net Growth = Baru - TMS) sering kali menyamarkan dinamika nyata di lapangan.
+Contoh: Suatu kecamatan dengan +400 pemilih baru dan -398 pemilih TMS memiliki pertumbuhan bersih hanya +2 pemilih (tampak stagnan di permukaan). Padahal, di wilayah tersebut terjadi perputaran kotor (Gross Churn) sebesar 798 mutasi pemilih yang membawa kerawanan data ganda, pemilih di bawah umur, atau kesalahan pencoretan hak pilih.
+Oleh karena itu, instrumen Indeks Volatilitas (Gross Churn Rate) digunakan Bawaslu untuk mendeteksi 'gejolak kependudukan terselubung' yang wajib diprioritaskan dalam uji petik faktual.
+
+2. FORMULA MATEMATIS & INSTRUMEN PENGUKURAN
+----------------------------------------------------------------------------------------------------
+A. Tingkat Volatilitas Mutasi (Gross Churn Rate %):
+   Rumus = [(Pemilih Baru + Pemilih TMS) / Total Pemilih Aktif] x 100%
+   Fungsi: Mengukur intensitas perputaran kotor pemilih terhadap total pemilih aktif di wilayah tersebut.
+
+B. Indeks Aktivitas Pemutakhiran (%):
+   Rumus = [(Pemilih Baru + Pemilih TMS + Pemilih Ubah Data) / Total Pemilih Aktif] x 100%
+   Fungsi: Mengukur beban kerja administratif penyelenggara pemilu (KPU/PPK/PPS) dalam memelihara elemen data kependudukan.
+
+C. Rasio Mutasi (Turnover Inflow/Outflow):
+   Rumus = Pemilih Baru / Pemilih TMS
+   Fungsi: Jika > 1.0 berarti wilayah bersifat ekspansif (arus masuk lebih besar); jika < 1.0 berarti wilayah menyusut (arus keluar/kematian lebih besar).
+
+3. MATRIKS 4-KUADRAN TIPOLOGI KERAWANAN WILAYAH & VERDICT PENGAWASAN
+----------------------------------------------------------------------------------------------------
+Metode ini membagi kecamatan berdasarkan Sumbu X (Pertumbuhan Bersih %) dan Sumbu Y (Laju Volatilitas % berbanding median wilayah):
+
+KUADRAN 1 (Q1) - EKSPANSIF DINAMIS (Volatilitas Tinggi, Pertumbuhan Positif)
+- Karakteristik: Pertumbuhan pemilih baru jauh lebih deras dibanding TMS.
+- Potensi Kerawanan: Pencatatan pemilih ganda, pemilih pemula belum cukup umur (kurang dari 17 tahun dan belum menikah), atau reaktivasi data anomali.
+- VERDICT BAWASLU: Lokus utama uji petik faktual door-to-door untuk memverifikasi dokumen KTP-el / KK pemilih baru.
+
+KUADRAN 2 (Q2) - PEMBERSIHAN AGRESIF (Volatilitas Tinggi, Pertumbuhan Negatif)
+- Karakteristik: Terjadi pencoretan TMS dalam jumlah sangat masif melebihi pemilih baru.
+- Potensi Kerawanan: Risiko hilangnya hak pilih (disenfranchisement) akibat pencoretan TMS meninggal atau pindah keluar tanpa dokumen pendukung autentik.
+- VERDICT BAWASLU: Audit investigatif terhadap Berita Acara dan dokumen pendukung TMS guna memastikan pencoretan memiliki dasar hukum yang sah.
+
+KUADRAN 3 (Q3) - EROSI PASIF (Volatilitas Rendah, Pertumbuhan Negatif)
+- Karakteristik: Pergerakan mutasi rendah namun data terus menyusut perlahan.
+- Potensi Kerawanan: Depopulasi, urbanisasi musiman, atau keengganan warga melaporkan kematian/pindah.
+- VERDICT BAWASLU: Pengawasan monitoring dan koordinasi bersama aparat desa/kelurahan untuk pembaruan data kematian yang belum terlaporkan.
+
+KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
+- Karakteristik: Dinamika kependudukan stabil dengan pertumbuhan alami terkendali.
+- Potensi Kerawanan: Rendah / Minim potensi sengketa.
+- VERDICT BAWASLU: Pengawasan berkala / reguler sesuai jadwal tahapan standar.
+
+4. DASAR HUKUM REGULASI
+----------------------------------------------------------------------------------------------------
+1. UU No. 7 Tahun 2017 tentang Pemilihan Umum jo. UU No. 7 Tahun 2023:
+   - Pasal 101 huruf a angka 1: Tugas Bawaslu Kabupaten/Kota mengawasi pemutakhiran data pemilih.
+   - Pasal 103 huruf b: Wewenang Bawaslu menyampaikan saran perbaikan kepada KPU.
+2. Peraturan KPU (PKPU) No. 1 Tahun 2025 tentang Pemutakhiran Data Pemilih Berkelanjutan:
+   - Mengatur kewajiban pemutakhiran berkala dan pemeliharaan Sidalih secara akuntabel.
+3. Peraturan Bawaslu (Perbawaslu) No. 1 Tahun 2025 tentang Pengawasan Pemutakhiran Data Pemilih Berkelanjutan:
+   - Dasar pelaksanaan uji petik, analisis komparasi, dan penerbitan rekomendasi tertulis kepada KPU.
+"""
+        txt_info.insert(tk.END, guidance_content)
+        txt_info.config(state=tk.DISABLED)
+
+        btn_close = ttk.Button(win, text="Tutup Panduan", command=win.destroy)
+        btn_close.pack(pady=8)
+
     def setup_subtab_comp_narrative(self):
         f = self.subtab_comp_narrative
         top_bar = ttk.Frame(f)
@@ -1395,12 +1510,19 @@ class PDPBConverterApp:
         self.update_dashboard_view()
 
     def on_dashboard_view_changed(self):
-        """Mengatur visibilitas toolbar timeline saat pengguna mengganti sudut pandang Dashboard."""
+        """Mengatur visibilitas toolbar timeline dan panel verdict saat pengguna mengganti sudut pandang Dashboard."""
         selected_view = self.combo_view.get()
         if "4." in selected_view or "5." in selected_view:
             self.frame_dash_timeline.pack(side=tk.LEFT, padx=(4, 6))
         else:
             self.frame_dash_timeline.pack_forget()
+
+        if hasattr(self, 'frame_volatility_verdict') and hasattr(self, 'chart_container'):
+            if "5." in selected_view:
+                self.frame_volatility_verdict.pack(fill=tk.X, pady=(0, 6), before=self.chart_container)
+            else:
+                self.frame_volatility_verdict.pack_forget()
+
         self.update_dashboard_view()
 
     def sync_timeline_combos(self):
@@ -3303,6 +3425,19 @@ class PDPBConverterApp:
                         f"Tipologi Dinamika Wilayah Teratas",
                         text_color="#0288D1", border_color="#0288D1"
                     )
+
+                    if hasattr(self, 'lbl_verdict_headline') and hasattr(self, 'lbl_verdict_body'):
+                        top3_str = ", ".join([k for k, _ in sorted_vol[:3]])
+                        self.lbl_verdict_headline.config(
+                            text=f"STATUS KABUPATEN: Rerata Volatilitas {kab_churn:.2f}% | Titik Rawan Tertinggi: {top3_str}",
+                            fg='#0F2C59'
+                        )
+                        self.lbl_verdict_body.config(
+                            text="VERDICT PENGAWASAN BAWASLU:\n"
+                                 "• Kuadran 1 (Ekspansif Dinamis): Fokuskan uji petik faktual door-to-door pada pemilih baru & pemula guna mencegah potensi pemilih ganda.\n"
+                                 "• Kuadran 2 (Pembersihan Agresif): Audit fisik seluruh surat kematian dan pindah keluar untuk mencegah pencoretan hak pilih tidak sah.\n"
+                                 "• Kuadran 4 (Konsolidasi Stabil): Dinamika wilayah stabil terkendali, lakukan pengawasan berkala sesuai tahapan reguler."
+                        )
             else:
                 # Single Kecamatan
                 kd = vol_data.get(selected_kec)
@@ -3341,6 +3476,31 @@ class PDPBConverterApp:
                         f"{kd['tier']}",
                         text_color=kd['color'], border_color=kd['color']
                     )
+
+                    if hasattr(self, 'lbl_verdict_headline') and hasattr(self, 'lbl_verdict_body'):
+                        q_c = kd.get('q_code', 'Q4')
+                        q_n = kd.get('quadrant', 'Konsolidasi Stabil')
+                        self.lbl_verdict_headline.config(
+                            text=f"KECAMATAN {selected_kec} | RANK #{rank_idx} DARI 12 | KUADRAN {q_c}: {q_n.upper()} ({kd['tier']})",
+                            fg=kd['color']
+                        )
+                        if q_c == 'Q1':
+                            v_text = (f"VERDICT PENGAWASAN BAWASLU (KUADRAN 1 - EKSPANSIF DINAMIS):\n"
+                                      f"Kecamatan {selected_kec} mengalami perputaran kotor sangat tinggi ({kd['churn_rate']:.2f}%) dengan penambahan {kd['baru']:,} pemilih baru. "
+                                      f"ARAHAN AUDIT: Prioritaskan uji petik faktual door-to-door terhadap dokumen KTP-el pemilih baru untuk memverifikasi keabsahan umur dan mencegah potensi pemilih ganda.")
+                        elif q_c == 'Q2':
+                            v_text = (f"VERDICT PENGAWASAN BAWASLU (KUADRAN 2 - PEMBERSIHAN AGRESIF):\n"
+                                      f"Kecamatan {selected_kec} mengalami perputaran tinggi didominasi pengurangan {kd['tms']:,} pemilih TMS. "
+                                      f"ARAHAN AUDIT: Lakukan audit investigatif terhadap seluruh Surat Keterangan Kematian dan bukti pindah domisili guna menjamin tidak adanya hak pilih yang dicoret tanpa dasar hukum yang sah.")
+                        elif q_c == 'Q3':
+                            v_text = (f"VERDICT PENGAWASAN BAWASLU (KUADRAN 3 - EROSI PASIF):\n"
+                                      f"Kecamatan {selected_kec} mengalami penyusutan pemilih ({kd['net_growth_pct']:+.2f}%) dengan tingkat perputaran rendah ({kd['churn_rate']:.2f}%). "
+                                      f"ARAHAN AUDIT: Pantau potensi depopulasi, migrasi musiman, dan telusuri laporan kematian warga yang belum tercatat bersama aparat desa setempat.")
+                        else:
+                            v_text = (f"VERDICT PENGAWASAN BAWASLU (KUADRAN 4 - KONSOLIDASI STABIL):\n"
+                                      f"Kecamatan {selected_kec} berada dalam kondisi demografis stabil ({kd['churn_rate']:.2f}% volatilitas, net {kd['net_growth_pct']:+.2f}%). "
+                                      f"ARAHAN AUDIT: Tingkat kerawanan rendah. Lakukan pengawasan rutin dan verifikasi kepatuhan administrasi pleno KPU.")
+                        self.lbl_verdict_body.config(text=v_text)
         else:
             # View 1, 2, 3 Single-Dataset Perspective
             if selected_kec == "SEMUA KECAMATAN (KABUPATEN)":
@@ -4442,8 +4602,8 @@ class PDPBConverterApp:
         fig1.patch.set_facecolor('#FFFFFF')
 
         y_pos = range(len(kec_names))
-        baru_vals = [per_kec[k]['total_baru'] for k in kec_names]
-        tms_vals = [per_kec[k]['tms_sum'] for k in kec_names]
+        baru_vals = [per_kec[k].get('total_baru', per_kec[k].get('baru', 0)) for k in kec_names]
+        tms_vals = [per_kec[k].get('tms_sum', per_kec[k].get('tms', 0)) for k in kec_names]
 
         bar_h = 0.38
         y_pos_b = [p + bar_h/2 for p in y_pos]
@@ -4551,7 +4711,7 @@ class PDPBConverterApp:
         fig3.patch.set_facecolor('#FFFFFF')
 
         tps_ranked = sorted(
-            [(k, v.get('total_kpu', 0), v.get('tps', 0), (v.get('total_kpu', 0) / max(1, v.get('tps', 0)))) for k, v in per_kec.items()],
+            [(k, v.get('total_kpu', v.get('aktif', 0)), v.get('tps', 0), (v.get('total_kpu', v.get('aktif', 0)) / max(1, v.get('tps', 0)))) for k, v in per_kec.items()],
             key=lambda x: x[3], reverse=True
         )
         t_kecs = [k for k, *_ in tps_ranked]
@@ -4652,6 +4812,82 @@ class PDPBConverterApp:
         fig4.savefig(p4, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
         plt.close(fig4)
         paths['proyeksi'] = p4
+
+        # 5. DIAGRAM 5: Volatilitas Mutasi & Matriks Kuadran Tipologi Kerawanan
+        vol_d = self.calculate_volatility_dataset()
+        if vol_d:
+            fig5, (ax5_1, ax5_2) = plt.subplots(1, 2, figsize=(8.0, 3.2), dpi=250, gridspec_kw={'width_ratios': [1.15, 1.0]})
+            fig5.patch.set_facecolor('#FFFFFF')
+
+            s_vol = sorted(vol_d.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+            k_names_v = [self.get_short_names([k])[0] for k, _ in reversed(s_vol)]
+            k_rates_v = [d['churn_rate'] for _, d in reversed(s_vol)]
+            k_cols_v = [d['color'] for _, d in reversed(s_vol)]
+            y_pv = range(len(k_names_v))
+
+            tot_act = sum(d['aktif'] for _, d in s_vol)
+            tot_mut = sum(d['gross_mutasi'] for _, d in s_vol)
+            kab_cr = (tot_mut / max(1, tot_act)) * 100
+
+            # Subplot 1: Peringkat Volatilitas Mutasi
+            bars_v = ax5_1.barh(y_pv, k_rates_v, color=k_cols_v, height=0.60, alpha=0.88)
+            ax5_1.set_yticks(y_pv)
+            ax5_1.set_yticklabels(k_names_v, fontsize=7.0)
+            ax5_1.axvline(kab_cr, color='#0F2C59', linestyle='--', linewidth=0.9, label=f'Rerata Kab ({kab_cr:.2f}%)')
+            ax5_1.margins(x=0.25, y=0.04)
+            ax5_1.grid(axis='x', linestyle='--', alpha=0.35)
+            ax5_1.set_facecolor('#FAFAFA')
+            ax5_1.set_xlabel("Tingkat Volatilitas Mutasi (% Churn)", fontsize=7.2, fontweight='bold', color='#1E293B')
+            ax5_1.set_title("Peringkat Laju Volatilitas Mutasi Kotor (% Churn)", fontsize=8.2, fontweight='bold', color='#0F2C59', pad=6)
+            ax5_1.legend(loc='lower right', fontsize=6.5, frameon=True)
+
+            for b_item, r_val, (_, dv) in zip(bars_v, k_rates_v, reversed(s_vol)):
+                w_val = b_item.get_width()
+                ax5_1.annotate(f"{r_val:.2f}% ({dv['gross_mutasi']:,})",
+                               xy=(w_val, b_item.get_y() + b_item.get_height()/2),
+                               xytext=(3, 0), textcoords="offset points",
+                               ha='left', va='center', fontsize=6.2, fontweight='bold', color=dv['color'])
+
+            # Subplot 2: Matriks 4-Kuadran Tipologi Kerawanan
+            xs_v = [d['net_growth_pct'] for _, d in s_vol]
+            ys_v = [d['churn_rate'] for _, d in s_vol]
+            sizes_v = [max(35, min(180, (d['aktif'] / max(1, tot_act)) * 450)) for _, d in s_vol]
+            cols_v = [d['color'] for _, d in s_vol]
+
+            ax5_2.scatter(xs_v, ys_v, s=sizes_v, c=cols_v, alpha=0.85, edgecolors='#0F2C59', linewidth=0.7)
+            med_y_v = sorted(ys_v)[len(ys_v)//2]
+            ax5_2.axvline(0, color='#64748B', linestyle='--', linewidth=0.8)
+            ax5_2.axhline(med_y_v, color='#64748B', linestyle='--', linewidth=0.8)
+
+            min_x_v = min(min(xs_v) - 0.4, -0.5)
+            max_x_v = max(max(xs_v) + 0.4, 0.5)
+            min_y_v = min(ys_v) * 0.75
+            max_y_v = max(ys_v) * 1.15
+            ax5_2.set_xlim(min_x_v, max_x_v)
+            ax5_2.set_ylim(min_y_v, max_y_v)
+
+            ax5_2.text(max_x_v*0.95, max_y_v*0.96, "Q1: Ekspansif Dinamis", ha='right', va='top', fontsize=6.0, fontweight='bold', color='#107C41')
+            ax5_2.text(min_x_v*0.95, max_y_v*0.96, "Q2: Pembersihan Agresif", ha='left', va='top', fontsize=6.0, fontweight='bold', color='#C62828')
+            ax5_2.text(min_x_v*0.95, min_y_v*1.08, "Q3: Erosi Pasif", ha='left', va='bottom', fontsize=6.0, fontweight='bold', color='#D83B01')
+            ax5_2.text(max_x_v*0.95, min_y_v*1.08, "Q4: Konsolidasi Stabil", ha='right', va='bottom', fontsize=6.0, fontweight='bold', color='#0288D1')
+
+            for _, dv in s_vol:
+                s_n = self.get_short_names([_])[0]
+                ax5_2.annotate(s_n, (dv['net_growth_pct'], dv['churn_rate']),
+                               xytext=(0, 3), textcoords="offset points",
+                               ha='center', fontsize=6.0, fontweight='bold', color='#0F2C59')
+
+            ax5_2.set_xlabel("Pertumbuhan Bersih Net Growth (%)", fontsize=7.2, fontweight='bold', color='#1E293B')
+            ax5_2.set_ylabel("Volatilitas Mutasi (% Churn)", fontsize=7.2, fontweight='bold', color='#1E293B')
+            ax5_2.set_title("Matriks Kuadran Tipologi Kerawanan", fontsize=8.2, fontweight='bold', color='#0F2C59', pad=6)
+            ax5_2.grid(True, linestyle='--', alpha=0.35)
+            ax5_2.set_facecolor('#FAFAFA')
+
+            fig5.tight_layout()
+            p5 = os.path.join(out_dir, 'diagram_volatilitas.png')
+            fig5.savefig(p5, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
+            plt.close(fig5)
+            paths['volatilitas'] = p5
 
         return paths, (m, c, r2, s_yx, proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2)
 
@@ -5029,33 +5265,130 @@ class PDPBConverterApp:
             story.append(RLImage(chart_paths['disabilitas'], width=505, height=202))
             story.append(Paragraph("Gambar 3.1: Distribusi 6 Ragam Disabilitas dan Wilayah Konsentrasi Tertinggi", style_caption))
 
-        # 7. Bagian 4: Kepadatan Beban TPS
+        # 7. Bagian 4: Analisis Indeks Volatilitas & Tipologi Kerawanan
         story.append(PageBreak())
-        story.append(Paragraph("4. EVALUASI KEPADATAN BEBAN TPS VS AMBANG BATAS REGULASI", style_h1))
+        story.append(Paragraph("4. ANALISIS INDEKS VOLATILITAS MUTASI & MATRIKS TIPOLOGI KERAWANAN WILAYAH", style_h1))
+
+        vol_dataset = self.calculate_volatility_dataset()
+        sorted_vol = sorted(vol_dataset.items(), key=lambda x: x[1]['churn_rate'], reverse=True) if vol_dataset else []
+        tot_mut_kab = sum(d['gross_mutasi'] for _, d in sorted_vol)
+        kab_churn_rate = (tot_mut_kab / max(1, tot_kpu)) * 100
+        top3_kecs = [k for k, _ in sorted_vol[:3]] if sorted_vol else []
+        top3_str = ", ".join(top3_kecs) if top3_kecs else "-"
+
+        def _get_verdict_str(q_code):
+            if q_code == 'Q1':
+                return "Prioritas Uji Petik Pemilih Baru & Ganda"
+            elif q_code == 'Q2':
+                return "Audit Dokumen TMS & Perlindungan Hak"
+            elif q_code == 'Q3':
+                return "Pemantauan Depopulasi / Migrasi"
+            else:
+                return "Stabilitas Optimal (Pengawasan Rutin)"
+
+        p4_vol_text = f"""Indeks Volatilitas mengukur intensitas perputaran pemilih kotor (Gross Churn = Pemilih Baru + TMS) relatif terhadap populasi pemilih aktif: <b>Churn Rate (%) = (Baru + TMS) / Pemilih Aktif × 100%</b>. Instrumen ini dirancang guna mengatasi kelemahan analisis pertumbuhan bersih (Net Growth), di mana arus masuk dan keluar yang seimbang acap kali tersamarkan seolah wilayah tersebut pasif padahal mengalami dinamika administrasi lapangan yang sangat tinggi. Rerata volatilitas Kabupaten Tojo Una-Una tercatat sebesar <b>{kab_churn_rate:.2f}%</b> ({tot_mut_kab:,} mutasi kotor), dengan titik konsentrasi gejolak kependudukan tertinggi berada di Kecamatan <b>{top3_str}</b>."""
+        story.append(Paragraph(p4_vol_text, style_body))
+
+        if 'volatilitas' in chart_paths and os.path.exists(chart_paths['volatilitas']):
+            story.append(RLImage(chart_paths['volatilitas'], width=505, height=202))
+            story.append(Paragraph("Gambar 4.1: Pemeringkatan Laju Volatilitas Mutasi Kotor (% Churn) dan Matriks 4-Kuadran Tipologi Kerawanan Wilayah", style_caption))
+
+        # Tabel Pemeringkatan Volatilitas 12 Kecamatan
+        vol_headers = [
+            Paragraph("No", style_th),
+            Paragraph("Kecamatan", style_th),
+            Paragraph("Pemilih", style_th),
+            Paragraph("Baru", style_th),
+            Paragraph("TMS", style_th),
+            Paragraph("Mutasi", style_th),
+            Paragraph("Volatilitas", style_th),
+            Paragraph("Pertumbuhan", style_th),
+            Paragraph("Tipologi Kuadran", style_th),
+            Paragraph("Verdict Pengawasan", style_th)
+        ]
+        vol_tbl_rows = [vol_headers]
+        for r_i, (k_name, vd) in enumerate(sorted_vol, 1):
+            q_col = "#107C41" if vd['q_code'] == 'Q1' else ("#C62828" if vd['q_code'] == 'Q2' else ("#D83B01" if vd['q_code'] == 'Q3' else "#0288D1"))
+            v_row = [
+                Paragraph(str(r_i), style_td_c),
+                Paragraph(k_name, style_td),
+                Paragraph(f"{vd['aktif']:,}", style_td_r),
+                Paragraph(f"{vd['baru']:,}", style_td_r),
+                Paragraph(f"{vd['tms']:,}", style_td_r),
+                Paragraph(f"{vd['gross_mutasi']:,}", style_td_r),
+                Paragraph(f"{vd['churn_rate']:.2f}%", style_td_r),
+                Paragraph(f"{vd['net_growth_pct']:+.2f}%", style_td_r),
+                Paragraph(f"<font color='{q_col}'><b>{vd['q_code']} - {vd['quadrant']}</b></font>", style_td),
+                Paragraph(_get_verdict_str(vd['q_code']), style_td)
+            ]
+            vol_tbl_rows.append(v_row)
+
+        tot_baru_v = sum(d['baru'] for _, d in sorted_vol)
+        tot_tms_v = sum(d['tms'] for _, d in sorted_vol)
+        tot_net_pct = ((tot_baru_v - tot_tms_v) / max(1, tot_c3)) * 100 if tot_c3 > 0 else 0
+        vol_tbl_rows.append([
+            Paragraph("", style_td_tot_c),
+            Paragraph("KABUPATEN (RERATA)", style_td_tot),
+            Paragraph(f"{tot_kpu:,}", style_td_tot),
+            Paragraph(f"{tot_baru_v:,}", style_td_tot),
+            Paragraph(f"{tot_tms_v:,}", style_td_tot),
+            Paragraph(f"{tot_mut_kab:,}", style_td_tot),
+            Paragraph(f"{kab_churn_rate:.2f}%", style_td_tot),
+            Paragraph(f"{tot_net_pct:+.2f}%", style_td_tot),
+            Paragraph("<b>DISTRIBUSI KAB.</b>", style_td_tot_c),
+            Paragraph("<b>PRIORITAS AUDIT</b>", style_td_tot_c)
+        ])
+
+        col_w_vol = [16, 76, 42, 28, 28, 38, 44, 45, 88, 100]
+        table_vol = RLTable(vol_tbl_rows, colWidths=col_w_vol, repeatRows=1)
+        t_style_vol = [
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0F2C59')),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+            ('TOPPADDING', (0,0), (-1,-1), 2),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 2),
+            ('BOX', (0,0), (-1,-1), 0.6, colors.HexColor('#CBD5E1')),
+            ('INNERGRID', (0,0), (-1,-2), 0.4, colors.HexColor('#E2E8F0')),
+            ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor('#E2E8F0')),
+            ('LINEABOVE', (0,-1), (-1,-1), 1.0, colors.HexColor('#0F2C59')),
+        ]
+        for r_idx in range(1, len(vol_tbl_rows) - 1):
+            if r_idx % 2 == 0:
+                t_style_vol.append(('BACKGROUND', (0, r_idx), (-1, r_idx), colors.HexColor('#F8FAFC')))
+        table_vol.setStyle(TableStyle(t_style_vol))
+        story.append(table_vol)
+        story.append(Spacer(1, 6))
+
+        verdict_para = f"""<b>VERDICT STRATEGIS PENGAWASAN BAWASLU:</b> Berdasarkan matriks tipologi di atas, Bawaslu Kabupaten Tojo Una-Una menetapkan status prioritas pengawasan: (1) <b>Kuadran 1 (Ekspansif Dinamis - {top3_str}):</b> Menjadi lokus utama pengawasan uji petik faktual door-to-door terhadap dokumen pendukung pemilih baru dan pemilih pemula guna mencegah potensi pemilih ganda; (2) <b>Kuadran 2 (Pembersihan Agresif):</b> Fokus audit diarahkan pada pembuktian fisik surat keterangan kematian dan mutasi domisili untuk mencegah pembersihan data yang menghilangkan hak pilih secara tidak sah; (3) <b>Kuadran 4 (Konsolidasi Stabil):</b> Mengindikasikan kepatuhan dan stabilitas administrasi wilayah yang optimal."""
+        story.append(Paragraph(verdict_para, style_body))
+
+        # 8. Bagian 5: Kepadatan Beban TPS
+        story.append(PageBreak())
+        story.append(Paragraph("5. EVALUASI KEPADATAN BEBAN TPS VS AMBANG BATAS REGULASI", style_h1))
         p4_text = f"""KPU mengatur kapasitas maksimal TPS sebanyak 500 pemilih. Di Kabupaten Tojo Una-Una, rata-rata beban mencapai {avg_tps:.1f} pemilih per TPS. Namun demikian, terdapat disparitas beban antarkecamatan yang signifikan antara wilayah perkotaan padat penduduk dan wilayah kepulauan terpencil yang membutuhkan manajemen logistik dan mitigasi antrean yang cermat."""
         story.append(Paragraph(p4_text, style_body))
 
         if 'tps' in chart_paths and os.path.exists(chart_paths['tps']):
             story.append(RLImage(chart_paths['tps'], width=505, height=202))
-            story.append(Paragraph("Gambar 4.1: Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas 500 Pemilih", style_caption))
+            story.append(Paragraph("Gambar 5.1: Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas 500 Pemilih", style_caption))
 
-        # 8. Bagian 5: Deret Waktu & Model Proyeksi Prediktif
-        story.append(Paragraph("5. TREN DERET WAKTU & MODEL PROYEKSI PREDIKTIF MULTI-PERIODE", style_h1))
+        # 9. Bagian 6: Deret Waktu & Model Proyeksi Prediktif
+        story.append(Paragraph("6. TREN DERET WAKTU & MODEL PROYEKSI PREDIKTIF MULTI-PERIODE", style_h1))
         p5_text = f"""Berdasarkan model regresi linier Ordinary Least Squares (OLS) terhadap deret waktu pemutakhiran data pemilih berkelanjutan (R² = {r2:.3f}, Standard Error = ±{s_yx:.1f}), estimasi jumlah pemilih pada kuartal mendatang (T+1) diproyeksikan berada pada angka <b>{proj_mod_1:,} pemilih</b> (Skenario Moderat). Rentang estimasi berkisar antara {proj_kons_1:,} pemilih (Skenario Konservatif) hingga {proj_agr_1:,} pemilih (Skenario Agresif)."""
         story.append(Paragraph(p5_text, style_body))
 
         if 'proyeksi' in chart_paths and os.path.exists(chart_paths['proyeksi']):
             story.append(RLImage(chart_paths['proyeksi'], width=505, height=202))
-            story.append(Paragraph("Gambar 5.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)", style_caption))
+            story.append(Paragraph("Gambar 6.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)", style_caption))
 
-        # 9. Bagian 6: Rekomendasi Pengawasan & Tanda Tangan
-        story.append(Paragraph("6. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", style_h1))
+        # 10. Bagian 7: Rekomendasi Pengawasan & Tanda Tangan
+        story.append(Paragraph("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", style_h1))
         rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if tot_diff == 0 else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
         recs = [
             f"<b>1. Penelusuran Selisih Data:</b> {rec1}",
             f"<b>2. Akselerasi Akta Kematian:</b> Memperkuat koordinasi lintas lembaga bersama Dinas Kependudukan dan Pencatatan Sipil guna mempercepat penerbitan akta kematian bagi {tot_meninggal:,} pemilih meninggal dunia agar status TMS memiliki kepastian hukum penuh.",
             f"<b>3. Pemenuhan Aksesibilitas TPS:</b> Memastikan pendirian TPS bagi {tot_disabilitas:,} pemilih disabilitas berlokasi di area datar, bebas undakan, serta menyediakan alat bantu braille bagi pemilih disabilitas netra.",
-            "<b>4. Penataan Beban TPS:</b> Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara."
+            "<b>4. Penataan Beban TPS:</b> Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara.",
+            f"<b>5. Tindak Lanjut Berbasis Tipologi Wilayah:</b> Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk melakukan uji petik faktual door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS."
         ]
         for r in recs:
             story.append(Paragraph(r, style_bullet))
@@ -5356,25 +5689,127 @@ class PDPBConverterApp:
         add_body_p(f"Sebanyak {tot_disabilitas:,} pemilih disabilitas ({dis_prevalence:.2f}%) tercatat berhak memperoleh fasilitas kemudahan dalam menggunakan hak pilihnya. Ragam fisik ({tot_dis_cats[0]:,} orang) dan intelektual/mental ({tot_dis_cats[1]+tot_dis_cats[2]:,} orang) memerlukan prioritas tata letak TPS tanpa undakan tangga serta ketersediaan formulir pendampingan pemilih yang siap pakai.")
         add_img_caption(chart_paths.get('disabilitas'), "Gambar 3.1: Distribusi 6 Ragam Disabilitas dan Wilayah Konsentrasi Tertinggi")
 
-        # 7. Bagian 4
+        # 7. Bagian 4: Analisis Volatilitas & Tipologi Kerawanan
         doc.add_page_break()
-        add_heading_styled("4. EVALUASI KEPADATAN BEBAN TPS VS AMBANG BATAS REGULASI", level=1)
-        add_body_p(f"KPU mengatur kapasitas maksimal TPS sebanyak 500 pemilih. Di Kabupaten Tojo Una-Una, rata-rata beban mencapai {avg_tps:.1f} pemilih per TPS. Namun demikian, terdapat disparitas beban antarkecamatan yang signifikan antara wilayah perkotaan padat penduduk dan wilayah kepulauan terpencil yang membutuhkan manajemen logistik dan mitigasi antrean yang cermat.")
-        add_img_caption(chart_paths.get('tps'), "Gambar 4.1: Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas 500 Pemilih")
+        add_heading_styled("4. ANALISIS INDEKS VOLATILITAS MUTASI & MATRIKS TIPOLOGI KERAWANAN WILAYAH", level=1)
+
+        vol_dataset = self.calculate_volatility_dataset()
+        sorted_vol = sorted(vol_dataset.items(), key=lambda x: x[1]['churn_rate'], reverse=True) if vol_dataset else []
+        tot_mut_kab = sum(d['gross_mutasi'] for _, d in sorted_vol)
+        kab_churn_rate = (tot_mut_kab / max(1, tot_kpu)) * 100
+        top3_kecs = [k for k, _ in sorted_vol[:3]] if sorted_vol else []
+        top3_str = ", ".join(top3_kecs) if top3_kecs else "-"
+
+        def _get_verdict_str(q_code):
+            if q_code == 'Q1':
+                return "Prioritas Uji Petik Pemilih Baru & Ganda"
+            elif q_code == 'Q2':
+                return "Audit Dokumen TMS & Perlindungan Hak"
+            elif q_code == 'Q3':
+                return "Pemantauan Depopulasi / Migrasi"
+            else:
+                return "Stabilitas Optimal (Pengawasan Rutin)"
+
+        add_body_p(f"Indeks Volatilitas mengukur intensitas perputaran pemilih kotor (Gross Churn = Pemilih Baru + TMS) relatif terhadap populasi pemilih aktif: Churn Rate (%) = (Baru + TMS) / Pemilih Aktif × 100%. Instrumen ini dirancang guna mengatasi kelemahan analisis pertumbuhan bersih (Net Growth), di mana arus masuk dan keluar yang seimbang acap kali tersamarkan seolah wilayah tersebut pasif padahal mengalami dinamika administrasi lapangan yang sangat tinggi. Rerata volatilitas Kabupaten Tojo Una-Una tercatat sebesar {kab_churn_rate:.2f}% ({tot_mut_kab:,} mutasi kotor), dengan titik konsentrasi gejolak kependudukan tertinggi berada di Kecamatan {top3_str}.")
+        add_img_caption(chart_paths.get('volatilitas'), "Gambar 4.1: Pemeringkatan Laju Volatilitas Mutasi Kotor (% Churn) dan Matriks 4-Kuadran Tipologi Kerawanan Wilayah")
+
+        tbl_v = doc.add_table(rows=len(sorted_vol) + 2, cols=10)
+        tbl_v.alignment = WD_TABLE_ALIGNMENT.CENTER
+        headers_v = ["No", "Kecamatan", "Pemilih", "Baru", "TMS", "Mutasi", "Volatilitas", "Pertumbuhan", "Tipologi Kuadran", "Verdict Pengawasan"]
+        for c_i, h in enumerate(headers_v):
+            cell = tbl_v.cell(0, c_i)
+            set_docx_cell_shading(cell, "0F2C59")
+            p = cell.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(2)
+            r = p.add_run(h)
+            r.bold = True
+            r.font.size = Pt(7.2)
+            r.font.color.rgb = RGBColor(255, 255, 255)
+
+        for r_i, (k_name, vd) in enumerate(sorted_vol, 1):
+            row_v = [
+                str(r_i), k_name, f"{vd['aktif']:,}", f"{vd['baru']:,}", f"{vd['tms']:,}",
+                f"{vd['gross_mutasi']:,}", f"{vd['churn_rate']:.2f}%", f"{vd['net_growth_pct']:+.2f}%",
+                f"{vd['q_code']} - {vd['quadrant']}", _get_verdict_str(vd['q_code'])
+            ]
+            for c_i, val in enumerate(row_v):
+                cell = tbl_v.cell(r_i, c_i)
+                if r_i % 2 == 0:
+                    set_docx_cell_shading(cell, "F8FAFC")
+                set_docx_cell_box_border(cell, "E2E8F0", sz="4")
+                p = cell.paragraphs[0]
+                p.paragraph_format.space_before = Pt(1.5)
+                p.paragraph_format.space_after = Pt(1.5)
+                if c_i in [0, 6, 7]:
+                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                elif c_i in [1, 8, 9]:
+                    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                else:
+                    p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+
+                r = p.add_run(val)
+                r.font.size = Pt(7.2)
+                r.font.name = "Arial"
+                if c_i == 8:
+                    r.bold = True
+                    if vd['q_code'] == 'Q1':
+                        r.font.color.rgb = RGBColor(16, 124, 65)
+                    elif vd['q_code'] == 'Q2':
+                        r.font.color.rgb = RGBColor(198, 40, 40)
+                    elif vd['q_code'] == 'Q3':
+                        r.font.color.rgb = RGBColor(216, 59, 1)
+                    else:
+                        r.font.color.rgb = RGBColor(2, 136, 209)
+
+        # Total Row Volatilitas
+        tot_row_v_idx = len(sorted_vol) + 1
+        tot_baru_v = sum(d['baru'] for _, d in sorted_vol)
+        tot_tms_v = sum(d['tms'] for _, d in sorted_vol)
+        tot_net_pct = ((tot_baru_v - tot_tms_v) / max(1, tot_c3)) * 100 if tot_c3 > 0 else 0
+        tot_v_vals = ["", "KABUPATEN (RERATA)", f"{tot_kpu:,}", f"{tot_baru_v:,}", f"{tot_tms_v:,}", f"{tot_mut_kab:,}", f"{kab_churn_rate:.2f}%", f"{tot_net_pct:+.2f}%", "DISTRIBUSI KAB.", "PRIORITAS AUDIT"]
+        for c_i, val in enumerate(tot_v_vals):
+            cell = tbl_v.cell(tot_row_v_idx, c_i)
+            set_docx_cell_shading(cell, "E2E8F0")
+            set_docx_cell_box_border(cell, "CBD5E1", sz="6")
+            p = cell.paragraphs[0]
+            p.paragraph_format.space_before = Pt(2)
+            p.paragraph_format.space_after = Pt(2)
+            if c_i in [0, 6, 7, 8, 9]:
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            elif c_i == 1:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            else:
+                p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            r = p.add_run(val)
+            r.bold = True
+            r.font.size = Pt(7.2)
+            r.font.color.rgb = RGBColor(15, 44, 89)
+
+        doc.add_paragraph().paragraph_format.space_after = Pt(4)
+        add_body_p(f"VERDICT STRATEGIS PENGAWASAN BAWASLU: Berdasarkan matriks tipologi di atas, Bawaslu Kabupaten Tojo Una-Una menetapkan status prioritas pengawasan: (1) Kuadran 1 (Ekspansif Dinamis - {top3_str}): Menjadi lokus utama pengawasan uji petik faktual door-to-door terhadap dokumen pendukung pemilih baru dan pemilih pemula guna mencegah potensi pemilih ganda; (2) Kuadran 2 (Pembersihan Agresif): Fokus audit diarahkan pada pembuktian fisik surat keterangan kematian dan mutasi domisili untuk mencegah pembersihan data yang menghilangkan hak pilih secara tidak sah; (3) Kuadran 4 (Konsolidasi Stabil): Mengindikasikan kepatuhan dan stabilitas administrasi wilayah yang optimal.")
 
         # 8. Bagian 5
-        add_heading_styled("5. TREN DERET WAKTU & MODEL PROYEKSI PREDIKTIF MULTI-PERIODE", level=1)
-        add_body_p(f"Berdasarkan model regresi linier Ordinary Least Squares (OLS) terhadap deret waktu pemutakhiran data pemilih berkelanjutan (R² = {r2:.3f}, Standard Error = ±{s_yx:.1f}), estimasi jumlah pemilih pada kuartal mendatang (T+1) diproyeksikan berada pada angka {proj_mod_1:,} pemilih (Skenario Moderat). Rentang estimasi berkisar antara {proj_kons_1:,} pemilih (Skenario Konservatif) hingga {proj_agr_1:,} pemilih (Skenario Agresif).")
-        add_img_caption(chart_paths.get('proyeksi'), "Gambar 5.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)")
+        doc.add_page_break()
+        add_heading_styled("5. EVALUASI KEPADATAN BEBAN TPS VS AMBANG BATAS REGULASI", level=1)
+        add_body_p(f"KPU mengatur kapasitas maksimal TPS sebanyak 500 pemilih. Di Kabupaten Tojo Una-Una, rata-rata beban mencapai {avg_tps:.1f} pemilih per TPS. Namun demikian, terdapat disparitas beban antarkecamatan yang signifikan antara wilayah perkotaan padat penduduk dan wilayah kepulauan terpencil yang membutuhkan manajemen logistik dan mitigasi antrean yang cermat.")
+        add_img_caption(chart_paths.get('tps'), "Gambar 5.1: Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas 500 Pemilih")
 
         # 9. Bagian 6
-        add_heading_styled("6. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", level=1)
+        add_heading_styled("6. TREN DERET WAKTU & MODEL PROYEKSI PREDIKTIF MULTI-PERIODE", level=1)
+        add_body_p(f"Berdasarkan model regresi linier Ordinary Least Squares (OLS) terhadap deret waktu pemutakhiran data pemilih berkelanjutan (R² = {r2:.3f}, Standard Error = ±{s_yx:.1f}), estimasi jumlah pemilih pada kuartal mendatang (T+1) diproyeksikan berada pada angka {proj_mod_1:,} pemilih (Skenario Moderat). Rentang estimasi berkisar antara {proj_kons_1:,} pemilih (Skenario Konservatif) hingga {proj_agr_1:,} pemilih (Skenario Agresif).")
+        add_img_caption(chart_paths.get('proyeksi'), "Gambar 6.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)")
+
+        # 10. Bagian 7
+        add_heading_styled("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", level=1)
         rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if tot_diff == 0 else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
         recs = [
             f"1. Penelusuran Selisih Data: {rec1}",
             f"2. Akselerasi Akta Kematian: Memperkuat koordinasi lintas lembaga bersama Dinas Kependudukan dan Pencatatan Sipil guna mempercepat penerbitan akta kematian bagi {tot_meninggal:,} pemilih meninggal dunia agar status TMS memiliki kepastian hukum penuh.",
             f"3. Pemenuhan Aksesibilitas TPS: Memastikan pendirian TPS bagi {tot_disabilitas:,} pemilih disabilitas berlokasi di area datar, bebas undakan, serta menyediakan alat bantu braille bagi pemilih disabilitas netra.",
-            "4. Penataan Beban TPS: Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara."
+            "4. Penataan Beban TPS: Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara.",
+            f"5. Tindak Lanjut Berbasis Tipologi Wilayah: Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk melakukan uji petik faktual door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS."
         ]
         for r in recs:
             p_r = doc.add_paragraph()
@@ -5571,15 +6006,34 @@ class PDPBConverterApp:
         add(f"     (Laki-laki: {tot_ubah_lk:,} orang, Perempuan: {tot_ubah_pr:,} orang), seperti perbaikan nama, alamat,")
         add("     tanggal lahir, status perkawinan, atau NIK.")
         add()
-        add("3.4. Indeks Volatilitas & Tipologi Pergerakan Pemilih per Kecamatan:")
-        add("     Indeks Volatilitas (Gross Churn = Pemilih Baru + TMS dibagi Total Pemilih Aktif) mengidentifikasi")
-        add("     wilayah dengan intensitas perputaran pemilih tertinggi yang memerlukan prioritas uji petik:")
+        add("3.4. Analisis Indeks Volatilitas Mutasi & Tipologi Dinamika Wilayah:")
+        add("     a. Penjelasan Instrumen Pengukuran Volatilitas:")
+        add("        - Laju Volatilitas (Gross Churn Rate %): (Pemilih Baru + TMS) / Pemilih Aktif x 100%")
+        add("          Instrumen ini mengukur perputaran kotor kependudukan guna menyingkap dinamika lapangan")
+        add("          yang sering kali tersamarkan oleh selisih pertumbuhan bersih (Net Growth).")
+        add("        - Indeks Aktivitas (%): (Baru + TMS + Ubah Data) / Pemilih Aktif x 100%")
+        add("          Mengukur beban administratif pemutakhiran data secara menyeluruh.")
+        add("        - Matriks 4-Kuadran: Memetakan wilayah ke dalam Q1 (Ekspansif Dinamis), Q2 (Pembersihan Agresif),")
+        add("          Q3 (Erosi Pasif), dan Q4 (Konsolidasi Stabil).")
+        add()
+        add("     b. Pemeringkatan Indeks Volatilitas 12 Kecamatan:")
         try:
             vol_dataset = self.calculate_volatility_dataset()
             if vol_dataset:
                 sorted_vol = sorted(vol_dataset.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
-                for r, (k_name, vd) in enumerate(sorted_vol[:5], 1):
-                    add(f"     {r}. {k_name:<18}: Volatilitas {vd['churn_rate']:.2f}% | Mutasi: {vd['gross_mutasi']:,} (Baru: {vd['baru']:,}, TMS: {vd['tms']:,}) | {vd['quadrant']}")
+                add(f"        {'No':<3} {'Kecamatan':<18} {'Aktif':<8} {'Baru':<6} {'TMS':<6} {'Mutasi':<8} {'Volatilitas':<12} {'Net%':<8} {'Kuadran':<20} {'Verdict'}")
+                add("        " + "-" * 105)
+                for r, (k_name, vd) in enumerate(sorted_vol, 1):
+                    v_short = "Prioritas Baru/Ganda" if vd['q_code'] == 'Q1' else ("Audit Dokumen TMS" if vd['q_code'] == 'Q2' else ("Pantau Depopulasi" if vd['q_code'] == 'Q3' else "Stabilitas Rutin"))
+                    add(f"        {r:<3} {k_name:<18} {vd['aktif']:<8,d} {vd['baru']:<6,d} {vd['tms']:<6,d} {vd['gross_mutasi']:<8,d} {vd['churn_rate']:<11.2f}% {vd['net_growth_pct']:<+7.2f}% {vd['quadrant']:<20} {v_short}")
+                add("        " + "-" * 105)
+                top3_kecs = [k for k, _ in sorted_vol[:3]]
+                add()
+                add("     c. Verdict Strategis Pengawasan Bawaslu:")
+                add(f"        * Titik Rawan Volatilitas Tertinggi: Kecamatan {', '.join(top3_kecs)}")
+                add("        * VERDICT: Bawaslu menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 untuk memfokuskan")
+                add("          uji petik faktual door-to-door pada pemilih baru/pemula guna mencegah pemilih ganda,")
+                add("          dan wilayah Kuadran 2 untuk memeriksa dokumen autentik kematian/pindah demi melindungi hak pilih.")
         except Exception:
             pass
         add()

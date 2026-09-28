@@ -31,11 +31,12 @@ Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermuda
 ### 3. 🏛️ Laporan Analisis Eksekutif & Ekspor PDF / Word
 - **Generator Narasi Analisis Otomatis**: Menyusun narasi evaluatif berbobot institusional, objektif, dan komprehensif tanpa diksi berlebihan.
 - **Ekspor Dokumen PDF Formal**: Menggunakan ReportLab dengan tata letak penasehat eksekutif (*grid* rapi, palet warna *Deep Navy*, kotak *callout*, kartu KPI 4 kolom, tabel bervektor, serta penomoran dinamis *"Halaman X dari Y"*).
-- **Diagram Ilustrasi Inline**: Menyertakan 4 diagram beresolusi tinggi (250 DPI) yang memperkuat narasi:
+- **Diagram Ilustrasi Inline**: Menyertakan 5 diagram beresolusi tinggi (250 DPI) yang memperkuat narasi:
   1. Dinamika Mutasi (Baru vs TMS) & Donut Chart Alasan TMS.
   2. Distribusi 6 Ragam Disabilitas & Wilayah Konsentrasi Tertinggi.
   3. Kepadatan Rata-rata TPS per Kecamatan vs Ambang Batas Regulasi 500 Pemilih/TPS.
-  4. Kurva Deret Waktu Historis & Model Regresi Linier Prediktif.
+  4. Kurva Deret Waktu Historis & Model Regresi Linier Prediktif (OLS).
+  5. Pemeringkatan Laju Volatilitas Mutasi Kotor (% Churn) & Matriks 4-Kuadran Tipologi Kerawanan Wilayah.
 - **Ekspor Microsoft Word (`.docx`) Asli**: Menggunakan `python-docx` sehingga pengguna memperoleh dokumen Word asli dengan tabel terformat dan gambar inline yang siap diedit.
 
 ### 4. 📈 Repositori Multi-Periode & Analisis Prediktif
@@ -51,20 +52,20 @@ Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermuda
 - **Audit Trail & Rollback**: Setiap perubahan tersimpan dalam jejak riwayat koreksi (*audit log*) beserta catatan Berita Acara, serta fitur pengembalian ke data mentah Sidalih (*Reset to Raw*) kapan saja.
 - **Integrasi Komparasi Sebelum vs Sesudah**: Berkas snapshot revisi dapat langsung didaftarkan ke Repositori Timeline Multi-Periode sehingga pengguna dapat membandingkan data *"Sebelum Koreksi"* vs *"Sesudah Pleno KPU"* di Tab 8.
 
-### 6. ⚡ Pemeringkatan Volatilitas & Matriks Kuadran Pergerakan Pemilih
-- **Gross Volatility / Churn Rate**: Mengukur laju perputaran pemilih kotor:
+### 6. ⚡ Pemeringkatan Volatilitas, Instrumen Pengawasan, & Verdict Wilayah
+- **Instrumen 1: Gross Volatility / Churn Rate**: Mengukur laju perputaran pemilih kotor:
   $$\text{Churn Rate (\%)} = \frac{\text{Pemilih Baru} + \text{Pemilih TMS}}{\text{Pemilih Aktif}} \times 100\%$$
   Mencegah tersamarkannya dinamika lapangan oleh pertumbuhan bersih (*net growth*), di mana wilayah dengan mutasi masuk dan keluar yang sama-sama besar tetap terdeteksi sebagai zona dinamis.
-- **Indeks Aktivitas Pemutakhiran**: Mengukur intensitas beban kerja pemutakhiran total ($\text{Baru} + \text{TMS} + \text{Ubah Data}$) per kecamatan.
-- **Matriks Tipologi 4-Kuadran Kerawanan Wilayah**:
-  1. **Kuadran 1 (Ekspansif Dinamis)**: Volatilitas tinggi & pertumbuhan positif $\rightarrow$ prioritas audit potensi pemilih ganda, data anomali, atau pemilih pemula belum cukup umur.
-  2. **Kuadran 2 (Pembersihan Agresif)**: Volatilitas tinggi & pertumbuhan negatif $\rightarrow$ prioritas pengawasan perlindungan hak pilih dari pencoretan TMS tanpa dasar dokumen autentik.
-  3. **Kuadran 3 (Erosi Pasif)**: Volatilitas rendah & pertumbuhan negatif $\rightarrow$ pemantauan dinamika depopulasi wilayah terluar/kepulauan.
-  4. **Kuadran 4 (Konsolidasi Stabil)**: Volatilitas rendah & pertumbuhan positif $\rightarrow$ stabilitas demografi tinggi dengan tingkat kerawanan sengketa minim.
-- **Visualisasi & Dashboard Khusus**:
-  - **Tab 1 (Dashboard View 5)**: *Peringkat Volatilitas & Dinamika Wilayah* dengan 6 kartu KPI dinamis, diagram batang peringkat volatilitas, diagram sebar (*scatter plot*) 4 kuadran, diagram tumpuk mutasi, dan visualisasi dinamika terselubung (*Gross vs Net Churn*), serta deep dive kecamatan tunggal melalui Slicer.
-  - **Tab 8 (Timeline Komparasi)**: Sub-tab khusus *"⚡ Peringkat Volatilitas Wilayah"* dengan tabel peringkat Treeview interaktif, dual chart visualisasi, ekspor grafik PNG, dan salin tabel ke clipboard.
-  - **Laporan Analisis Eksekutif**: Narasi evaluatif otomatis pemetaan wilayah rawan volatilitas untuk arahan fokus uji petik faktual Panwaslu Kecamatan.
+- **Instrumen 2: Indeks Aktivitas Pemutakhiran**: Mengukur intensitas beban kerja pemutakhiran total ($\text{Baru} + \text{TMS} + \text{Ubah Data}$) per kecamatan.
+- **Instrumen 3: Matriks Tipologi 4-Kuadran Kerawanan Wilayah**:
+  1. **Kuadran 1 (Ekspansif Dinamis)**: Volatilitas tinggi & pertumbuhan positif $\rightarrow$ *VERDICT: Prioritas uji petik door-to-door pemilih baru & pencegahan potensi data ganda / pemilih di bawah umur*.
+  2. **Kuadran 2 (Pembersihan Agresif)**: Volatilitas tinggi & pertumbuhan negatif $\rightarrow$ *VERDICT: Audit bukti autentik surat kematian/pindah untuk mencegah pencoretan hak pilih tidak sah*.
+  3. **Kuadran 3 (Erosi Pasif)**: Volatilitas rendah & pertumbuhan negatif $\rightarrow$ *VERDICT: Pemantauan depopulasi dan penelusuran data kematian yang belum terlaporkan*.
+  4. **Kuadran 4 (Konsolidasi Stabil)**: Volatilitas rendah & pertumbuhan positif $\rightarrow$ *VERDICT: Dinamika wilayah stabil terkendali dengan tingkat kerawanan sengketa minim*.
+- **Panel Interaktif Dashboard & Modal Panduan**:
+  - **Tab 1 (Dashboard View 5)**: Dilengkapi panel khusus *Instrumen Pengukuran & Verdict Pengawasan* yang adaptif menampilkan putusan kabupaten maupun putusan audit spesifik tiap kecamatan saat slicer dipilih.
+  - **Tombol Panduan & Dasar Hukum**: Menampilkan modal pop-up resmi berisi landasan hukum (UU No. 7/2017 jo. UU 7/2023, PKPU No. 1/2025, Perbawaslu No. 1/2025) serta filosofi instrumen.
+  - **Integrasi Penuh Dokumen Eksekutif**: Bagian 4 Laporan PDF (ReportLab), Word (.docx), dan Teks Tab 6 memuat analisis komprehensif, tabel pemeringkatan 12 kecamatan, diagram visual inline, dan verdict operasional Bawaslu.
 
 ---
 

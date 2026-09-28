@@ -21,7 +21,7 @@ Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermuda
 - Deteksi otomatis tahapan dan periode data (Triwulan I, II, III, IV).
 
 ### 2. 📊 Tabulasi Lengkap Sesuai Format Form A
-- **Tab 1: Dashboard Visual Analitik** — Kartu metrik KPI modern, filter pemilih wilayah (Slicer per kecamatan), serta 4 sudut pandang grafik visualisasi interaktif.
+- **Tab 1: Dashboard Visual Analitik** — Kartu metrik KPI modern, filter pemilih wilayah (Slicer per kecamatan), serta 5 sudut pandang grafik visualisasi interaktif (termasuk Peringkat Volatilitas & Dinamika Wilayah).
 - **Tab 2: Form A.DPB3 (Rekapitulasi)** — Rekonsiliasi matematis: `Jumlah Pemilih Awal - TMS + Baru = Pemilih Seharusnya` berbanding data Sidalih KPU beserta indikator status kesesuaian.
 - **Tab 3: Rincian Pemilih TMS** — Distribusi lengkap 8 kategori TMS (Meninggal, Ganda, Di Bawah Umur, Pindah Domisili, Tidak Dikenal, TNI, Polri, Hak Pilih Dicabut).
 - **Tab 4: Pemilih Baru & Ubah Data** — Rincian pemilih baru menurut jenis kelamin dan pemilih yang melakukan perbaikan elemen data kependudukan.
@@ -50,6 +50,21 @@ Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermuda
 - **Format Berkas Snapshot Mandiri (`.pdpb`)**: Memungkinkan data hasil koreksi disimpan ke dalam berkas snapshot portable berformat `.pdpb` (atau `.json`). Berkas ini dapat dibuka kapan saja tanpa memerlukan file Sidalih awal atau akses internet portal Sidalih.
 - **Audit Trail & Rollback**: Setiap perubahan tersimpan dalam jejak riwayat koreksi (*audit log*) beserta catatan Berita Acara, serta fitur pengembalian ke data mentah Sidalih (*Reset to Raw*) kapan saja.
 - **Integrasi Komparasi Sebelum vs Sesudah**: Berkas snapshot revisi dapat langsung didaftarkan ke Repositori Timeline Multi-Periode sehingga pengguna dapat membandingkan data *"Sebelum Koreksi"* vs *"Sesudah Pleno KPU"* di Tab 8.
+
+### 6. ⚡ Pemeringkatan Volatilitas & Matriks Kuadran Pergerakan Pemilih
+- **Gross Volatility / Churn Rate**: Mengukur laju perputaran pemilih kotor:
+  $$\text{Churn Rate (\%)} = \frac{\text{Pemilih Baru} + \text{Pemilih TMS}}{\text{Pemilih Aktif}} \times 100\%$$
+  Mencegah tersamarkannya dinamika lapangan oleh pertumbuhan bersih (*net growth*), di mana wilayah dengan mutasi masuk dan keluar yang sama-sama besar tetap terdeteksi sebagai zona dinamis.
+- **Indeks Aktivitas Pemutakhiran**: Mengukur intensitas beban kerja pemutakhiran total ($\text{Baru} + \text{TMS} + \text{Ubah Data}$) per kecamatan.
+- **Matriks Tipologi 4-Kuadran Kerawanan Wilayah**:
+  1. **Kuadran 1 (Ekspansif Dinamis)**: Volatilitas tinggi & pertumbuhan positif $\rightarrow$ prioritas audit potensi pemilih ganda, data anomali, atau pemilih pemula belum cukup umur.
+  2. **Kuadran 2 (Pembersihan Agresif)**: Volatilitas tinggi & pertumbuhan negatif $\rightarrow$ prioritas pengawasan perlindungan hak pilih dari pencoretan TMS tanpa dasar dokumen autentik.
+  3. **Kuadran 3 (Erosi Pasif)**: Volatilitas rendah & pertumbuhan negatif $\rightarrow$ pemantauan dinamika depopulasi wilayah terluar/kepulauan.
+  4. **Kuadran 4 (Konsolidasi Stabil)**: Volatilitas rendah & pertumbuhan positif $\rightarrow$ stabilitas demografi tinggi dengan tingkat kerawanan sengketa minim.
+- **Visualisasi & Dashboard Khusus**:
+  - **Tab 1 (Dashboard View 5)**: *Peringkat Volatilitas & Dinamika Wilayah* dengan 6 kartu KPI dinamis, diagram batang peringkat volatilitas, diagram sebar (*scatter plot*) 4 kuadran, diagram tumpuk mutasi, dan visualisasi dinamika terselubung (*Gross vs Net Churn*), serta deep dive kecamatan tunggal melalui Slicer.
+  - **Tab 8 (Timeline Komparasi)**: Sub-tab khusus *"⚡ Peringkat Volatilitas Wilayah"* dengan tabel peringkat Treeview interaktif, dual chart visualisasi, ekspor grafik PNG, dan salin tabel ke clipboard.
+  - **Laporan Analisis Eksekutif**: Narasi evaluatif otomatis pemetaan wilayah rawan volatilitas untuk arahan fokus uji petik faktual Panwaslu Kecamatan.
 
 ---
 

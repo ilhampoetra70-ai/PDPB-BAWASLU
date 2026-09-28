@@ -718,13 +718,14 @@ class PDPBConverterApp:
             '1. Audit Selisih & Mutasi Pemilih',
             '2. Disabilitas & Kepadatan TPS',
             '3. Pemutakhiran Data & Demografi',
-            '4. Tren Pertumbuhan & Proyeksi Prediktif'
+            '4. Tren Pertumbuhan & Proyeksi Prediktif',
+            '5. Peringkat Volatilitas & Dinamika Wilayah'
         ]
         self.combo_view.current(0)
         self.combo_view.bind('<<ComboboxSelected>>', lambda e: self.on_dashboard_view_changed())
         self.combo_view.pack(side=tk.LEFT, padx=(0, 8))
 
-        # Kontrol Rentang Timeline untuk Dashboard View 4
+        # Kontrol Rentang Timeline untuk Dashboard View 4 & 5
         self.frame_dash_timeline = tk.Frame(toolbar_frame, bg='#EAEFF5')
         lbl_dash_time = tk.Label(self.frame_dash_timeline, text="📅 Timeline:", font=('Arial', 9, 'bold'), bg='#EAEFF5', fg='#1F497D')
         lbl_dash_time.pack(side=tk.LEFT, padx=(4, 2))
@@ -1059,7 +1060,12 @@ class PDPBConverterApp:
         self.inner_comp_notebook.add(self.subtab_comp_chart, text="🔮 Grafik Komparasi & Proyeksi Tren")
         self.setup_subtab_comp_chart()
 
-        # Sub-tab 3: Laporan Intelijen & Rekomendasi
+        # Sub-tab 3: Peringkat Volatilitas & Dinamika Wilayah
+        self.subtab_comp_volatility = ttk.Frame(self.inner_comp_notebook, padding=4)
+        self.inner_comp_notebook.add(self.subtab_comp_volatility, text="⚡ Peringkat Volatilitas Wilayah")
+        self.setup_subtab_comp_volatility()
+
+        # Sub-tab 4: Laporan Intelijen & Rekomendasi
         self.subtab_comp_narrative = ttk.Frame(self.inner_comp_notebook, padding=4)
         self.inner_comp_notebook.add(self.subtab_comp_narrative, text="📋 Laporan Intelijen & Rekomendasi")
         self.setup_subtab_comp_narrative()
@@ -1111,6 +1117,95 @@ class PDPBConverterApp:
 
         self.canvas_comp = FigureCanvasTkAgg(self.fig_comp, master=chart_frame)
         self.canvas_comp.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    def setup_subtab_comp_volatility(self):
+        f = self.subtab_comp_volatility
+        top_bar = ttk.Frame(f)
+        top_bar.pack(fill=tk.X, pady=(0, 4))
+
+        ttk.Label(
+            top_bar,
+            text="⚡ Pemeringkatan Volatilitas & Tipologi Dinamika Mutasi Pemilih per Kecamatan",
+            font=('Arial', 9, 'bold'), foreground='#1F497D'
+        ).pack(side=tk.LEFT)
+
+        btn_export_png = ttk.Button(top_bar, text="📷 Simpan Grafik (.png)", command=self.export_volatility_chart_png)
+        btn_export_png.pack(side=tk.RIGHT, padx=(4, 0))
+
+        btn_copy = ttk.Button(top_bar, text="📋 Salin Tabel Volatilitas", command=self.copy_volatility_table)
+        btn_copy.pack(side=tk.RIGHT, padx=4)
+
+        # Kontainer Utama: Split Kiri (Tabel Peringkat) & Kanan (Grafik Kuadran)
+        paned = ttk.PanedWindow(f, orient=tk.HORIZONTAL)
+        paned.pack(fill=tk.BOTH, expand=True)
+
+        # Panel Kiri: Tabel Peringkat Volatilitas
+        left_frame = ttk.Frame(paned, padding=2)
+        paned.add(left_frame, weight=3)
+
+        cols_v = (
+            'Rank', 'Kecamatan', 'Pemilih Aktif', 'Pemilih Baru', 'Pemilih TMS', 'Ubah Data',
+            'Mutasi Kotor', 'Volatilitas (%)', 'Net Growth (%)', 'Tipologi Kuadran'
+        )
+        self.tree_volatility = ttk.Treeview(left_frame, columns=cols_v, show='headings', height=14)
+        col_w = {
+            'Rank': 45, 'Kecamatan': 120, 'Pemilih Aktif': 85, 'Pemilih Baru': 75,
+            'Pemilih TMS': 75, 'Ubah Data': 70, 'Mutasi Kotor': 85, 'Volatilitas (%)': 95,
+            'Net Growth (%)': 95, 'Tipologi Kuadran': 130
+        }
+        for c in cols_v:
+            self.tree_volatility.heading(c, text=c)
+            self.tree_volatility.column(c, width=col_w.get(c, 80), anchor='center' if c in ('Rank', 'Volatilitas (%)', 'Net Growth (%)') else ('w' if c in ('Kecamatan', 'Tipologi Kuadran') else 'e'))
+
+        sb_vy = ttk.Scrollbar(left_frame, orient='vertical', command=self.tree_volatility.yview)
+        self.tree_volatility.configure(yscrollcommand=sb_vy.set)
+        self.tree_volatility.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        sb_vy.pack(side=tk.RIGHT, fill=tk.Y)
+
+        self.tree_volatility.tag_configure('high', background='#FFF0F0')
+        self.tree_volatility.tag_configure('medium', background='#FFFBEA')
+        self.tree_volatility.tag_configure('low', background='#EAF7EA')
+        self.tree_volatility.tag_configure('total', font=('Arial', 9, 'bold'), background='#E8E8E8')
+
+        # Panel Kanan: Grafik Matplotlib (Ranking & Kuadran)
+        right_frame = ttk.Frame(paned, padding=2)
+        paned.add(right_frame, weight=3)
+
+        self.fig_vol, self.axes_vol = plt.subplots(2, 1, figsize=(6.2, 5.0), dpi=95)
+        self.fig_vol.patch.set_facecolor('#F8F9FA')
+        self.fig_vol.subplots_adjust(left=0.22, right=0.94, top=0.92, bottom=0.12, hspace=0.45)
+
+        self.canvas_vol = FigureCanvasTkAgg(self.fig_vol, master=right_frame)
+        self.canvas_vol.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    def export_volatility_chart_png(self):
+        if not hasattr(self, 'fig_vol') or not self.fig_vol:
+            return
+        fn = filedialog.asksaveasfilename(
+            title="Simpan Grafik Peringkat Volatilitas sebagai Gambar (PNG)",
+            defaultextension=".png",
+            filetypes=[("PNG Image", "*.png"), ("JPEG Image", "*.jpg;*.jpeg"), ("PDF Document", "*.pdf")],
+            initialfile="Grafik_Peringkat_Volatilitas_Pemilih.png"
+        )
+        if fn:
+            try:
+                self.fig_vol.savefig(fn, dpi=200, bbox_inches='tight', facecolor=self.fig_vol.get_facecolor())
+                messagebox.showinfo("Sukses", f"Grafik volatilitas berhasil disimpan ke:\n{fn}")
+            except Exception as e:
+                messagebox.showerror("Error", f"Gagal menyimpan gambar:\n{e}")
+
+    def copy_volatility_table(self):
+        if not hasattr(self, 'tree_volatility'):
+            return
+        rows = []
+        rows.append("Peringkat\tKecamatan\tPemilih Aktif\tPemilih Baru\tPemilih TMS\tUbah Data\tMutasi Kotor\tVolatilitas (%)\tNet Growth (%)\tTipologi Kuadran")
+        for item in self.tree_volatility.get_children():
+            vals = self.tree_volatility.item(item, 'values')
+            rows.append("\t".join(str(v) for v in vals))
+        text = "\n".join(rows)
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        messagebox.showinfo("Sukses", "Tabel pemeringkatan volatilitas berhasil disalin ke Clipboard!")
 
     def setup_subtab_comp_narrative(self):
         f = self.subtab_comp_narrative
@@ -1302,7 +1397,7 @@ class PDPBConverterApp:
     def on_dashboard_view_changed(self):
         """Mengatur visibilitas toolbar timeline saat pengguna mengganti sudut pandang Dashboard."""
         selected_view = self.combo_view.get()
-        if "4." in selected_view:
+        if "4." in selected_view or "5." in selected_view:
             self.frame_dash_timeline.pack(side=tk.LEFT, padx=(4, 6))
         else:
             self.frame_dash_timeline.pack_forget()
@@ -1495,6 +1590,7 @@ class PDPBConverterApp:
             self.render_comp_charts(slice_data, deltas_kec, m, c, r2, s_yx,
                                     proj_kons_1, proj_mod_1, proj_agr_1,
                                     proj_kons_2, proj_mod_2, proj_agr_2)
+            self.render_comp_volatility(slice_data, deltas_kec, base_data, target_data)
             self.render_comp_narrative(slice_data, base_data, target_data, deltas_kec, d_aktif, pct_growth, cqgr, d_baru, d_tms, d_dis,
                                       m, c, r2, s_yx, proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2,
                                       expected_deaths, actual_deaths, death_gap, critical_kec_list)
@@ -1502,8 +1598,8 @@ class PDPBConverterApp:
             # 6. Pindah ke subtab tabel komparasi secara visual
             self.inner_comp_notebook.select(self.subtab_comp_table)
 
-            # 7. Update Dashboard jika sedang menampilkan View 4
-            if hasattr(self, 'combo_view') and "4." in self.combo_view.get():
+            # 7. Update Dashboard jika sedang menampilkan View 4 atau View 5
+            if hasattr(self, 'combo_view') and ("4." in self.combo_view.get() or "5." in self.combo_view.get()):
                 self.update_dashboard_view()
 
         except Exception as e:
@@ -1635,6 +1731,115 @@ class PDPBConverterApp:
         self.fig_comp.tight_layout()
         self.canvas_comp.draw()
 
+    def render_comp_volatility(self, slice_data, deltas_kec, base, target):
+        """Memperbarui tabel dan grafik pemeringkatan volatilitas di Tab 8."""
+        if not hasattr(self, 'tree_volatility') or not self.tree_volatility:
+            return
+
+        vol_data = self.calculate_volatility_dataset(slice_data)
+        if not vol_data:
+            return
+
+        for item in self.tree_volatility.get_children():
+            self.tree_volatility.delete(item)
+
+        sorted_vol = sorted(vol_data.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+
+        tot_aktif = sum(d['aktif'] for _, d in sorted_vol)
+        tot_baru = sum(d['baru'] for _, d in sorted_vol)
+        tot_tms = sum(d['tms'] for _, d in sorted_vol)
+        tot_ubah = sum(d['ubah'] for _, d in sorted_vol)
+        tot_mutasi = sum(d['gross_mutasi'] for _, d in sorted_vol)
+        kab_churn = (tot_mutasi / max(1, tot_aktif)) * 100
+        tot_delta = sum(d['delta_aktif'] for _, d in sorted_vol)
+        tot_prev = sum(d['aktif_prev'] for _, d in sorted_vol)
+        kab_net = (tot_delta / max(1, tot_prev)) * 100
+
+        for rank, (kec, d) in enumerate(sorted_vol, 1):
+            tag = 'high' if d['tier_code'] == 'HIGH' else ('medium' if d['tier_code'] == 'MEDIUM' else 'low')
+            self.tree_volatility.insert('', tk.END, values=(
+                f"#{rank}",
+                kec,
+                f"{d['aktif']:,}",
+                f"{d['baru']:,}",
+                f"{d['tms']:,}",
+                f"{d['ubah']:,}",
+                f"{d['gross_mutasi']:,}",
+                f"{d['churn_rate']:.2f}%",
+                f"{d['net_growth_pct']:+.2f}%",
+                d['quadrant']
+            ), tags=(tag,))
+
+        # Row Total
+        self.tree_volatility.insert('', tk.END, values=(
+            '',
+            'KABUPATEN',
+            f"{tot_aktif:,}",
+            f"{tot_baru:,}",
+            f"{tot_tms:,}",
+            f"{tot_ubah:,}",
+            f"{tot_mutasi:,}",
+            f"{kab_churn:.2f}%",
+            f"{kab_net:+.2f}%",
+            'RERATA DAERAH'
+        ), tags=('total',))
+
+        # Render Charts on self.axes_vol
+        ax1 = self.axes_vol[0]
+        ax2 = self.axes_vol[1]
+        ax1.clear()
+        ax2.clear()
+
+        # Chart 1: Bar chart peringkat volatilitas (Top to Bottom)
+        k_names = [self.get_short_names([k])[0] for k, _ in reversed(sorted_vol)]
+        k_rates = [d['churn_rate'] for _, d in reversed(sorted_vol)]
+        k_colors = [d['color'] for _, d in reversed(sorted_vol)]
+
+        y_p = range(len(k_names))
+        bars = ax1.barh(y_p, k_rates, color=k_colors, alpha=0.88, height=0.62)
+        ax1.set_yticks(y_p)
+        ax1.set_yticklabels(k_names, fontsize=7.2)
+        ax1.axvline(kab_churn, color='#1F497D', linestyle='--', linewidth=1.0, label=f'Rerata Kab ({kab_churn:.2f}%)')
+        ax1.margins(x=0.25, y=0.04)
+        ax1.grid(axis='x', linestyle='--', alpha=0.35)
+        ax1.set_facecolor('#FFFFFF')
+        ax1.set_title("Peringkat Laju Volatilitas Mutasi per Kecamatan (% Gross Churn)", fontsize=8.5, fontweight='bold', color='#1F497D', pad=4)
+        ax1.legend(loc='lower right', fontsize=6.8, frameon=True)
+
+        for bar, rate, (_, d) in zip(bars, k_rates, reversed(sorted_vol)):
+            w = bar.get_width()
+            ax1.annotate(f"{rate:.2f}% ({d['gross_mutasi']:,})",
+                         xy=(w, bar.get_y() + bar.get_height()/2),
+                         xytext=(3, 0), textcoords="offset points",
+                         ha='left', va='center', fontsize=6.8, fontweight='bold', color=d['color'])
+
+        # Chart 2: Matriks Kuadran Dinamika Wilayah
+        xs = [d['net_growth_pct'] for _, d in sorted_vol]
+        ys = [d['churn_rate'] for _, d in sorted_vol]
+        sizes = [max(30, min(180, (d['aktif'] / max(1, tot_aktif)) * 400)) for _, d in sorted_vol]
+        cols = [d['color'] for _, d in sorted_vol]
+
+        ax2.scatter(xs, ys, s=sizes, c=cols, alpha=0.85, edgecolors='#333333', linewidth=0.8)
+        med_y = sorted(ys)[len(ys)//2]
+        ax2.axvline(0, color='#888888', linestyle='--', linewidth=0.8)
+        ax2.axhline(med_y, color='#888888', linestyle='--', linewidth=0.8)
+
+        for _, d in sorted_vol:
+            short_k = self.get_short_names([_])[0]
+            ax2.annotate(short_k, (d['net_growth_pct'], d['churn_rate']),
+                         xytext=(0, 4), textcoords="offset points",
+                         ha='center', fontsize=6.5, fontweight='bold', color='#1F497D')
+
+        ax2.set_xlabel("Laju Pertumbuhan Bersih Net Growth (%)", fontsize=7.2)
+        ax2.set_ylabel("Tingkat Volatilitas Mutasi (%)", fontsize=7.2)
+        ax2.set_title("Matriks Kuadran Dinamika & Tipologi Kerawanan Pengawasan", fontsize=8.5, fontweight='bold', color='#1F497D', pad=4)
+        ax2.grid(True, linestyle='--', alpha=0.35)
+        ax2.set_facecolor('#FFFFFF')
+        ax2.margins(x=0.15, y=0.15)
+
+        self.fig_vol.tight_layout()
+        self.canvas_vol.draw()
+
     def render_comp_narrative(self, slice_data, base, target, deltas_kec, d_aktif, pct_growth, cqgr, d_baru, d_tms, d_dis,
                               m, c, r2, s_yx, proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2,
                               exp_deaths, actual_deaths, death_gap, critical_kec_list):
@@ -1740,8 +1945,40 @@ class PDPBConverterApp:
             add("Seluruh kecamatan memiliki beban TPS dalam batas kapasitas aman (<500 pemilih per TPS).")
         add()
 
-        # 6. Rekomendasi Pengawasan
-        add("6. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU")
+        # 6. Pemeringkatan Volatilitas & Dinamika Wilayah
+        add("6. PEMERINGKATAN INDEKS VOLATILITAS & TIPOLOGI DINAMIKA PERGERAKAN PEMILIH")
+        add("-" * 100)
+        add("Indeks Volatilitas mengukur intensitas perputaran pemilih (Gross Churn = Pemilih Baru + TMS)")
+        add("relatif terhadap populasi pemilih aktif untuk mendeteksi wilayah dengan pergerakan kependudukan")
+        add("paling bergejolak yang membutuhkan prioritas pengawasan Bawaslu:")
+        add()
+        vol_data = self.calculate_volatility_dataset(slice_data)
+        if vol_data:
+            sorted_vol = sorted(vol_data.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+            add(f"{'No':<4} {'Kecamatan':<20} {'Pemilih':<12} {'Baru':<8} {'TMS':<8} {'Mutasi':<10} {'Volatilitas':<14} {'Net Growth':<12} {'Tipologi Kuadran'}")
+            add("-" * 100)
+            for r, (kec, d) in enumerate(sorted_vol, 1):
+                add(f"{r:<4} {kec:<20} {d['aktif']:<12,d} {d['baru']:<8,d} {d['tms']:<8,d} {d['gross_mutasi']:<10,d} {d['churn_rate']:<13.2f}% {d['net_growth_pct']:<+11.2f}% {d['quadrant']}")
+            add("-" * 100)
+
+            top3 = [k for k, _ in sorted_vol[:3]]
+            add()
+            add("CATATAN STRATEGIS KERAWANAN PENGAWASAN WILAYAH:")
+            add(f"* Wilayah Titik Fokus Volatilitas Tinggi: Kecamatan {', '.join(top3)} mencatatkan intensitas")
+            add("  perputaran kependudukan tertinggi di Tojo Una-Una. Pengawas Pemilu disarankan memprioritaskan")
+            add("  uji petik faktual di wilayah ini guna mengantisipasi kegagalan pencatatan mutasi domisili.")
+            q2_kecs = [k for k, d in sorted_vol if d.get('q_code') == 'Q2']
+            if q2_kecs:
+                add(f"* Kuadran Pembersihan Agresif ({', '.join(q2_kecs)}): Mengalami pencoretan TMS tinggi melebihi")
+                add("  penambahan pemilih. Perlu audit berkas guna menjamin keabsahan bukti kematian/pindah.")
+            q1_kecs = [k for k, d in sorted_vol if d.get('q_code') == 'Q1']
+            if q1_kecs:
+                add(f"* Kuadran Ekspansif Dinamis ({', '.join(q1_kecs)}): Mengalami penambahan pemilih baru signifikan.")
+                add("  Perlu pencocokan elemen data ganda antar-desa dan penelusuran akurasi batas usia pemula.")
+        add()
+
+        # 7. Rekomendasi Pengawasan
+        add("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU")
         add("-" * 100)
         add("1. KPU Kabupaten Tojo Una-Una disarankan melakukan verifikasi faktual terhadap wilayah yang mengalami")
         add("   penyusutan pemilih guna mengantisipasi hilangnya hak pilih warga akibat migrasi yang belum terdata.")
@@ -3017,6 +3254,93 @@ class PDPBConverterApp:
                         f"Proyeksi T+1 Kec. {selected_kec} (R²: {r2:.2f})",
                         text_color="#6A1B9A", border_color="#6A1B9A"
                     )
+        elif "5." in selected_view:
+            # Sudut Pandang 5: Peringkat Volatilitas & Dinamika Mutasi Wilayah
+            slice_data = self.get_active_timeline_slice()
+            vol_data = self.calculate_volatility_dataset(slice_data if len(slice_data) >= 2 else None)
+
+            if selected_kec == "SEMUA KECAMATAN (KABUPATEN)":
+                if vol_data:
+                    sorted_vol = sorted(vol_data.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+                    top_k, top_d = sorted_vol[0]
+                    tot_aktif = sum(d['aktif'] for _, d in sorted_vol)
+                    tot_mutasi = sum(d['gross_mutasi'] for _, d in sorted_vol)
+                    tot_aktivitas = sum(d['total_aktivitas'] for _, d in sorted_vol)
+                    kab_churn = (tot_mutasi / max(1, tot_aktif)) * 100
+                    high_count = sum(1 for _, d in sorted_vol if d['tier_code'] == 'HIGH')
+                    tot_baru = sum(d['baru'] for _, d in sorted_vol)
+                    tot_tms = sum(d['tms'] for _, d in sorted_vol)
+                    turnover_r = tot_baru / max(1, tot_tms)
+
+                    self.kpi_aktif.update_card(
+                        f"{top_k}",
+                        f"Kec. Ter-Volatil: {top_d['churn_rate']:.2f}% ({top_d['gross_mutasi']:,} mutasi)",
+                        text_color="#C62828", border_color="#C62828"
+                    )
+                    self.kpi_baru.update_card(
+                        f"{kab_churn:.2f}%",
+                        f"Rerata Volatilitas Kabupaten ({tot_mutasi:,} mutasi kotor)",
+                        text_color="#1F497D", border_color="#1F497D"
+                    )
+                    self.kpi_tms.update_card(
+                        f"{tot_aktivitas:,}",
+                        f"Total Beban Aktivitas (Baru+TMS+Ubah)",
+                        text_color="#6A1B9A", border_color="#6A1B9A"
+                    )
+                    self.kpi_disabilitas.update_card(
+                        f"{high_count} Wilayah",
+                        f"Kategori Volatilitas Tinggi / Kritis",
+                        text_color="#C62828", border_color="#C62828"
+                    )
+                    self.kpi_ubah.update_card(
+                        f"{turnover_r:.2f}x",
+                        f"Rasio Inflow/Outflow ({tot_baru:,} Baru vs {tot_tms:,} TMS)",
+                        text_color="#2E7D32" if turnover_r >= 1.0 else "#C62828",
+                        border_color="#2E7D32" if turnover_r >= 1.0 else "#C62828"
+                    )
+                    self.kpi_audit.update_card(
+                        f"{top_d['quadrant']}",
+                        f"Tipologi Dinamika Wilayah Teratas",
+                        text_color="#0288D1", border_color="#0288D1"
+                    )
+            else:
+                # Single Kecamatan
+                kd = vol_data.get(selected_kec)
+                if kd:
+                    sorted_vol = sorted(vol_data.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+                    rank_idx = next((i for i, (k, _) in enumerate(sorted_vol, 1) if k == selected_kec), 1)
+
+                    self.kpi_aktif.update_card(
+                        f"Rank #{rank_idx} dari 12",
+                        f"Peringkat Volatilitas: {selected_kec}",
+                        text_color=kd['color'], border_color=kd['color']
+                    )
+                    self.kpi_baru.update_card(
+                        f"{kd['churn_rate']:.2f}%",
+                        f"Tingkat Volatilitas Mutasi Kotor",
+                        text_color=kd['color'], border_color=kd['color']
+                    )
+                    self.kpi_tms.update_card(
+                        f"{kd['gross_mutasi']:,}",
+                        f"Total Mutasi (Baru: {kd['baru']:,} | TMS: {kd['tms']:,})",
+                        text_color="#1F497D", border_color="#1F497D"
+                    )
+                    self.kpi_disabilitas.update_card(
+                        f"{kd['total_aktivitas']:,}",
+                        f"Total Aktivitas (Termasuk Ubah: {kd['ubah']:,})",
+                        text_color="#6A1B9A", border_color="#6A1B9A"
+                    )
+                    self.kpi_ubah.update_card(
+                        f"{kd['net_growth_pct']:+.2f}%",
+                        f"Pertumbuhan Bersih ({kd['delta_aktif']:+d} Pemilih)",
+                        text_color="#2E7D32" if kd['delta_aktif'] >= 0 else "#C62828",
+                        border_color="#2E7D32" if kd['delta_aktif'] >= 0 else "#C62828"
+                    )
+                    self.kpi_audit.update_card(
+                        f"{kd['quadrant']}",
+                        f"{kd['tier']}",
+                        text_color=kd['color'], border_color=kd['color']
+                    )
         else:
             # View 1, 2, 3 Single-Dataset Perspective
             if selected_kec == "SEMUA KECAMATAN (KABUPATEN)":
@@ -3106,6 +3430,8 @@ class PDPBConverterApp:
 
         if "4." in selected_view:
             self.draw_view_prediksi_tren(selected_kec if selected_kec != "SEMUA KECAMATAN (KABUPATEN)" else None)
+        elif "5." in selected_view:
+            self.draw_view_volatilitas_dinamika(selected_kec if selected_kec != "SEMUA KECAMATAN (KABUPATEN)" else None)
         else:
             if selected_kec != "SEMUA KECAMATAN (KABUPATEN)":
                 self.draw_single_kecamatan_view(selected_kec)
@@ -3674,6 +4000,350 @@ class PDPBConverterApp:
             ax4.set_title(f"Gender & TPS - Kec. {kec} ({kd['total_kpu']:,} Pemilih)", fontsize=9, fontweight='bold', color='#1F497D', pad=6)
         else:
             ax4.text(0.5, 0.5, 'Tidak ada data pemilih', ha='center', va='center')
+
+    def calculate_volatility_dataset(self, slice_data=None):
+        """Menghitung metrik volatilitas mutasi kotor, indeks aktivitas pemutakhiran, dan tipologi kuadran wilayah."""
+        st = self.summary_stats
+        if not st or not st.get('per_kec'):
+            return {}
+
+        results = {}
+        if slice_data and len(slice_data) >= 2:
+            base_d = slice_data[0]
+            target_d = slice_data[-1]
+            for kec, _ in DEFAULT_KECAMATAN:
+                kb = base_d['per_kec'].get(kec, {})
+                kt = target_d['per_kec'].get(kec, {})
+                aktif_curr = kt.get('aktif', 0)
+                aktif_prev = kb.get('aktif', 0)
+                baru = kt.get('baru', 0)
+                tms = kt.get('tms', 0)
+                ubah = kt.get('ubah', 0)
+
+                delta_aktif = aktif_curr - aktif_prev
+                net_growth_pct = (delta_aktif / max(1, aktif_prev)) * 100
+                gross_mutasi = baru + tms
+                total_aktivitas = baru + tms + ubah
+                churn_rate = (gross_mutasi / max(1, aktif_curr)) * 100
+                activity_index = (total_aktivitas / max(1, aktif_curr)) * 100
+                turnover_ratio = baru / max(1, tms)
+
+                results[kec] = {
+                    'aktif': aktif_curr,
+                    'aktif_prev': aktif_prev,
+                    'baru': baru,
+                    'tms': tms,
+                    'ubah': ubah,
+                    'delta_aktif': delta_aktif,
+                    'net_growth_pct': net_growth_pct,
+                    'gross_mutasi': gross_mutasi,
+                    'total_aktivitas': total_aktivitas,
+                    'churn_rate': churn_rate,
+                    'activity_index': activity_index,
+                    'turnover_ratio': turnover_ratio,
+                    'tps': kt.get('tps', 0)
+                }
+        else:
+            for kec, kd in st['per_kec'].items():
+                aktif_curr = kd.get('total_kpu', kd.get('aktif', 0))
+                c3 = kd.get('c3', kd.get('aktif_prev', aktif_curr))
+                baru = kd.get('total_baru', kd.get('baru', 0))
+                tms = kd.get('tms_sum', kd.get('tms', 0))
+                ubah = kd.get('total_ubah', kd.get('ubah', 0))
+
+                delta_aktif = baru - tms
+                net_growth_pct = (delta_aktif / max(1, c3)) * 100
+                gross_mutasi = baru + tms
+                total_aktivitas = baru + tms + ubah
+                churn_rate = (gross_mutasi / max(1, aktif_curr)) * 100
+                activity_index = (total_aktivitas / max(1, aktif_curr)) * 100
+                turnover_ratio = baru / max(1, tms)
+
+                results[kec] = {
+                    'aktif': aktif_curr,
+                    'aktif_prev': c3,
+                    'baru': baru,
+                    'tms': tms,
+                    'ubah': ubah,
+                    'delta_aktif': delta_aktif,
+                    'net_growth_pct': net_growth_pct,
+                    'gross_mutasi': gross_mutasi,
+                    'total_aktivitas': total_aktivitas,
+                    'churn_rate': churn_rate,
+                    'activity_index': activity_index,
+                    'turnover_ratio': turnover_ratio,
+                    'tps': kd.get('tps', 0)
+                }
+
+        if results:
+            rates = [d['churn_rate'] for d in results.values()]
+            mean_rate = sum(rates) / len(rates)
+            median_rate = sorted(rates)[len(rates)//2]
+
+            for kec, d in results.items():
+                cr = d['churn_rate']
+                net_g = d['net_growth_pct']
+
+                if cr >= mean_rate * 1.20:
+                    d['tier'] = "Tinggi (Sangat Dinamis)"
+                    d['tier_code'] = "HIGH"
+                    d['color'] = "#C62828"
+                elif cr >= mean_rate * 0.75:
+                    d['tier'] = "Sedang (Moderat)"
+                    d['tier_code'] = "MEDIUM"
+                    d['color'] = "#ED6C02"
+                else:
+                    d['tier'] = "Rendah (Stabil)"
+                    d['tier_code'] = "LOW"
+                    d['color'] = "#107C41"
+
+                if cr >= median_rate:
+                    if net_g >= 0:
+                        d['quadrant'] = "Ekspansif Dinamis"
+                        d['quadrant_desc'] = "Volatilitas Tinggi & Tumbuh (Rawan Ganda/Baru)"
+                        d['q_code'] = "Q1"
+                    else:
+                        d['quadrant'] = "Pembersihan Agresif"
+                        d['quadrant_desc'] = "Volatilitas Tinggi & Menyusut (Rawan Erosi TMS)"
+                        d['q_code'] = "Q2"
+                else:
+                    if net_g < 0:
+                        d['quadrant'] = "Erosi Pasif"
+                        d['quadrant_desc'] = "Volatilitas Rendah & Menyusut Perlahan"
+                        d['q_code'] = "Q3"
+                    else:
+                        d['quadrant'] = "Konsolidasi Stabil"
+                        d['quadrant_desc'] = "Volatilitas Rendah & Tumbuh Terkendali"
+                        d['q_code'] = "Q4"
+
+        return results
+
+    def draw_view_volatilitas_dinamika(self, selected_kec=None):
+        """Perspektif 5: Peringkat Volatilitas Mutasi Pemilih, Matriks Kuadran Dinamika, & Beban Aktivitas Wilayah."""
+        slice_data = self.get_active_timeline_slice()
+        vol_data = self.calculate_volatility_dataset(slice_data if len(slice_data) >= 2 else None)
+        if not vol_data:
+            ax1 = self.axes[0, 0]
+            ax1.text(0.5, 0.5, "Data belum dimuat untuk kalkulasi volatilitas.", ha='center', va='center', fontsize=9)
+            return
+
+        sorted_vol = sorted(vol_data.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+        tot_aktif = sum(d['aktif'] for _, d in sorted_vol)
+        tot_mutasi = sum(d['gross_mutasi'] for _, d in sorted_vol)
+        kab_churn = (tot_mutasi / max(1, tot_aktif)) * 100
+
+        if selected_kec is None:
+            # === KABUPATEN LEVEL: 12 KECAMATAN ===
+
+            # Chart 1: Peringkat Laju Volatilitas Mutasi per Kecamatan (% Gross Churn)
+            ax1 = self.axes[0, 0]
+            ax1.set_aspect('auto')
+            k_names = [self.get_short_names([k])[0] for k, _ in reversed(sorted_vol)]
+            k_rates = [d['churn_rate'] for _, d in reversed(sorted_vol)]
+            k_cols = [d['color'] for _, d in reversed(sorted_vol)]
+
+            y_pos = range(len(k_names))
+            bars1 = ax1.barh(y_pos, k_rates, color=k_cols, alpha=0.88, height=0.62)
+            ax1.set_yticks(y_pos)
+            ax1.set_yticklabels(k_names, fontsize=7.0)
+            ax1.axvline(kab_churn, color='#1F497D', linestyle='--', linewidth=1.0, label=f'Rerata Kab ({kab_churn:.2f}%)')
+            ax1.margins(x=0.25, y=0.04)
+            ax1.grid(axis='x', linestyle='--', alpha=0.35)
+            ax1.set_facecolor('#FFFFFF')
+            ax1.set_title("Peringkat Tingkat Volatilitas Mutasi per Kecamatan (% Gross Churn)", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+            ax1.legend(loc='lower right', fontsize=6.8, frameon=True)
+
+            for bar, rate, (_, d) in zip(bars1, k_rates, reversed(sorted_vol)):
+                w = bar.get_width()
+                ax1.annotate(f"{rate:.2f}% ({d['gross_mutasi']:,})",
+                             xy=(w, bar.get_y() + bar.get_height()/2),
+                             xytext=(3, 0), textcoords="offset points",
+                             ha='left', va='center', fontsize=6.5, fontweight='bold', color=d['color'])
+
+            # Chart 2: Matriks Kuadran Dinamika Wilayah (Pertumbuhan vs Volatilitas)
+            ax2 = self.axes[0, 1]
+            ax2.set_aspect('auto')
+            xs = [d['net_growth_pct'] for _, d in sorted_vol]
+            ys = [d['churn_rate'] for _, d in sorted_vol]
+            sizes = [max(35, min(220, (d['aktif'] / max(1, tot_aktif)) * 500)) for _, d in sorted_vol]
+            cols = [d['color'] for _, d in sorted_vol]
+
+            ax2.scatter(xs, ys, s=sizes, c=cols, alpha=0.85, edgecolors='#1A1A1A', linewidth=0.8)
+            med_y = sorted(ys)[len(ys)//2]
+            ax2.axvline(0, color='#666666', linestyle='--', linewidth=0.8)
+            ax2.axhline(med_y, color='#666666', linestyle='--', linewidth=0.8)
+
+            min_x = min(min(xs) - 0.5, -0.6)
+            max_x = max(max(xs) + 0.5, 0.6)
+            min_y = min(ys) * 0.75
+            max_y = max(ys) * 1.18
+            ax2.set_xlim(min_x, max_x)
+            ax2.set_ylim(min_y, max_y)
+
+            ax2.text(max_x*0.95, max_y*0.96, "Q1: Ekspansif Dinamis", ha='right', va='top', fontsize=6.5, fontweight='bold', color='#2E7D32', alpha=0.75)
+            ax2.text(min_x*0.95, max_y*0.96, "Q2: Pembersihan Agresif", ha='left', va='top', fontsize=6.5, fontweight='bold', color='#C62828', alpha=0.75)
+            ax2.text(min_x*0.95, min_y*1.08, "Q3: Erosi Pasif", ha='left', va='bottom', fontsize=6.5, fontweight='bold', color='#E65100', alpha=0.75)
+            ax2.text(max_x*0.95, min_y*1.08, "Q4: Konsolidasi Stabil", ha='right', va='bottom', fontsize=6.5, fontweight='bold', color='#0288D1', alpha=0.75)
+
+            for _, d in sorted_vol:
+                s_name = self.get_short_names([_])[0]
+                ax2.annotate(s_name, (d['net_growth_pct'], d['churn_rate']),
+                             xytext=(0, 4), textcoords="offset points",
+                             ha='center', fontsize=6.5, fontweight='bold', color='#0F2C59')
+
+            ax2.set_xlabel("Laju Pertumbuhan Bersih Net Growth (%)", fontsize=7.2, fontweight='bold', color='#333333')
+            ax2.set_ylabel("Tingkat Volatilitas Mutasi (%)", fontsize=7.2, fontweight='bold', color='#333333')
+            ax2.set_title("Matriks Kuadran Dinamika & Tipologi Kerawanan Pengawasan", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+            ax2.grid(True, linestyle='--', alpha=0.35)
+            ax2.set_facecolor('#FFFFFF')
+
+            # Chart 3: Komposisi Beban Mutasi (Baru Masuk vs TMS Keluar vs Ubah Data)
+            ax3 = self.axes[1, 0]
+            ax3.set_aspect('auto')
+            k_names_rev = [self.get_short_names([k])[0] for k, _ in reversed(sorted_vol)]
+            baru_v = [d['baru'] for _, d in reversed(sorted_vol)]
+            tms_v = [d['tms'] for _, d in reversed(sorted_vol)]
+            ubah_v = [d['ubah'] for _, d in reversed(sorted_vol)]
+
+            y_p3 = range(len(k_names_rev))
+            ax3.barh(y_p3, baru_v, color='#107C41', alpha=0.88, height=0.62, label='Pemilih Baru')
+            ax3.barh(y_p3, tms_v, left=baru_v, color='#D83B01', alpha=0.88, height=0.62, label='Pemilih TMS')
+            b_left3 = [b + t for b, t in zip(baru_v, tms_v)]
+            ax3.barh(y_p3, ubah_v, left=b_left3, color='#6A1B9A', alpha=0.85, height=0.62, label='Ubah Data')
+
+            ax3.set_yticks(y_p3)
+            ax3.set_yticklabels(k_names_rev, fontsize=7.0)
+            ax3.margins(x=0.15, y=0.04)
+            ax3.grid(axis='x', linestyle='--', alpha=0.35)
+            ax3.set_facecolor('#FFFFFF')
+            ax3.set_title("Komposisi Beban Mutasi: Baru Masuk vs TMS vs Ubah Data", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+            ax3.legend(loc='lower right', fontsize=6.8, frameon=True)
+
+            for i, (tot_act, (_, d)) in enumerate(zip(b_left3, reversed(sorted_vol))):
+                tot_w = tot_act + d['ubah']
+                ax3.annotate(f"{tot_w:,}", xy=(tot_w, i), xytext=(3, 0), textcoords="offset points",
+                             ha='left', va='center', fontsize=6.5, fontweight='bold', color='#333333')
+
+            # Chart 4: Dinamika Tersembunyi: Mutasi Kotor (Gross) vs Selisih Bersih (Net)
+            ax4 = self.axes[1, 1]
+            ax4.set_aspect('auto')
+            k_names_s = [self.get_short_names([k])[0] for k, _ in sorted_vol]
+            gross_v = [d['gross_mutasi'] for _, d in sorted_vol]
+            net_abs_v = [abs(d['delta_aktif']) for _, d in sorted_vol]
+
+            x_p4 = list(range(len(k_names_s)))
+            w4 = 0.38
+            ax4.bar([x - w4/2 for x in x_p4], gross_v, width=w4, color='#1F497D', alpha=0.88, label='Mutasi Kotor (Baru+TMS)')
+            ax4.bar([x + w4/2 for x in x_p4], net_abs_v, width=w4, color='#0288D1', alpha=0.85, label='Selisih Bersih (|Δ|)')
+
+            ax4.set_xticks(x_p4)
+            ax4.set_xticklabels(k_names_s, rotation=35, ha='right', fontsize=7.0)
+            ax4.margins(x=0.04, y=0.18)
+            ax4.grid(axis='y', linestyle='--', alpha=0.35)
+            ax4.set_facecolor('#FFFFFF')
+            ax4.set_title("Dinamika Tersembunyi: Mutasi Kotor (Gross Churn) vs Selisih Bersih (|Δ|)", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+            ax4.legend(loc='upper right', fontsize=6.8, frameon=True)
+
+            for x, g_val in zip(x_p4, gross_v):
+                ax4.annotate(f"{g_val:,}", xy=(x - w4/2, g_val), xytext=(0, 2), textcoords="offset points",
+                             ha='center', va='bottom', fontsize=6.0, fontweight='bold', color='#1F497D')
+
+        else:
+            # === SINGLE KECAMATAN FOCUS ===
+            kd = vol_data.get(selected_kec)
+            if not kd:
+                return
+
+            rank_idx = next((i for i, (k, _) in enumerate(sorted_vol, 1) if k == selected_kec), 1)
+
+            # Chart 1: Donut Komposisi Beban Aktivitas di Kecamatan Terpilih
+            ax1 = self.axes[0, 0]
+            ax1.set_aspect('equal')
+            act_vals = [kd['baru'], kd['tms'], kd['ubah']]
+            act_lbls = ['Pemilih Baru', 'Pemilih TMS', 'Ubah Data']
+            act_cols = ['#107C41', '#D83B01', '#6A1B9A']
+            f_vals = [v for v in act_vals if v > 0]
+            f_lbls = [l for l, v in zip(act_lbls, act_vals) if v > 0]
+            f_cols = [c for c, v in zip(act_cols, act_vals) if v > 0]
+
+            if f_vals:
+                wedges, texts, autotexts = ax1.pie(
+                    f_vals, autopct='%1.1f%%', colors=f_cols, startangle=90, pctdistance=0.72,
+                    textprops=dict(color="#FFFFFF", fontsize=7.5, weight='bold')
+                )
+                centre_circle = plt.Circle((0, 0), 0.52, fc='#FFFFFF')
+                ax1.add_artist(centre_circle)
+                ax1.text(0, 0, f"Total\n{kd['total_aktivitas']:,}", ha='center', va='center', fontsize=7.5, fontweight='bold', color='#1F497D')
+                ax1.legend(wedges, f_lbls, loc='center left', bbox_to_anchor=(0.95, 0.5), fontsize=7.2, frameon=False)
+                ax1.set_title(f"Komposisi Aktivitas - Kec. {selected_kec} (Rank #{rank_idx})", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+
+            # Chart 2: Perbandingan Volatilitas Kecamatan vs Rerata Kabupaten
+            ax2 = self.axes[0, 1]
+            ax2.set_aspect('auto')
+            comp_metrics = ['Laju Volatilitas (%)', 'Indeks Aktivitas (%)', 'Pertumbuhan Bersih (%)']
+            k_vals = [kd['churn_rate'], kd['activity_index'], kd['net_growth_pct']]
+            kab_act = (sum(d['total_aktivitas'] for _, d in sorted_vol) / max(1, tot_aktif)) * 100
+            kab_net = (sum(d['delta_aktif'] for _, d in sorted_vol) / max(1, sum(d['aktif_prev'] for _, d in sorted_vol))) * 100
+            kab_vals = [kab_churn, kab_act, kab_net]
+
+            x_c = list(range(len(comp_metrics)))
+            w_c = 0.35
+            ax2.bar([x - w_c/2 for x in x_c], k_vals, width=w_c, color=kd['color'], alpha=0.88, label=f"Kec. {selected_kec}")
+            ax2.bar([x + w_c/2 for x in x_c], kab_vals, width=w_c, color='#1F497D', alpha=0.85, label="Rerata Kabupaten")
+            ax2.set_xticks(x_c)
+            ax2.set_xticklabels(comp_metrics, fontsize=7.2)
+            ax2.margins(x=0.1, y=0.20)
+            ax2.grid(axis='y', linestyle='--', alpha=0.35)
+            ax2.set_facecolor('#FFFFFF')
+            ax2.set_title("Benchmarking: Kecamatan vs Rerata Kabupaten", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+            ax2.legend(loc='upper right', fontsize=7.0, frameon=True)
+
+            for x, kv in zip(x_c, k_vals):
+                ax2.annotate(f"{kv:+.2f}%", xy=(x - w_c/2, kv), xytext=(0, 2), textcoords="offset points",
+                             ha='center', va='bottom' if kv >= 0 else 'top', fontsize=6.8, fontweight='bold', color=kd['color'])
+            for x, kbv in zip(x_c, kab_vals):
+                ax2.annotate(f"{kbv:+.2f}%", xy=(x + w_c/2, kbv), xytext=(0, 2), textcoords="offset points",
+                             ha='center', va='bottom' if kbv >= 0 else 'top', fontsize=6.8, fontweight='bold', color='#1F497D')
+
+            # Chart 3: Rasio Alasan Pengurangan TMS di Kecamatan Terpilih
+            ax3 = self.axes[1, 0]
+            ax3.set_aspect('equal')
+            st_kd = self.summary_stats.get('per_kec', {}).get(selected_kec, {})
+            t_list = st_kd.get('tms_list', [0]*9)
+            tms_labels = ['Pindah', 'Mati', 'Ganda', 'Lainnya']
+            tms_vals = [t_list[3], t_list[0], t_list[1], sum(t_list[4:8]) + t_list[2]]
+            f_tlbls = [l for l, v in zip(tms_labels, tms_vals) if v > 0]
+            f_tvals = [v for v in tms_vals if v > 0]
+            f_tcols = ['#0078D4', '#E81123', '#FFB900', '#888888'][:len(f_tvals)]
+
+            if f_tvals:
+                wedges, texts, autotexts = ax3.pie(
+                    f_tvals, autopct='%1.1f%%', colors=f_tcols, startangle=140, pctdistance=0.72,
+                    textprops=dict(color="#FFFFFF", fontsize=7.2, weight='bold')
+                )
+                centre_c3 = plt.Circle((0, 0), 0.52, fc='#FFFFFF')
+                ax3.add_artist(centre_c3)
+                ax3.text(0, 0, f"TMS\n{kd['tms']:,}", ha='center', va='center', fontsize=7.5, fontweight='bold', color='#C62828')
+                ax3.legend(wedges, f_tlbls, loc='center left', bbox_to_anchor=(0.95, 0.5), fontsize=7.0, frameon=False)
+                ax3.set_title(f"Rincian Penyebab TMS - Kec. {selected_kec}", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+
+            # Chart 4: Profil Tipologi Kerawanan & Beban TPS
+            ax4 = self.axes[1, 1]
+            ax4.set_aspect('auto')
+            tps_cnt = kd.get('tps', 0)
+            avg_load = (kd['aktif'] / max(1, tps_cnt)) if tps_cnt > 0 else 0
+
+            bars_load = ax4.bar(['Beban Pemilih/TPS'], [avg_load], color='#ED6C02' if avg_load >= 450 else '#0078D4', width=0.4, alpha=0.88)
+            ax4.axhline(500, color='#C62828', linestyle='--', linewidth=1.2, label='Batas Regulasi (500/TPS)')
+            ax4.set_ylim(0, max(550, avg_load * 1.25))
+            ax4.margins(x=0.3)
+            ax4.grid(axis='y', linestyle='--', alpha=0.35)
+            ax4.set_facecolor('#FFFFFF')
+            ax4.set_title(f"Tipologi Kerawanan: {kd['quadrant']}\n(Beban: {avg_load:.1f} Pemilih/TPS pada {tps_cnt} TPS)", fontsize=8.5, fontweight='bold', color='#1F497D', pad=6)
+            ax4.legend(loc='upper right', fontsize=7.0, frameon=True)
+            for bar in bars_load:
+                h = bar.get_height()
+                ax4.annotate(f"{h:.1f}", xy=(bar.get_x() + bar.get_width()/2, h), xytext=(0, 3), textcoords="offset points", ha='center', va='bottom', fontsize=7.5, fontweight='bold')
 
     def generate_narasi(self, tot_c3, tot_tms, tot_baru, tot_hasil, tot_kpu, tot_diff, discrepancies):
         """Membuat teks draf saran perbaikan otomatis berdasarkan temuan selisih."""
@@ -4900,6 +5570,18 @@ class PDPBConverterApp:
         add(f"     Tercatat sebanyak {tot_ubah:,} pemilih melakukan perbaikan data identitas kependudukan")
         add(f"     (Laki-laki: {tot_ubah_lk:,} orang, Perempuan: {tot_ubah_pr:,} orang), seperti perbaikan nama, alamat,")
         add("     tanggal lahir, status perkawinan, atau NIK.")
+        add()
+        add("3.4. Indeks Volatilitas & Tipologi Pergerakan Pemilih per Kecamatan:")
+        add("     Indeks Volatilitas (Gross Churn = Pemilih Baru + TMS dibagi Total Pemilih Aktif) mengidentifikasi")
+        add("     wilayah dengan intensitas perputaran pemilih tertinggi yang memerlukan prioritas uji petik:")
+        try:
+            vol_dataset = self.calculate_volatility_dataset()
+            if vol_dataset:
+                sorted_vol = sorted(vol_dataset.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+                for r, (k_name, vd) in enumerate(sorted_vol[:5], 1):
+                    add(f"     {r}. {k_name:<18}: Volatilitas {vd['churn_rate']:.2f}% | Mutasi: {vd['gross_mutasi']:,} (Baru: {vd['baru']:,}, TMS: {vd['tms']:,}) | {vd['quadrant']}")
+        except Exception:
+            pass
         add()
 
         # Bagian 4

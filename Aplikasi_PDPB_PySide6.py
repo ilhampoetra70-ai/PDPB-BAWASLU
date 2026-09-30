@@ -405,6 +405,28 @@ QPushButton#btnDanger:hover {
     background-color: #EF4444;
 }
 
+QPushButton[class="segmentedBtn"] {
+    background-color: #181135;
+    color: #A59AC5;
+    border: 1px solid #3B2A70;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    min-height: 20px;
+}
+
+QPushButton[class="segmentedBtn"]:hover {
+    background-color: #2D225C;
+    color: #FFFFFF;
+}
+
+QPushButton[class="segmentedBtn"]:checked {
+    background-color: #8B5CF6;
+    color: #FFFFFF;
+    border: 1px solid #A78BFA;
+}
+
 /* === INPUT FIELDS & COMBOBOX === */
 QLineEdit {
     background-color: #181135;
@@ -829,6 +851,28 @@ QPushButton#btnDanger {
     font-weight: 700;
 }
 
+QPushButton[class="segmentedBtn"] {
+    background-color: #F8FAFC;
+    color: #64748B;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    min-height: 20px;
+}
+
+QPushButton[class="segmentedBtn"]:hover {
+    background-color: #F1F5F9;
+    color: #0F172A;
+}
+
+QPushButton[class="segmentedBtn"]:checked {
+    background-color: #0F2C59;
+    color: #FFFFFF;
+    border: 1px solid #0F2C59;
+}
+
 /* === INPUT FIELDS & COMBOBOX === */
 QLineEdit {
     background-color: #FFFFFF;
@@ -999,7 +1043,7 @@ class ModernKPICardQt(QFrame):
         super().__init__(parent)
         self.setObjectName("kpiCard")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setFixedHeight(120)
+        self.setFixedHeight(102)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self.badge_bg = badge_bg
@@ -1007,8 +1051,8 @@ class ModernKPICardQt(QFrame):
         self.icon_name = icon_char
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 10, 14, 10)
-        lay.setSpacing(2)
+        lay.setContentsMargins(12, 7, 12, 7)
+        lay.setSpacing(1)
 
         # Row 1: Circular Icon Badge (left) + Trend Pill (right)
         top_row = QHBoxLayout()
@@ -1494,6 +1538,58 @@ class MainWindowPDPB(QMainWindow):
             self.lbl_breadcrumb_current.setText(nav_names[index])
         self._update_sidebar_icons()
 
+    def _update_segmented_buttons(self):
+        fg_act = "#FFFFFF"
+        fg_inact = "#A59AC5" if self.is_dark_mode else "#64748B"
+
+        if hasattr(self, 'stack_forma') and hasattr(self, 'btn_forma_view_tbl'):
+            is_tbl = self.stack_forma.currentIndex() == 0
+            self.btn_forma_view_tbl.setChecked(is_tbl)
+            self.btn_forma_view_chart.setChecked(not is_tbl)
+            self.btn_forma_view_tbl.setIcon(get_qta_icon("fa5s.table", fg_act if is_tbl else fg_inact))
+            self.btn_forma_view_chart.setIcon(get_qta_icon("fa5s.chart-bar", fg_act if not is_tbl else fg_inact))
+
+        if hasattr(self, 'stack_tms') and hasattr(self, 'btn_tms_view_tbl'):
+            is_tbl = self.stack_tms.currentIndex() == 0
+            self.btn_tms_view_tbl.setChecked(is_tbl)
+            self.btn_tms_view_chart.setChecked(not is_tbl)
+            self.btn_tms_view_tbl.setIcon(get_qta_icon("fa5s.table", fg_act if is_tbl else fg_inact))
+            self.btn_tms_view_chart.setIcon(get_qta_icon("fa5s.chart-pie", fg_act if not is_tbl else fg_inact))
+
+        if hasattr(self, 'stack_baru') and hasattr(self, 'btn_baru_view_tbl'):
+            is_tbl = self.stack_baru.currentIndex() == 0
+            self.btn_baru_view_tbl.setChecked(is_tbl)
+            self.btn_baru_view_chart.setChecked(not is_tbl)
+            self.btn_baru_view_tbl.setIcon(get_qta_icon("fa5s.table", fg_act if is_tbl else fg_inact))
+            self.btn_baru_view_chart.setIcon(get_qta_icon("fa5s.exchange-alt", fg_act if not is_tbl else fg_inact))
+
+        if hasattr(self, 'stack_dis') and hasattr(self, 'btn_dis_view_tbl'):
+            is_tbl = self.stack_dis.currentIndex() == 0
+            self.btn_dis_view_tbl.setChecked(is_tbl)
+            self.btn_dis_view_chart.setChecked(not is_tbl)
+            self.btn_dis_view_tbl.setIcon(get_qta_icon("fa5s.table", fg_act if is_tbl else fg_inact))
+            self.btn_dis_view_chart.setIcon(get_qta_icon("fa5s.wheelchair", fg_act if not is_tbl else fg_inact))
+
+    def _switch_forma_view(self, idx):
+        if hasattr(self, 'stack_forma'):
+            self.stack_forma.setCurrentIndex(idx)
+            self._update_segmented_buttons()
+
+    def _switch_tms_view(self, idx):
+        if hasattr(self, 'stack_tms'):
+            self.stack_tms.setCurrentIndex(idx)
+            self._update_segmented_buttons()
+
+    def _switch_baru_view(self, idx):
+        if hasattr(self, 'stack_baru'):
+            self.stack_baru.setCurrentIndex(idx)
+            self._update_segmented_buttons()
+
+    def _switch_dis_view(self, idx):
+        if hasattr(self, 'stack_dis'):
+            self.stack_dis.setCurrentIndex(idx)
+            self._update_segmented_buttons()
+
     # ──────────────────────────────────────────────────────────────────────────
     # 2. TOP BAR BUILDER
     # ──────────────────────────────────────────────────────────────────────────
@@ -1592,6 +1688,8 @@ class MainWindowPDPB(QMainWindow):
 
         if hasattr(self, '_update_sidebar_icons'):
             self._update_sidebar_icons()
+        if hasattr(self, '_update_segmented_buttons'):
+            self._update_segmented_buttons()
 
         # Re-render charts & tables to apply colors
         self._render_dashboard_charts()
@@ -1607,10 +1705,10 @@ class MainWindowPDPB(QMainWindow):
     # ──────────────────────────────────────────────────────────────────────────
     def _build_kpi_area(self):
         area = QWidget()
-        area.setFixedHeight(140)
+        area.setFixedHeight(116)
         lay = QHBoxLayout(area)
-        lay.setContentsMargins(18, 8, 18, 10)
-        lay.setSpacing(12)
+        lay.setContentsMargins(18, 4, 18, 6)
+        lay.setSpacing(10)
 
         # 6 Cards styled with circular avatar icon badges
         self.kpi_aktif = ModernKPICardQt("Total Pemilih Aktif", "—", "Lk: — | Pr: — (— TPS)", "fa5s.users", "#3B0764", "#C084FC", "Aktif")
@@ -1683,6 +1781,7 @@ class MainWindowPDPB(QMainWindow):
 
         # Stacked Widget for Dashboard Charts: Matplotlib vs Native QtCharts
         self.dash_chart_stack = QStackedWidget()
+        self.dash_chart_stack.setFixedHeight(275)
 
         # Canvas Matplotlib 4-Sudut (Index 0)
         self.fig, self.axes = plt.subplots(2, 2, figsize=(12, 6.5))
@@ -1713,7 +1812,38 @@ class MainWindowPDPB(QMainWindow):
             qc_lay.addWidget(lbl_no_qc)
 
         self.dash_chart_stack.addWidget(self.widget_qtcharts)
-        lay.addWidget(self.dash_chart_stack, 1)
+        lay.addWidget(self.dash_chart_stack)
+
+        # Executive Summary Table (Like "Recent Transactions" in reference mockup)
+        card_dash_table = QFrame()
+        card_dash_table.setObjectName("dashboardToolbar")
+        card_dash_table.setAttribute(Qt.WA_StyledBackground, True)
+        cd_lay = QVBoxLayout(card_dash_table)
+        cd_lay.setContentsMargins(14, 8, 14, 8)
+        cd_lay.setSpacing(6)
+
+        cd_hdr = QHBoxLayout()
+        cd_title = QLabel("<b>📋 Ringkasan Cepat Rekapitulasi Wilayah & Status Audit Pasca-Pleno</b>")
+        cd_hdr.addWidget(cd_title)
+        cd_hdr.addStretch()
+        lbl_hint = QLabel("<i>*Pilih wilayah pada filter toolbar untuk fokus per kecamatan</i>")
+        lbl_hint.setObjectName("kpiCardSub")
+        cd_hdr.addWidget(lbl_hint)
+        cd_lay.addLayout(cd_hdr)
+
+        self.table_dash_summary = QTableWidget()
+        self.table_dash_summary.setColumnCount(8)
+        self.table_dash_summary.setHorizontalHeaderLabels([
+            "No", "Nama Kecamatan", "Pemilih Awal", "Total TMS (-)", "Total Baru (+)",
+            "Sidalih KPU", "Jumlah TPS", "Status Rekonsiliasi"
+        ])
+        self.table_dash_summary.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table_dash_summary.setAlternatingRowColors(True)
+        self.table_dash_summary.verticalHeader().setVisible(False)
+        self.table_dash_summary.setShowGrid(True)
+        cd_lay.addWidget(self.table_dash_summary, 1)
+
+        lay.addWidget(card_dash_table, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1736,22 +1866,35 @@ class MainWindowPDPB(QMainWindow):
         bl.addWidget(lbl)
         bl.addStretch()
 
+        # Segmented view switch buttons
+        self.btn_forma_view_tbl = QPushButton("  Tabel Form A.DPB3 (Utama)")
+        self.btn_forma_view_tbl.setProperty("class", "segmentedBtn")
+        self.btn_forma_view_tbl.setCheckable(True)
+        self.btn_forma_view_tbl.setChecked(True)
+        self.btn_forma_view_tbl.setIcon(get_qta_icon("fa5s.table", "#FFFFFF" if self.is_dark_mode else "#0F2C59"))
+
+        self.btn_forma_view_chart = QPushButton("  Grafik Disparitas (Visual)")
+        self.btn_forma_view_chart.setProperty("class", "segmentedBtn")
+        self.btn_forma_view_chart.setCheckable(True)
+        self.btn_forma_view_chart.setIcon(get_qta_icon("fa5s.chart-bar", "#A59AC5" if self.is_dark_mode else "#64748B"))
+
+        self.btn_forma_view_tbl.clicked.connect(lambda: self._switch_forma_view(0))
+        self.btn_forma_view_chart.clicked.connect(lambda: self._switch_forma_view(1))
+
+        bl.addWidget(self.btn_forma_view_tbl)
+        bl.addWidget(self.btn_forma_view_chart)
+
         btn_excel = QPushButton("📊 Ekspor Lengkap ke Excel")
         btn_excel.setObjectName("btnSuccess")
-        btn_excel.setFixedHeight(32)
+        btn_excel.setFixedHeight(30)
         btn_excel.clicked.connect(self.export_excel_action)
         bl.addWidget(btn_excel)
         lay.addWidget(bar)
 
-        # Native QtChart for Form A
-        self.chart_forma_bar = QChart() if HAS_QTCHARTS else None
-        if HAS_QTCHARTS:
-            self.view_forma_bar = QChartView(self.chart_forma_bar)
-            self.view_forma_bar.setRenderHint(QPainter.Antialiasing)
-            self.view_forma_bar.setFixedHeight(230)
-            self.view_forma_bar.setStyleSheet("border-radius: 12px;")
-            lay.addWidget(self.view_forma_bar)
+        # Stacked Container for Table vs Chart
+        self.stack_forma = QStackedWidget()
 
+        # View 0: Full-Height Clean Data Table (Default)
         self.table_forma = QTableWidget()
         self.table_forma.setColumnCount(10)
         self.table_forma.setHorizontalHeaderLabels([
@@ -1762,7 +1905,21 @@ class MainWindowPDPB(QMainWindow):
         self.table_forma.setAlternatingRowColors(True)
         self.table_forma.verticalHeader().setVisible(False)
         self.table_forma.setShowGrid(True)
-        lay.addWidget(self.table_forma, 1)
+        self.stack_forma.addWidget(self.table_forma)
+
+        # View 1: Native QtChart View (Visual Analysis)
+        self.widget_forma_chart = QWidget()
+        fcl = QVBoxLayout(self.widget_forma_chart)
+        fcl.setContentsMargins(0, 0, 0, 0)
+        self.chart_forma_bar = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_forma_bar = QChartView(self.chart_forma_bar)
+            self.view_forma_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_forma_bar.setStyleSheet("border-radius: 12px;")
+            fcl.addWidget(self.view_forma_bar)
+        self.stack_forma.addWidget(self.widget_forma_chart)
+
+        lay.addWidget(self.stack_forma, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1783,32 +1940,29 @@ class MainWindowPDPB(QMainWindow):
         bl.setContentsMargins(12, 8, 12, 8)
         lbl = QLabel("<b>Visualisasi & Rekapitulasi Rincian Pemilih Tidak Memenuhi Syarat (TMS)</b>")
         bl.addWidget(lbl)
-        bl.addStretch()
+        # Segmented view switch buttons
+        self.btn_tms_view_tbl = QPushButton("  Tabel Rincian 10 Kategori (Utama)")
+        self.btn_tms_view_tbl.setProperty("class", "segmentedBtn")
+        self.btn_tms_view_tbl.setCheckable(True)
+        self.btn_tms_view_tbl.setChecked(True)
+        self.btn_tms_view_tbl.setIcon(get_qta_icon("fa5s.table", "#FFFFFF" if self.is_dark_mode else "#0F2C59"))
+
+        self.btn_tms_view_chart = QPushButton("  Grafik Analisis TMS (Visual)")
+        self.btn_tms_view_chart.setProperty("class", "segmentedBtn")
+        self.btn_tms_view_chart.setCheckable(True)
+        self.btn_tms_view_chart.setIcon(get_qta_icon("fa5s.chart-pie", "#A59AC5" if self.is_dark_mode else "#64748B"))
+
+        self.btn_tms_view_tbl.clicked.connect(lambda: self._switch_tms_view(0))
+        self.btn_tms_view_chart.clicked.connect(lambda: self._switch_tms_view(1))
+
+        bl.addWidget(self.btn_tms_view_tbl)
+        bl.addWidget(self.btn_tms_view_chart)
         lay.addWidget(bar)
 
-        # Native QtCharts for TMS (Donut + Bar)
-        self.widget_tms_charts = QWidget()
-        tms_c_lay = QHBoxLayout(self.widget_tms_charts)
-        tms_c_lay.setContentsMargins(0, 0, 0, 0)
-        tms_c_lay.setSpacing(12)
+        # Stacked Container for Table vs Charts
+        self.stack_tms = QStackedWidget()
 
-        self.chart_tms_donut = QChart() if HAS_QTCHARTS else None
-        self.chart_tms_bar   = QChart() if HAS_QTCHARTS else None
-        if HAS_QTCHARTS:
-            self.view_tms_donut = QChartView(self.chart_tms_donut)
-            self.view_tms_donut.setRenderHint(QPainter.Antialiasing)
-            self.view_tms_donut.setFixedHeight(230)
-            self.view_tms_donut.setStyleSheet("border-radius: 12px;")
-            tms_c_lay.addWidget(self.view_tms_donut, 4)
-
-            self.view_tms_bar = QChartView(self.chart_tms_bar)
-            self.view_tms_bar.setRenderHint(QPainter.Antialiasing)
-            self.view_tms_bar.setFixedHeight(230)
-            self.view_tms_bar.setStyleSheet("border-radius: 12px;")
-            tms_c_lay.addWidget(self.view_tms_bar, 6)
-
-        lay.addWidget(self.widget_tms_charts)
-
+        # View 0: Full-Height Clean Data Table (Default)
         self.table_tms = QTableWidget()
         self.table_tms.setColumnCount(11)
         self.table_tms.setHorizontalHeaderLabels([
@@ -1819,7 +1973,30 @@ class MainWindowPDPB(QMainWindow):
         self.table_tms.setAlternatingRowColors(True)
         self.table_tms.verticalHeader().setVisible(False)
         self.table_tms.setShowGrid(True)
-        lay.addWidget(self.table_tms, 1)
+        self.stack_tms.addWidget(self.table_tms)
+
+        # View 1: Native QtCharts (Donut + Bar)
+        self.widget_tms_charts = QWidget()
+        tms_c_lay = QHBoxLayout(self.widget_tms_charts)
+        tms_c_lay.setContentsMargins(0, 0, 0, 0)
+        tms_c_lay.setSpacing(12)
+
+        self.chart_tms_donut = QChart() if HAS_QTCHARTS else None
+        self.chart_tms_bar   = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_tms_donut = QChartView(self.chart_tms_donut)
+            self.view_tms_donut.setRenderHint(QPainter.Antialiasing)
+            self.view_tms_donut.setStyleSheet("border-radius: 12px;")
+            tms_c_lay.addWidget(self.view_tms_donut, 4)
+
+            self.view_tms_bar = QChartView(self.chart_tms_bar)
+            self.view_tms_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_tms_bar.setStyleSheet("border-radius: 12px;")
+            tms_c_lay.addWidget(self.view_tms_bar, 6)
+
+        self.stack_tms.addWidget(self.widget_tms_charts)
+
+        lay.addWidget(self.stack_tms, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1840,10 +2017,41 @@ class MainWindowPDPB(QMainWindow):
         bl.setContentsMargins(12, 8, 12, 8)
         lbl = QLabel("<b>Visualisasi & Rekapitulasi Pemilih Baru dan Pemutakhiran Data (Ubah)</b>")
         bl.addWidget(lbl)
-        bl.addStretch()
+        # Segmented view switch buttons
+        self.btn_baru_view_tbl = QPushButton("  Tabel Mutasi Pemilih (Utama)")
+        self.btn_baru_view_tbl.setProperty("class", "segmentedBtn")
+        self.btn_baru_view_tbl.setCheckable(True)
+        self.btn_baru_view_tbl.setChecked(True)
+        self.btn_baru_view_tbl.setIcon(get_qta_icon("fa5s.table", "#FFFFFF" if self.is_dark_mode else "#0F2C59"))
+
+        self.btn_baru_view_chart = QPushButton("  Grafik Komposisi Mutasi (Visual)")
+        self.btn_baru_view_chart.setProperty("class", "segmentedBtn")
+        self.btn_baru_view_chart.setCheckable(True)
+        self.btn_baru_view_chart.setIcon(get_qta_icon("fa5s.exchange-alt", "#A59AC5" if self.is_dark_mode else "#64748B"))
+
+        self.btn_baru_view_tbl.clicked.connect(lambda: self._switch_baru_view(0))
+        self.btn_baru_view_chart.clicked.connect(lambda: self._switch_baru_view(1))
+
+        bl.addWidget(self.btn_baru_view_tbl)
+        bl.addWidget(self.btn_baru_view_chart)
         lay.addWidget(bar)
 
-        # Native QtCharts for Baru & Ubah (Donut + Bar)
+        # Stacked Container for Table vs Charts
+        self.stack_baru = QStackedWidget()
+
+        # View 0: Full-Height Clean Data Table (Default)
+        self.table_baru = QTableWidget()
+        self.table_baru.setColumnCount(8)
+        self.table_baru.setHorizontalHeaderLabels([
+            "No", "Kecamatan", "Baru Lk", "Baru Pr", "Total Baru", "Ubah Lk", "Ubah Pr", "Total Ubah"
+        ])
+        self.table_baru.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table_baru.setAlternatingRowColors(True)
+        self.table_baru.verticalHeader().setVisible(False)
+        self.table_baru.setShowGrid(True)
+        self.stack_baru.addWidget(self.table_baru)
+
+        # View 1: Native QtCharts (Donut + Bar)
         self.widget_baru_charts = QWidget()
         baru_c_lay = QHBoxLayout(self.widget_baru_charts)
         baru_c_lay.setContentsMargins(0, 0, 0, 0)
@@ -1854,28 +2062,17 @@ class MainWindowPDPB(QMainWindow):
         if HAS_QTCHARTS:
             self.view_baru_donut = QChartView(self.chart_baru_donut)
             self.view_baru_donut.setRenderHint(QPainter.Antialiasing)
-            self.view_baru_donut.setFixedHeight(230)
             self.view_baru_donut.setStyleSheet("border-radius: 12px;")
             baru_c_lay.addWidget(self.view_baru_donut, 4)
 
             self.view_baru_bar = QChartView(self.chart_baru_bar)
             self.view_baru_bar.setRenderHint(QPainter.Antialiasing)
-            self.view_baru_bar.setFixedHeight(230)
             self.view_baru_bar.setStyleSheet("border-radius: 12px;")
             baru_c_lay.addWidget(self.view_baru_bar, 6)
 
-        lay.addWidget(self.widget_baru_charts)
+        self.stack_baru.addWidget(self.widget_baru_charts)
 
-        self.table_baru = QTableWidget()
-        self.table_baru.setColumnCount(8)
-        self.table_baru.setHorizontalHeaderLabels([
-            "No", "Kecamatan", "Baru Lk", "Baru Pr", "Total Baru", "Ubah Lk", "Ubah Pr", "Total Ubah"
-        ])
-        self.table_baru.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.table_baru.setAlternatingRowColors(True)
-        self.table_baru.verticalHeader().setVisible(False)
-        self.table_baru.setShowGrid(True)
-        lay.addWidget(self.table_baru, 1)
+        lay.addWidget(self.stack_baru, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1896,10 +2093,41 @@ class MainWindowPDPB(QMainWindow):
         bl.setContentsMargins(12, 8, 12, 8)
         lbl = QLabel("<b>Visualisasi & Rekapitulasi Ragam Pemilih Disabilitas Terdaftar</b>")
         bl.addWidget(lbl)
-        bl.addStretch()
+        # Segmented view switch buttons
+        self.btn_dis_view_tbl = QPushButton("  Tabel 6 Ragam Disabilitas (Utama)")
+        self.btn_dis_view_tbl.setProperty("class", "segmentedBtn")
+        self.btn_dis_view_tbl.setCheckable(True)
+        self.btn_dis_view_tbl.setChecked(True)
+        self.btn_dis_view_tbl.setIcon(get_qta_icon("fa5s.table", "#FFFFFF" if self.is_dark_mode else "#0F2C59"))
+
+        self.btn_dis_view_chart = QPushButton("  Grafik Prevalensi Disabilitas (Visual)")
+        self.btn_dis_view_chart.setProperty("class", "segmentedBtn")
+        self.btn_dis_view_chart.setCheckable(True)
+        self.btn_dis_view_chart.setIcon(get_qta_icon("fa5s.wheelchair", "#A59AC5" if self.is_dark_mode else "#64748B"))
+
+        self.btn_dis_view_tbl.clicked.connect(lambda: self._switch_dis_view(0))
+        self.btn_dis_view_chart.clicked.connect(lambda: self._switch_dis_view(1))
+
+        bl.addWidget(self.btn_dis_view_tbl)
+        bl.addWidget(self.btn_dis_view_chart)
         lay.addWidget(bar)
 
-        # Native QtCharts for Disabilitas (Donut + Bar)
+        # Stacked Container for Table vs Charts
+        self.stack_dis = QStackedWidget()
+
+        # View 0: Full-Height Clean Data Table (Default)
+        self.table_dis = QTableWidget()
+        self.table_dis.setColumnCount(9)
+        self.table_dis.setHorizontalHeaderLabels([
+            "No", "Kecamatan", "Fisik", "Intelektual", "Mental", "Wicara", "Rungu", "Netra", "Total Disabilitas"
+        ])
+        self.table_dis.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table_dis.setAlternatingRowColors(True)
+        self.table_dis.verticalHeader().setVisible(False)
+        self.table_dis.setShowGrid(True)
+        self.stack_dis.addWidget(self.table_dis)
+
+        # View 1: Native QtCharts (Donut + Bar)
         self.widget_dis_charts = QWidget()
         dis_c_lay = QHBoxLayout(self.widget_dis_charts)
         dis_c_lay.setContentsMargins(0, 0, 0, 0)
@@ -1910,28 +2138,17 @@ class MainWindowPDPB(QMainWindow):
         if HAS_QTCHARTS:
             self.view_dis_donut = QChartView(self.chart_dis_donut)
             self.view_dis_donut.setRenderHint(QPainter.Antialiasing)
-            self.view_dis_donut.setFixedHeight(230)
             self.view_dis_donut.setStyleSheet("border-radius: 12px;")
             dis_c_lay.addWidget(self.view_dis_donut, 5)
 
             self.view_dis_bar = QChartView(self.chart_dis_bar)
             self.view_dis_bar.setRenderHint(QPainter.Antialiasing)
-            self.view_dis_bar.setFixedHeight(230)
             self.view_dis_bar.setStyleSheet("border-radius: 12px;")
             dis_c_lay.addWidget(self.view_dis_bar, 5)
 
-        lay.addWidget(self.widget_dis_charts)
+        self.stack_dis.addWidget(self.widget_dis_charts)
 
-        self.table_dis = QTableWidget()
-        self.table_dis.setColumnCount(9)
-        self.table_dis.setHorizontalHeaderLabels([
-            "No", "Kecamatan", "Fisik", "Intelektual", "Mental", "Wicara", "Rungu", "Netra", "Total Disabilitas"
-        ])
-        self.table_dis.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.table_dis.setAlternatingRowColors(True)
-        self.table_dis.verticalHeader().setVisible(False)
-        self.table_dis.setShowGrid(True)
-        lay.addWidget(self.table_dis, 1)
+        lay.addWidget(self.stack_dis, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1949,8 +2166,8 @@ class MainWindowPDPB(QMainWindow):
         repo_card.setObjectName("dashboardToolbar")
         repo_card.setAttribute(Qt.WA_StyledBackground, True)
         rc_lay = QVBoxLayout(repo_card)
-        rc_lay.setContentsMargins(14, 10, 14, 10)
-        rc_lay.setSpacing(8)
+        rc_lay.setContentsMargins(12, 6, 12, 6)
+        rc_lay.setSpacing(5)
 
         # Baris Tombol Aksi Pustaka
         btn_row = QHBoxLayout()
@@ -1982,7 +2199,7 @@ class MainWindowPDPB(QMainWindow):
 
         rc_lay.addLayout(btn_row)
 
-        # Tabel Repositori Timeline (8 kolom)
+        # Tabel Repositori Timeline (8 kolom) - Compact 2-3 baris seperti versi legacy
         self.table_timeline_repo = QTableWidget()
         self.table_timeline_repo.setColumnCount(8)
         self.table_timeline_repo.setHorizontalHeaderLabels([
@@ -1992,7 +2209,7 @@ class MainWindowPDPB(QMainWindow):
         self.table_timeline_repo.horizontalHeader().setSectionResizeMode(7, QHeaderView.Stretch)
         self.table_timeline_repo.verticalHeader().setVisible(False)
         self.table_timeline_repo.setAlternatingRowColors(True)
-        self.table_timeline_repo.setFixedHeight(115)
+        self.table_timeline_repo.setFixedHeight(68)
         self.table_timeline_repo.setSelectionBehavior(QTableWidget.SelectRows)
         self.table_timeline_repo.setSelectionMode(QTableWidget.SingleSelection)
         rc_lay.addWidget(self.table_timeline_repo)
@@ -2023,18 +2240,18 @@ class MainWindowPDPB(QMainWindow):
         btn_run = QPushButton("  Jalankan Analisis")
         btn_run.setIcon(get_qta_icon("fa5s.bolt", "#FFFFFF"))
         btn_run.setObjectName("btnPrimary")
-        btn_run.setFixedHeight(32)
+        btn_run.setFixedHeight(30)
         btn_run.clicked.connect(self.run_comparison_analysis)
         range_row.addWidget(btn_run)
 
         rc_lay.addLayout(range_row)
         lay.addWidget(repo_card)
 
-        # 2. Enam Kartu Metrik Delta & Proyeksi
+        # 2. Enam Kartu Metrik Delta & Proyeksi (Compact & Elegant)
         cards_widget = QWidget()
         cards_lay = QHBoxLayout(cards_widget)
         cards_lay.setContentsMargins(0, 0, 0, 0)
-        cards_lay.setSpacing(10)
+        cards_lay.setSpacing(8)
 
         self.kpi_c_aktif = ModernKPICardQt("Pertumbuhan Bersih", "0", "TW Awal → TW Lanjutan", "fa5s.chart-line", "#1E1B4B", "#818CF8", "Net Growth")
         self.kpi_c_rate  = ModernKPICardQt("Laju Kuartalan", "0.00%", "Pertumbuhan CQGR", "fa5s.percentage", "#0C4A6E", "#38BDF8", "CQGR")
@@ -2045,6 +2262,7 @@ class MainWindowPDPB(QMainWindow):
 
         for c in [self.kpi_c_aktif, self.kpi_c_rate, self.kpi_c_baru,
                   self.kpi_c_tms, self.kpi_c_proj, self.kpi_c_tps]:
+            c.setFixedHeight(94)
             cards_lay.addWidget(c)
         lay.addWidget(cards_widget)
 
@@ -2686,6 +2904,75 @@ class MainWindowPDPB(QMainWindow):
         self.table_dis.resizeColumnsToContents()
         self.table_dis.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
 
+        # Update dashboard summary table
+        self._update_dashboard_summary_table()
+
+    def _update_dashboard_summary_table(self):
+        """Memperbarui tabel ringkasan eksekutif wilayah di bagian bawah Dashboard."""
+        if not hasattr(self, 'table_dash_summary') or not self.summary_stats or not self.summary_stats.get('per_kec'):
+            return
+        st = self.summary_stats
+        pk = st['per_kec']
+        self.table_dash_summary.setRowCount(len(core.DEFAULT_KECAMATAN) + 1)
+        tot_c3 = 0
+        tot_tms = 0
+        tot_baru = 0
+        tot_kpu = 0
+        tot_tps = 0
+        tot_diff = 0
+
+        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            d = pk.get(kec, {})
+            c3 = d.get('c3', self.pemilih_awal_dict.get(kec, 0))
+            tms = d.get('tms_sum', 0)
+            baru = d.get('total_baru', 0)
+            kpu = d.get('total_kpu', 0)
+            tps = d.get('tps', 0)
+            diff = d.get('diff', 0)
+
+            tot_c3 += c3
+            tot_tms += tms
+            tot_baru += baru
+            tot_kpu += kpu
+            tot_tps += tps
+            tot_diff += diff
+
+            status_str = "✓ SINKRON 100% (KLOP)" if diff == 0 else f"⚠ SELISIH {diff:+d}"
+            status_col = "#34D399" if (diff == 0 and self.is_dark_mode) else ("#15803D" if diff == 0 else ("#F87171" if self.is_dark_mode else "#DC2626"))
+
+            vals = [
+                str(ri + 1), kec, f"{c3:,}", f"{tms:,}", f"{baru:,}",
+                f"{kpu:,}", str(tps), status_str
+            ]
+            aligns = [Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter] + [Qt.AlignRight | Qt.AlignVCenter]*5 + [Qt.AlignCenter]
+            for ci, (v, al) in enumerate(zip(vals, aligns)):
+                it = QTableWidgetItem(str(v))
+                it.setTextAlignment(al)
+                it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+                if ci == 7:
+                    it.setForeground(QColor(status_col))
+                    fnt = it.font(); fnt.setBold(True); it.setFont(fnt)
+                self.table_dash_summary.setItem(ri, ci, it)
+
+        # Row Total
+        tot_status = "✓ SINKRON 100% (KLOP)" if tot_diff == 0 else f"⚠ SELISIH {tot_diff:+d}"
+        tot_vals = [
+            "—", "JUMLAH TOTAL", f"{tot_c3:,}", f"{tot_tms:,}", f"{tot_baru:,}",
+            f"{tot_kpu:,}", str(tot_tps), tot_status
+        ]
+        aligns = [Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter] + [Qt.AlignRight | Qt.AlignVCenter]*5 + [Qt.AlignCenter]
+        for ci, (v, al) in enumerate(zip(tot_vals, aligns)):
+            it = QTableWidgetItem(str(v))
+            it.setTextAlignment(al)
+            it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+            fnt = it.font(); fnt.setBold(True); it.setFont(fnt)
+            if ci == 7:
+                it.setForeground(QColor("#34D399" if (tot_diff == 0 and self.is_dark_mode) else ("#15803D" if tot_diff == 0 else ("#F87171" if self.is_dark_mode else "#DC2626"))))
+            self.table_dash_summary.setItem(len(core.DEFAULT_KECAMATAN), ci, it)
+
+        self.table_dash_summary.resizeColumnsToContents()
+        self.table_dash_summary.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+
     # ──────────────────────────────────────────────────────────────────────────
     # UNIFIED NATIVE QTCHARTS THEME & ENGINE CONTROLS
     # ──────────────────────────────────────────────────────────────────────────
@@ -2727,10 +3014,13 @@ class MainWindowPDPB(QMainWindow):
         view_idx = self.combo_view.currentIndex()
         if hasattr(self, 'dash_chart_stack'):
             if view_idx in [0, 1, 2, 3]:
+                self.dash_chart_stack.setFixedHeight(275)
                 self.dash_chart_stack.setCurrentIndex(1)
                 self._render_qtcharts(view_idx)
+                self._update_dashboard_summary_table()
                 return
             else:
+                self.dash_chart_stack.setFixedHeight(380)
                 self.dash_chart_stack.setCurrentIndex(0)
 
         # View 4: Matplotlib 4-Panel Classic View
@@ -2810,6 +3100,7 @@ class MainWindowPDPB(QMainWindow):
             pass
 
         self.canvas_dash.draw()
+        self._update_dashboard_summary_table()
 
     def _render_qtcharts(self, view_idx=0):
         """Merender visualisasi modern berbasis PySide6.QtCharts untuk Dashboard."""

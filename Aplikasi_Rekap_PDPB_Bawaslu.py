@@ -115,9 +115,27 @@ class NumberedCanvas(canvas.Canvas):
         self.line(45, 42, 550, 42)
         self.setFont('Helvetica', 7)
         self.setFillColor(colors.HexColor('#64748B'))
-        self.drawString(45, 32, 'Dokumen Pengawasan Resmi PDPB | Divisi Pencegahan, Parmas & Humas')
+        now_dt = datetime.now()
+        tgl_footer = f"{now_dt.day} {BULAN_INDONESIA.get(now_dt.month, '')} {now_dt.year}"
+        self.drawString(45, 32, f'Dokumen Pengawasan Resmi PDPB | Dicetak pada tanggal: {tgl_footer}')
         self.drawRightString(550, 32, f'Halaman {self._pageNumber} dari {page_count}')
         self.restoreState()
+
+
+# Kamus Nama Bulan Indonesia Resmi
+BULAN_INDONESIA = {
+    1: 'Januari', 2: 'Februari', 3: 'Maret', 4: 'April', 5: 'Mei', 6: 'Juni',
+    7: 'Juli', 8: 'Agustus', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Desember'
+}
+
+def format_tanggal_indonesia(dt=None, include_time=True):
+    """Memformat datetime objek menjadi string tanggal bahasa Indonesia resmi."""
+    if dt is None:
+        dt = datetime.now()
+    tgl_str = f"{dt.day} {BULAN_INDONESIA.get(dt.month, '')} {dt.year}"
+    if include_time:
+        return f"{tgl_str}, Pukul {dt.strftime('%H:%M')} WITA"
+    return tgl_str
 
 
 # Default 12 Kecamatan Tojo Una-Una beserta baseline TW2 (126.323)
@@ -558,6 +576,9 @@ class PDPBConverterApp:
         self.fig_comp = None
         self.canvas_comp = None
 
+        # Mode Operasional Pengawasan (Non-Tahapan vs Tahapan Pemilu/Pilkada)
+        self.is_non_tahapan = True
+
         self.setup_ui()
 
         # Inisialisasi awal repositori timeline dan pemindaian folder otomatis
@@ -568,6 +589,13 @@ class PDPBConverterApp:
                 self.run_comparison_analysis()
         except Exception as e_init:
             print(f"Inisialisasi timeline repo: {e_init}")
+
+    def is_non_tahapan_mode(self):
+        """Memeriksa apakah saat ini berada dalam mode pengawasan Non-Tahapan (tanpa Panwaslu ad-hoc)."""
+        combo = getattr(self, 'combo_mode_tahapan', None)
+        if combo is not None and hasattr(combo, 'get') and combo.get():
+            return "Non-Tahapan" in combo.get()
+        return getattr(self, 'is_non_tahapan', True)
 
     def setup_ui(self):
         # 1. Header Banner
@@ -954,6 +982,34 @@ class PDPBConverterApp:
 
         btn_copy = ttk.Button(top_f, text="📋 Salin Teks", command=self.copy_laporan_eksekutif)
         btn_copy.pack(side=tk.RIGHT, padx=4)
+
+        # Baris Opsi Konteks Pengawasan (Non-Tahapan vs Tahapan Pemilihan)
+        cfg_f = tk.Frame(f, bg='#EAEFF5', padx=8, pady=5, highlightbackground='#CCD6E0', highlightthickness=1)
+        cfg_f.pack(fill=tk.X, pady=(0, 6))
+
+        lbl_mode = tk.Label(cfg_f, text="⚙️ Konteks Pengawasan:", font=('Arial', 9, 'bold'), bg='#EAEFF5', fg='#1F497D')
+        lbl_mode.pack(side=tk.LEFT, padx=(2, 6))
+
+        self.combo_mode_tahapan = ttk.Combobox(cfg_f, state="readonly", width=44, font=('Arial', 9, 'bold'))
+        self.combo_mode_tahapan['values'] = [
+            "Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kab)",
+            "Tahapan Pemilihan (Melibatkan Panwaslu Kecamatan)"
+        ]
+        self.combo_mode_tahapan.current(0)
+        self.combo_mode_tahapan.bind('<<ComboboxSelected>>', lambda e: self.generate_laporan_eksekutif())
+        self.combo_mode_tahapan.pack(side=tk.LEFT, padx=(0, 8))
+
+        lbl_desc_mode = tk.Label(
+            cfg_f,
+            text="*Mode Non-Tahapan meniadakan narasi Panwaslu ad-hoc dan memusatkan uji petik pada Bawaslu Kab.",
+            font=('Arial', 8, 'italic'),
+            bg='#EAEFF5',
+            fg='#475569'
+        )
+        lbl_desc_mode.pack(side=tk.LEFT, padx=2)
+
+        btn_refresh_lap = ttk.Button(cfg_f, text="🔄 Perbarui Teks", command=self.generate_laporan_eksekutif)
+        btn_refresh_lap.pack(side=tk.RIGHT, padx=2)
 
         txt_frame = ttk.Frame(f)
         txt_frame.pack(fill=tk.BOTH, expand=True)
@@ -5104,13 +5160,21 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         audit_status_str = "SINKRON 100% (KLOP)" if tot_diff == 0 else f"SELISIH {tot_diff:+d} PEMILIH (PERLU TELUSUR)"
         audit_color = '#107C41' if tot_diff == 0 else '#B91C1C'
 
+        is_non_tahapan = self.is_non_tahapan_mode()
+        now_dt = datetime.now()
+        tgl_cetak_full = format_tanggal_indonesia(now_dt, include_time=True)
+        tgl_cetak_date = format_tanggal_indonesia(now_dt, include_time=False)
+        konteks_str = "Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kab)" if is_non_tahapan else "Tahapan Pemilihan (Bawaslu & Panwaslu)"
+
         meta_data = [
             [Paragraph("PERIODE DATA", style_meta_lbl), Paragraph(f": {periode_str.upper()}", style_meta_val),
              Paragraph("STATUS AUDIT", style_meta_lbl), Paragraph(f": <font color='{audit_color}'><b>{audit_status_str}</b></font>", style_meta_val)],
             [Paragraph("LEMBAGA PENGAWAS", style_meta_lbl), Paragraph(": Bawaslu Kabupaten Tojo Una-Una", style_meta_val),
              Paragraph("DIVISI TEKNIS", style_meta_lbl), Paragraph(": Pencegahan, Parmas & Humas", style_meta_val)],
             [Paragraph("SUMBER DATA", style_meta_lbl), Paragraph(": Sidalih KPU & Berita Acara Form A", style_meta_val),
-             Paragraph("KLASIFIKASI", style_meta_lbl), Paragraph(": Dokumen Resmi Analisis Pengawasan", style_meta_val)]
+             Paragraph("KLASIFIKASI", style_meta_lbl), Paragraph(": Dokumen Resmi Analisis Pengawasan", style_meta_val)],
+            [Paragraph("TANGGAL CETAK", style_meta_lbl), Paragraph(f": Dicetak pada tanggal {tgl_cetak_full}", style_meta_val),
+             Paragraph("KONTEKS TAHAPAN", style_meta_lbl), Paragraph(f": {konteks_str}", style_meta_val)]
         ]
         meta_table = RLTable(meta_data, colWidths=[80, 175, 75, 175])
         meta_table.setStyle(TableStyle([
@@ -5383,20 +5447,49 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         # 10. Bagian 7: Rekomendasi Pengawasan & Tanda Tangan
         story.append(Paragraph("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", style_h1))
         rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if tot_diff == 0 else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
+        
+        if is_non_tahapan:
+            rec5 = f"<b>5. Tindak Lanjut Berbasis Tipologi Wilayah:</b> Bawaslu Kabupaten Tojo Una-Una (melalui Tim Pengawas PDPB) memfokuskan pengawasan uji petik faktual secara intensif di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung pemilih TMS langsung di lapangan."
+        else:
+            rec5 = f"<b>5. Tindak Lanjut Berbasis Tipologi Wilayah:</b> Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk melakukan uji petik faktual door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS."
+
         recs = [
             f"<b>1. Penelusuran Selisih Data:</b> {rec1}",
             f"<b>2. Akselerasi Akta Kematian:</b> Memperkuat koordinasi lintas lembaga bersama Dinas Kependudukan dan Pencatatan Sipil guna mempercepat penerbitan akta kematian bagi {tot_meninggal:,} pemilih meninggal dunia agar status TMS memiliki kepastian hukum penuh.",
             f"<b>3. Pemenuhan Aksesibilitas TPS:</b> Memastikan pendirian TPS bagi {tot_disabilitas:,} pemilih disabilitas berlokasi di area datar, bebas undakan, serta menyediakan alat bantu braille bagi pemilih disabilitas netra.",
             "<b>4. Penataan Beban TPS:</b> Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara.",
-            f"<b>5. Tindak Lanjut Berbasis Tipologi Wilayah:</b> Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk melakukan uji petik faktual door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS."
+            rec5
         ]
         for r in recs:
             story.append(Paragraph(r, style_bullet))
 
-        story.append(Spacer(1, 10))
+        story.append(Spacer(1, 6))
 
+        # Catatan Penafian (Disclaimer) Sesuai Arahan Pimpinan Bawaslu
+        disclaimer_p = Paragraph(
+            "<b>Catatan:</b> Kami dari Bawaslu Kabupaten Tojo Una-una, menyadari sepenuhnya bahwa dokumen analisis ini "
+            "masih jauh dari kata sempurna dan memiliki banyak keterbatasan, terutama pada ruang lingkup sampel data yang dimiliki. "
+            "Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta-fakta sebenarnya di lapangan. "
+            "Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-una agar hak pilih masyarakat yang tetap terjaga dengan baik.<br/>"
+            f"<font color='#64748B'><i>(Dicetak pada tanggal: {tgl_cetak_full})</i></font>",
+            ParagraphStyle('DiscBox', parent=styles['Normal'], fontName='Helvetica', fontSize=6.5, leading=8.5, textColor=colors.HexColor('#334155'))
+        )
+        disc_tbl = RLTable([[disclaimer_p]], colWidths=[505])
+        disc_tbl.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#F8FAFC')),
+            ('LINEBEFORE', (0,0), (0,-1), 2.5, colors.HexColor('#475569')),
+            ('BOX', (0,0), (-1,-1), 0.5, colors.HexColor('#CBD5E1')),
+            ('TOPPADDING', (0,0), (-1,-1), 3),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+            ('LEFTPADDING', (0,0), (-1,-1), 6),
+            ('RIGHTPADDING', (0,0), (-1,-1), 6),
+        ]))
+        story.append(disc_tbl)
+        story.append(Spacer(1, 6))
+
+        sig_tim = "TIM PENGAWAS PEMUTAKHIRAN DATA PEMILIH BERKELANJUTAN (PDPB)" if is_non_tahapan else "TIM PENGAWAS TAHAPAN PEMILIHAN"
         sig_data = [
-            [Paragraph("", style_body), Paragraph("Ampana, 26 September 2026<br/><b>BADAN PENGAWAS PEMILIHAN UMUM<br/>KABUPATEN TOJO UNA-UNA</b><br/><br/><br/><br/><u><b>TIM PENGAWAS TAHAPAN PDPB</b></u><br/>Divisi Pencegahan, Partisipasi Masyarakat & Humas", ParagraphStyle('Sig', parent=styles['Normal'], fontName='Helvetica', fontSize=7.2, leading=9.5, alignment=1))]
+            [Paragraph("", style_body), Paragraph(f"Ampana, {tgl_cetak_date}<br/><b>BADAN PENGAWAS PEMILIHAN UMUM<br/>KABUPATEN TOJO UNA-UNA</b><br/><br/><br/><br/><u><b>{sig_tim}</b></u><br/>Divisi Pencegahan, Partisipasi Masyarakat & Humas", ParagraphStyle('Sig', parent=styles['Normal'], fontName='Helvetica', fontSize=7.2, leading=9.5, alignment=1))]
         ]
         sig_tbl = RLTable(sig_data, colWidths=[280, 225])
         sig_tbl.setStyle(TableStyle([
@@ -5412,11 +5505,23 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         st = self.summary_stats
         doc = docx.Document()
 
+        is_non_tahapan = self.is_non_tahapan_mode()
+        now_dt = datetime.now()
+        tgl_cetak_full = format_tanggal_indonesia(now_dt, include_time=True)
+        tgl_cetak_date = format_tanggal_indonesia(now_dt, include_time=False)
+        konteks_str = "Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kab)" if is_non_tahapan else "Tahapan Pemilihan (Melibatkan Panwaslu)"
+
         for sec in doc.sections:
             sec.top_margin = Inches(0.7)
             sec.bottom_margin = Inches(0.7)
             sec.left_margin = Inches(0.75)
             sec.right_margin = Inches(0.75)
+            p_ft = sec.footer.paragraphs[0]
+            p_ft.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            r_ft = p_ft.add_run(f"Dokumen Pengawasan Resmi PDPB | Dicetak pada tanggal: {tgl_cetak_date}")
+            r_ft.font.size = Pt(7.5)
+            r_ft.font.name = "Arial"
+            r_ft.font.color.rgb = RGBColor(100, 116, 139)
 
         tot_c3 = st.get('tot_c3', 0)
         tot_kpu = st.get('tot_kpu', 0)
@@ -5464,12 +5569,13 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
 
         # Metadata Table
         audit_status_str = "SINKRON 100% (KLOP)" if tot_diff == 0 else f"SELISIH {tot_diff:+d} PEMILIH (PERLU TELUSUR)"
-        tbl_meta = doc.add_table(rows=3, cols=4)
+        tbl_meta = doc.add_table(rows=4, cols=4)
         tbl_meta.alignment = WD_TABLE_ALIGNMENT.CENTER
         meta_rows = [
             [("PERIODE DATA", True), (f": {periode_str.upper()}", False), ("STATUS AUDIT", True), (f": {audit_status_str}", True)],
             [("LEMBAGA PENGAWAS", True), (": Bawaslu Kabupaten Tojo Una-Una", False), ("DIVISI TEKNIS", True), (": Pencegahan, Parmas & Humas", False)],
-            [("SUMBER DATA", True), (": Sidalih KPU & BA Form A", False), ("KLASIFIKASI", True), (": Dokumen Resmi Analisis Pengawasan", False)]
+            [("SUMBER DATA", True), (": Sidalih KPU & BA Form A", False), ("KLASIFIKASI", True), (": Dokumen Resmi Analisis Pengawasan", False)],
+            [("TANGGAL CETAK", True), (f": Dicetak pada tanggal {tgl_cetak_full}", False), ("KONTEKS TAHAPAN", True), (f": {konteks_str}", False)]
         ]
         for r_idx, row_content in enumerate(meta_rows):
             for c_idx, (text, is_bold) in enumerate(row_content):
@@ -5804,12 +5910,18 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         # 10. Bagian 7
         add_heading_styled("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", level=1)
         rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if tot_diff == 0 else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
+        
+        if is_non_tahapan:
+            rec5_doc = f"5. Tindak Lanjut Berbasis Tipologi Wilayah: Bawaslu Kabupaten Tojo Una-Una (melalui Tim Pengawas PDPB) memfokuskan pengawasan uji petik faktual secara intensif di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung pemilih TMS langsung di lapangan."
+        else:
+            rec5_doc = f"5. Tindak Lanjut Berbasis Tipologi Wilayah: Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk melakukan uji petik faktual door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS."
+
         recs = [
             f"1. Penelusuran Selisih Data: {rec1}",
             f"2. Akselerasi Akta Kematian: Memperkuat koordinasi lintas lembaga bersama Dinas Kependudukan dan Pencatatan Sipil guna mempercepat penerbitan akta kematian bagi {tot_meninggal:,} pemilih meninggal dunia agar status TMS memiliki kepastian hukum penuh.",
             f"3. Pemenuhan Aksesibilitas TPS: Memastikan pendirian TPS bagi {tot_disabilitas:,} pemilih disabilitas berlokasi di area datar, bebas undakan, serta menyediakan alat bantu braille bagi pemilih disabilitas netra.",
             "4. Penataan Beban TPS: Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara.",
-            f"5. Tindak Lanjut Berbasis Tipologi Wilayah: Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk melakukan uji petik faktual door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS."
+            rec5_doc
         ]
         for r in recs:
             p_r = doc.add_paragraph()
@@ -5820,11 +5932,36 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             r_run.font.size = Pt(8.5)
             r_run.font.name = "Arial"
 
+        # Catatan Penafian (Disclaimer) Sesuai Arahan Pimpinan Bawaslu
+        p_disc = doc.add_paragraph()
+        p_disc.paragraph_format.left_indent = Inches(0.2)
+        p_disc.paragraph_format.right_indent = Inches(0.2)
+        p_disc.paragraph_format.space_before = Pt(8)
+        p_disc.paragraph_format.space_after = Pt(8)
+        r_dc_lbl = p_disc.add_run("Catatan: ")
+        r_dc_lbl.bold = True
+        r_dc_lbl.font.size = Pt(8)
+        r_dc_lbl.font.name = "Arial"
+        r_dc_lbl.font.color.rgb = RGBColor(15, 44, 89)
+
+        r_dc_body = p_disc.add_run(
+            "Kami dari Bawaslu Kabupaten Tojo Una-una, menyadari sepenuhnya bahwa dokumen analisis ini "
+            "masih jauh dari kata sempurna dan memiliki banyak keterbatasan, terutama pada ruang lingkup sampel data yang dimiliki. "
+            "Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta-fakta sebenarnya di lapangan. "
+            "Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-una agar hak pilih masyarakat yang tetap terjaga dengan baik.\n"
+            f"(Dicetak pada tanggal: {tgl_cetak_full})"
+        )
+        r_dc_body.italic = True
+        r_dc_body.font.size = Pt(8)
+        r_dc_body.font.name = "Arial"
+        r_dc_body.font.color.rgb = RGBColor(71, 85, 105)
+
         # Signature Block
+        sig_tim = "TIM PENGAWAS PEMUTAKHIRAN DATA PEMILIH BERKELANJUTAN (PDPB)" if is_non_tahapan else "TIM PENGAWAS TAHAPAN PEMILIHAN"
         p_sig = doc.add_paragraph()
         p_sig.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        p_sig.paragraph_format.space_before = Pt(16)
-        r_sig = p_sig.add_run("Ampana, 26 September 2026\nBADAN PENGAWAS PEMILIHAN UMUM\nKABUPATEN TOJO UNA-UNA\n\n\n\nTIM PENGAWAS TAHAPAN PDPB\nDivisi Pencegahan, Partisipasi Masyarakat & Humas")
+        p_sig.paragraph_format.space_before = Pt(14)
+        r_sig = p_sig.add_run(f"Ampana, {tgl_cetak_date}\nBADAN PENGAWAS PEMILIHAN UMUM\nKABUPATEN TOJO UNA-UNA\n\n\n\n{sig_tim}\nDivisi Pencegahan, Partisipasi Masyarakat & Humas")
         r_sig.bold = True
         r_sig.font.size = Pt(8)
         r_sig.font.name = "Arial"
@@ -5894,6 +6031,11 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         def add(line=""):
             lines.append(line)
 
+        is_non_tahapan = self.is_non_tahapan_mode()
+        now_dt = datetime.now()
+        tgl_cetak_full = format_tanggal_indonesia(now_dt, include_time=True)
+        konteks_str = "Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kabupaten)" if is_non_tahapan else "Tahapan Pemilihan (Melibatkan Panwaslu Kecamatan)"
+
         # Header Dokumen Resmi
         add("=" * 100)
         add("               BAWASLU KABUPATEN TOJO UNA-UNA | LAPORAN HASIL ANALISIS PENGAWASAN")
@@ -5901,6 +6043,8 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         add("=" * 100)
         add("KLASIFIKASI DOKUMEN : DOKUMEN RESMI HASIL ANALISIS PENGAWASAN")
         add(f"PERIODE DATA        : {periode.upper()}")
+        add(f"TANGGAL CETAK       : Dicetak pada tanggal {tgl_cetak_full}")
+        add(f"KONTEKS PENGAWASAN  : {konteks_str}")
         add("LEMBAGA PENGAWAS    : Bawaslu Kabupaten Tojo Una-Una (Divisi Pencegahan, Parmas & Humas)")
         add("SUMBER DATA         : Rekapitulasi Sidalih KPU & Berita Acara Form A Periode Sebelumnya")
         add("FOKUS PENGAWASAN    : Rekonsiliasi Data Pemilih, Akurasi Mutasi, Ragam Disabilitas & Kepadatan TPS")
@@ -6031,9 +6175,14 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                 add()
                 add("     c. Verdict Strategis Pengawasan Bawaslu:")
                 add(f"        * Titik Rawan Volatilitas Tertinggi: Kecamatan {', '.join(top3_kecs)}")
-                add("        * VERDICT: Bawaslu menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 untuk memfokuskan")
-                add("          uji petik faktual door-to-door pada pemilih baru/pemula guna mencegah pemilih ganda,")
-                add("          dan wilayah Kuadran 2 untuk memeriksa dokumen autentik kematian/pindah demi melindungi hak pilih.")
+                if is_non_tahapan:
+                    add("        * VERDICT: Bawaslu Kabupaten Tojo Una-Una (melalui Tim Pengawas PDPB) memfokuskan")
+                    add("          uji petik faktual di wilayah Kuadran 1 pada pemilih baru/pemula guna mencegah pemilih ganda,")
+                    add("          dan wilayah Kuadran 2 untuk memeriksa dokumen autentik kematian/pindah demi melindungi hak pilih.")
+                else:
+                    add("        * VERDICT: Bawaslu menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 untuk memfokuskan")
+                    add("          uji petik faktual door-to-door pada pemilih baru/pemula guna mencegah pemilih ganda,")
+                    add("          dan wilayah Kuadran 2 untuk memeriksa dokumen autentik kematian/pindah demi melindungi hak pilih.")
         except Exception:
             pass
         add()
@@ -6111,6 +6260,25 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             add(f"4.1. Melakukan evaluasi terhadap jumlah pemilih di TPS yang sangat padat, khususnya di Kecamatan {top_load_kec}")
             add(f"     (rata-rata {top_load_val:.1f} pemilih per TPS), untuk dipertimbangkan pemecahan atau penambahan TPS")
             add("     pada tahapan pemilihan berikutnya agar proses pemungutan suara berjalan lancar dan tertib.")
+        add()
+        add("5. TINDAK LANJUT BERBASIS TIPOLOGI WILAYAH")
+        if is_non_tahapan:
+            add("5.1. Bawaslu Kabupaten Tojo Una-Una (melalui Tim Pengawas PDPB) memfokuskan pengawasan uji petik faktual")
+            add("     secara intensif di wilayah Kuadran 1 dan Kuadran 2 untuk memastikan akurasi data pemilih baru")
+            add("     serta memverifikasi dokumen pendukung pemilih TMS secara langsung di lapangan.")
+        else:
+            add("5.1. Menginstruksikan Panwaslu Kecamatan di wilayah Kuadran 1 dan Kuadran 2 untuk melakukan uji petik faktual")
+            add("     door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS.")
+        add()
+        add("=" * 100)
+        add("CATATAN PENAFIAN (DISCLAIMER):")
+        add("Catatan: Kami dari Bawaslu Kabupaten Tojo Una-una, menyadari sepenuhnya bahwa dokumen analisis ini")
+        add("masih jauh dari kata sempurna dan memiliki banyak keterbatasan, terutama pada ruang lingkup sampel data")
+        add("yang dimiliki. Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta-fakta sebenarnya")
+        add("di lapangan. Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-una agar hak pilih")
+        add("masyarakat yang tetap terjaga dengan baik.")
+        add("-" * 100)
+        add(f"Dicetak pada tanggal: {tgl_cetak_full}")
         add("=" * 100)
         add("               DOKUMEN INI DIHASILKAN OTOMATIS OLEH SISTEM ANALISIS PDPB BAWASLU TONA")
         add("=" * 100)

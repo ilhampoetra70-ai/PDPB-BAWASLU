@@ -117,7 +117,7 @@ class NumberedCanvas(canvas.Canvas):
         self.setFillColor(colors.HexColor('#64748B'))
         now_dt = datetime.now()
         tgl_footer = f"{now_dt.day} {BULAN_INDONESIA.get(now_dt.month, '')} {now_dt.year}"
-        self.drawString(45, 32, f'Dokumen Pengawasan Resmi PDPB | Dicetak pada tanggal: {tgl_footer}')
+        self.drawString(45, 32, f'Dokumen Analisis Data PDPB | Dicetak pada tanggal: {tgl_footer}')
         self.drawRightString(550, 32, f'Halaman {self._pageNumber} dari {page_count}')
         self.restoreState()
 
@@ -5518,7 +5518,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             sec.right_margin = Inches(0.75)
             p_ft = sec.footer.paragraphs[0]
             p_ft.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-            r_ft = p_ft.add_run(f"Dokumen Pengawasan Resmi PDPB | Dicetak pada tanggal: {tgl_cetak_date}")
+            r_ft = p_ft.add_run(f"Dokumen Analisis Data PDPB | Dicetak pada tanggal: {tgl_cetak_date}")
             r_ft.font.size = Pt(7.5)
             r_ft.font.name = "Arial"
             r_ft.font.color.rgb = RGBColor(100, 116, 139)

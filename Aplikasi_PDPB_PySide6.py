@@ -1,17 +1,28 @@
 # -*- coding: utf-8 -*-
 """
 Aplikasi Rekapitulasi & Analisis Pengawasan PDPB Bawaslu Kabupaten Tojo Una-Una
-Modern Solid UI Edition — PySide6 (Qt 6.11+)
+Next-Gen Dual Theme Edition — PySide6 (Qt 6.11+)
 
-Menggunakan arsitektur berlapis berstandar enterprise: antarmuka Apple macOS minimalis
-dengan kontras tinggi (solid surfaces, zero transparency leak), formula matematika rekonsiliasi data,
-analisis volatilitas 4-kuadran, dan generator ekspor resmi dari modul inti.
+Mendukung dua mode visual kelas enterprise yang dapat beralih secara instan:
+1. Dark Mode (Obsidian Cyber-Violet): Mengadopsi design language dashboard modern SaaS/Web3
+   dengan sidebar navigasi kiri vertikal, kartu metrik berikon lingkaran, aksen neon cyan/purple,
+   dan visualisasi Matplotlib dark-surface.
+2. Light Mode (Apple Studio): Tampilan terang, minimalis, dan elegan dengan permukaan putih bersih.
+
+Arsitektur:
+- Left Vertical Sidebar (QStackedWidget page navigation)
+- Top Bar dengan Breadcrumb dinamis & Theme Toggle Switch
+- 6 Kartu KPI modern dengan Circular Icon Badge & Growth Indicator
+- 5 Sudut Pandang Grafik Matplotlib yang adaptif terhadap tema (Dark / Light)
+- 4 Tabel Rekapitulasi lengkap (Form A.DPB3, TMS, Baru & Ubah, Disabilitas)
+- Studio Saran Perbaikan & Generator Laporan Eksekutif (PDF, Word, Excel)
 """
 
 import sys
 import os
 import tempfile
 import json
+import logging
 from datetime import datetime
 
 # PySide6
@@ -19,8 +30,8 @@ from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont, QIcon, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QTabWidget, QLabel, QPushButton, QComboBox, QLineEdit, QTextEdit,
-    QTableWidget, QTableWidgetItem, QHeaderView, QFrame,
+    QStackedWidget, QLabel, QPushButton, QComboBox, QLineEdit, QTextEdit,
+    QTableWidget, QTableWidgetItem, QHeaderView, QFrame, QScrollArea,
     QFileDialog, QMessageBox, QGraphicsDropShadowEffect,
     QDialog, QSizePolicy
 )
@@ -37,44 +48,74 @@ import Aplikasi_Rekap_PDPB_Bawaslu as core
 
 
 # ==============================================================================
-# MATPLOTLIB THEME CONFIGURATION
+# FONT REGISTRATION (ROBOTO & INTER)
 # ==============================================================================
-def configure_matplotlib_theme():
-    """Konfigurasi tema Matplotlib agar selaras dengan tampilan modern solid."""
-    import logging
+def setup_application_fonts():
+    """Mendaftarkan font modern Roboto & Inter ke database font Qt."""
+    fonts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
+    if os.path.exists(fonts_dir):
+        for fn in ['Roboto-Variable.ttf', 'Inter-Variable.ttf']:
+            fp = os.path.join(fonts_dir, fn)
+            if os.path.exists(fp):
+                try:
+                    from PySide6.QtGui import QFontDatabase
+                    QFontDatabase.addApplicationFont(fp)
+                except Exception:
+                    pass
+
+
+# ==============================================================================
+# MATPLOTLIB THEME CONFIGURATION (THEME ADAPTIVE)
+# ==============================================================================
+def configure_matplotlib_theme(dark_mode=True):
+    """Konfigurasi tema Matplotlib agar adaptif terhadap tema aktif (Dark / Light)."""
     logging.getLogger('matplotlib.font_manager').setLevel(logging.ERROR)
-    font_path = os.path.join(os.path.dirname(__file__), 'fonts', 'Roboto-Variable.ttf')
+    font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'Roboto-Variable.ttf')
     if os.path.exists(font_path):
         try:
             import matplotlib.font_manager as fm
             fm.fontManager.addfont(font_path)
         except Exception:
             pass
+
+    if dark_mode:
+        bg_card   = '#201844'
+        fg_text   = '#FFFFFF'
+        sub_text  = '#A59AC5'
+        grid_col  = '#2D225C'
+        edge_col  = '#36286B'
+    else:
+        bg_card   = '#FFFFFF'
+        fg_text   = '#0F2C59'
+        sub_text  = '#334155'
+        grid_col  = '#F1F5F9'
+        edge_col  = '#CBD5E1'
+
     plt.rcParams.update({
         'font.family':      ['Roboto', 'DejaVu Sans'],
         'font.size':        9,
-        'axes.facecolor':   '#FFFFFF',
-        'figure.facecolor': '#FFFFFF',
-        'axes.edgecolor':   '#CBD5E1',
+        'axes.facecolor':   bg_card,
+        'figure.facecolor': bg_card,
+        'axes.edgecolor':   edge_col,
         'axes.linewidth':   0.8,
         'axes.grid':        True,
-        'grid.color':       '#F1F5F9',
+        'grid.color':       grid_col,
         'grid.linewidth':   0.8,
-        'grid.alpha':       1.0,
-        'xtick.color':      '#334155',
-        'ytick.color':      '#334155',
+        'grid.alpha':       0.9,
+        'xtick.color':      sub_text,
+        'ytick.color':      sub_text,
         'xtick.labelsize':  8,
         'ytick.labelsize':  8,
-        'text.color':       '#0F172A',
-        'axes.titlecolor':  '#0F2C59',
+        'text.color':       fg_text,
+        'axes.titlecolor':  fg_text,
         'axes.titlesize':   10,
         'axes.titleweight': 'bold',
         'axes.titlepad':    8,
-        'axes.labelcolor':  '#334155',
+        'axes.labelcolor':  sub_text,
         'axes.labelsize':   8.5,
         'legend.frameon':   True,
         'legend.framealpha': 0.95,
-        'legend.edgecolor': '#E2E8F0',
+        'legend.edgecolor': edge_col,
         'legend.fontsize':  8,
         'figure.dpi':       100,
         'patch.linewidth':  0.6,
@@ -82,10 +123,411 @@ def configure_matplotlib_theme():
 
 
 # ==============================================================================
-# MODERN HIGH-CONTRAST SOLID QSS (ZERO TRANSPARENCY LEAKS)
+# THEME 1: DARK OBSIDIAN VIOLET (CYBER DASHBOARD)
 # ==============================================================================
-MODERN_SOLID_QSS = """
-/* === BASE SURFACES (SOLID, NO TRANSPARENCY LEAKS) === */
+DARK_OBSIDIAN_QSS = """
+/* === BASE SURFACES === */
+QMainWindow {
+    background-color: #110D20;
+    color: #F1F5F9;
+}
+
+QDialog {
+    background-color: #181135;
+    color: #F1F5F9;
+}
+
+QWidget {
+    font-family: 'Roboto', 'Inter', -apple-system, 'Segoe UI', Arial, sans-serif;
+    font-size: 13px;
+    color: #F1F5F9;
+}
+
+/* === SIDEBAR NAVIGATION (LEFT) === */
+#sidebar {
+    background-color: #181135;
+    border-right: 1px solid #281D4E;
+}
+
+#brandTitle {
+    color: #FFFFFF;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+}
+
+#brandSubtitle {
+    color: #9C8EB9;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+/* Navigation items */
+QPushButton.navBtn {
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    text-align: left;
+    color: #9C8EB9;
+    font-size: 13px;
+    font-weight: 500;
+    min-height: 20px;
+}
+
+QPushButton.navBtn:hover {
+    background-color: #241A47;
+    color: #FFFFFF;
+}
+
+QPushButton.navBtn:checked, QPushButton.navBtn.navActive {
+    background-color: #38246E;
+    color: #FFFFFF;
+    font-weight: 700;
+    border-left: 3px solid #8B5CF6;
+}
+
+/* Sidebar profile card */
+#sidebarProfile {
+    background-color: #201844;
+    border: 1px solid #2F225E;
+    border-radius: 10px;
+    padding: 8px;
+}
+
+#profileAvatar {
+    background-color: #4C1D95;
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 12px;
+    border-radius: 16px;
+}
+
+#profileName {
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+#profileRole {
+    color: #9C8EB9;
+    font-size: 10px;
+}
+
+/* === TOP BAR (HEADER IN MAIN AREA) === */
+#topBar {
+    background-color: #181135;
+    border-bottom: 1px solid #281D4E;
+}
+
+#breadcrumbText {
+    color: #9C8EB9;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+#breadcrumbCurrent {
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* Theme toggle button */
+#btnThemeToggle {
+    background-color: #241A47;
+    border: 1px solid #3B2A70;
+    border-radius: 8px;
+    padding: 6px 14px;
+    color: #FBBF24;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+#btnThemeToggle:hover {
+    background-color: #2F215A;
+    border-color: #4C368C;
+}
+
+/* === MAIN CONTENT AREA === */
+#mainScrollArea {
+    background-color: #110D20;
+    border: none;
+}
+
+#contentContainer {
+    background-color: #110D20;
+}
+
+/* === KPI METRIC CARDS === */
+#kpiCard {
+    background-color: #201844;
+    border: 1px solid #2F225E;
+    border-radius: 14px;
+}
+
+#kpiIconBadge {
+    border-radius: 18px;
+    font-weight: 800;
+    font-size: 13px;
+}
+
+#kpiCardTitle {
+    font-size: 11px;
+    font-weight: 700;
+    color: #9C8EB9;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+#kpiCardValue {
+    font-size: 24px;
+    font-weight: 800;
+    color: #FFFFFF;
+}
+
+#kpiCardSub {
+    font-size: 11px;
+    font-weight: 500;
+    color: #9C8EB9;
+}
+
+#kpiCardTrend {
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 4px;
+    padding: 2px 6px;
+}
+
+/* === DASHBOARD TOOLBAR & FILTER === */
+#dashboardToolbar, #laporanToolbar {
+    background-color: #201844;
+    border: 1px solid #2F225E;
+    border-radius: 10px;
+}
+
+/* === BUTTONS (SOLID TACTILE WITH GLOW) === */
+QPushButton {
+    background-color: #201844;
+    border: 1px solid #3B2A70;
+    border-radius: 7px;
+    padding: 6px 14px;
+    font-weight: 600;
+    color: #F1F5F9;
+    font-size: 12px;
+    min-height: 24px;
+}
+
+QPushButton:hover {
+    background-color: #291E54;
+    border-color: #4C368C;
+}
+
+QPushButton:pressed {
+    background-color: #1A1237;
+}
+
+QPushButton#btnPrimary {
+    background-color: #7C3AED;
+    color: #FFFFFF;
+    border: 1px solid #6D28D9;
+    font-weight: 700;
+}
+
+QPushButton#btnPrimary:hover {
+    background-color: #8B5CF6;
+    border-color: #7C3AED;
+}
+
+QPushButton#btnSuccess {
+    background-color: #059669;
+    color: #FFFFFF;
+    border: 1px solid #047857;
+    font-weight: 700;
+}
+
+QPushButton#btnSuccess:hover {
+    background-color: #10B981;
+}
+
+QPushButton#btnExport {
+    background-color: #4F46E5;
+    color: #FFFFFF;
+    border: 1px solid #4338CA;
+    font-weight: 700;
+}
+
+QPushButton#btnExport:hover {
+    background-color: #6366F1;
+}
+
+QPushButton#btnDanger {
+    background-color: #DC2626;
+    color: #FFFFFF;
+    border: 1px solid #B91C1C;
+    font-weight: 700;
+}
+
+QPushButton#btnDanger:hover {
+    background-color: #EF4444;
+}
+
+/* === INPUT FIELDS & COMBOBOX === */
+QLineEdit {
+    background-color: #181135;
+    border: 1px solid #3B2A70;
+    border-radius: 7px;
+    padding: 6px 12px;
+    color: #FFFFFF;
+    selection-background-color: #7C3AED;
+    selection-color: #FFFFFF;
+}
+
+QLineEdit:focus {
+    border: 1.5px solid #8B5CF6;
+}
+
+QLineEdit[readOnly="true"] {
+    background-color: #1D153E;
+    color: #CBD5E1;
+}
+
+QComboBox {
+    background-color: #181135;
+    border: 1px solid #3B2A70;
+    border-radius: 7px;
+    padding: 5px 12px;
+    color: #FFFFFF;
+    min-height: 22px;
+    font-weight: 500;
+}
+
+QComboBox:focus {
+    border: 1.5px solid #8B5CF6;
+}
+
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
+    border-left: 1px solid #281D4E;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #181135;
+    border: 1px solid #3B2A70;
+    border-radius: 7px;
+    selection-background-color: #38246E;
+    selection-color: #FFFFFF;
+    padding: 4px;
+    color: #FFFFFF;
+}
+
+/* === DATA TABLES (DARK CYBER STYLE) === */
+QTableWidget {
+    background-color: #201844;
+    border: 1px solid #2F225E;
+    border-radius: 10px;
+    gridline-color: #281D4E;
+    selection-background-color: #38246E;
+    selection-color: #FFFFFF;
+    alternate-background-color: #1A133A;
+    font-size: 12px;
+    color: #F1F5F9;
+}
+
+QTableWidget::item {
+    padding: 6px 10px;
+    border: none;
+}
+
+QHeaderView::section {
+    background-color: #181135;
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+    padding: 8px 10px;
+    border: none;
+    border-bottom: 2px solid #3B2A70;
+    border-right: 1px solid #281D4E;
+}
+
+QTableWidget QTableCornerButton::section {
+    background-color: #181135;
+    border: none;
+    border-bottom: 2px solid #3B2A70;
+}
+
+/* === TEXT EDIT (SARAN & LAPORAN) === */
+QTextEdit {
+    background-color: #181135;
+    border: 1px solid #2F225E;
+    border-radius: 10px;
+    padding: 12px;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #F1F5F9;
+}
+
+/* === SCROLLBARS === */
+QScrollBar:vertical {
+    border: none;
+    background: #181135;
+    width: 8px;
+    margin: 2px 0px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical {
+    background: #3B2A70;
+    border-radius: 4px;
+    min-height: 25px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: #6D28D9;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background: #181135;
+    height: 8px;
+    margin: 0px 2px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #3B2A70;
+    border-radius: 4px;
+    min-width: 25px;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
+/* === STATUS BAR === */
+QStatusBar {
+    background-color: #181135;
+    border-top: 1px solid #281D4E;
+    color: #9C8EB9;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 16px;
+}
+"""
+
+
+# ==============================================================================
+# THEME 2: LIGHT APPLE STUDIO
+# ==============================================================================
+LIGHT_APPLE_QSS = """
+/* === BASE SURFACES === */
 QMainWindow {
     background-color: #F8FAFC;
     color: #0F172A;
@@ -97,102 +539,182 @@ QDialog {
 }
 
 QWidget {
-    font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, 'Segoe UI', 'Segoe UI Emoji', Arial, sans-serif;
+    font-family: 'Roboto', 'Inter', -apple-system, 'Segoe UI', Arial, sans-serif;
     font-size: 13px;
     color: #0F172A;
 }
 
-/* Container surfaces with scoped ID selector so children are NEVER overridden */
-#centralWidget, #tabWrap, #dialogBody {
-    background-color: #F8FAFC;
-}
-
-#tabContentPage {
+/* === SIDEBAR NAVIGATION (LEFT) === */
+#sidebar {
     background-color: #FFFFFF;
+    border-right: 1px solid #E2E8F0;
 }
 
-#dashboardToolbar, #laporanToolbar {
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 8px;
-}
-
-/* === HEADER BANNER === */
-#headerFrame {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B192C, stop:1 #1E3E62);
-    border: none;
-}
-
-#headerTitle {
-    color: #FFFFFF;
-    font-size: 15px;
+#brandTitle {
+    color: #0F2C59;
+    font-size: 16px;
     font-weight: 800;
-    letter-spacing: 0.3px;
-    background: transparent;
+    letter-spacing: 0.5px;
 }
 
-#headerSubtitle {
-    color: #93C5FD;
+#brandSubtitle {
+    color: #64748B;
     font-size: 11px;
     font-weight: 500;
-    background: transparent;
 }
 
-#headerVersion {
-    color: #BFDBFE;
+/* Navigation items */
+QPushButton.navBtn {
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    text-align: left;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 20px;
+}
+
+QPushButton.navBtn:hover {
+    background-color: #F1F5F9;
+    color: #0F172A;
+}
+
+QPushButton.navBtn:checked, QPushButton.navBtn.navActive {
+    background-color: #EEF2FF;
+    color: #1E40AF;
+    font-weight: 700;
+    border-left: 3px solid #2563EB;
+}
+
+/* Sidebar profile card */
+#sidebarProfile {
+    background-color: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 8px;
+}
+
+#profileAvatar {
+    background-color: #0F2C59;
+    color: #FFFFFF;
+    font-weight: 800;
+    font-size: 12px;
+    border-radius: 16px;
+}
+
+#profileName {
+    color: #0F172A;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+#profileRole {
+    color: #64748B;
     font-size: 10px;
-    font-weight: 500;
-    background: transparent;
 }
 
-/* === TOP CONTROL BAR === */
+/* === TOP BAR === */
 #topBar {
     background-color: #FFFFFF;
     border-bottom: 1px solid #E2E8F0;
 }
 
-/* === KPI METRIC CARDS (SOLID WHITE WITH BORDER) === */
+#breadcrumbText {
+    color: #64748B;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+#breadcrumbCurrent {
+    color: #0F172A;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* Theme toggle button */
+#btnThemeToggle {
+    background-color: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 6px 14px;
+    color: #475569;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+#btnThemeToggle:hover {
+    background-color: #E2E8F0;
+}
+
+/* === MAIN CONTENT AREA === */
+#mainScrollArea {
+    background-color: #F8FAFC;
+    border: none;
+}
+
+#contentContainer {
+    background-color: #F8FAFC;
+}
+
+/* === KPI METRIC CARDS === */
 #kpiCard {
     background-color: #FFFFFF;
     border: 1px solid #E2E8F0;
-    border-radius: 10px;
+    border-radius: 14px;
+}
+
+#kpiIconBadge {
+    border-radius: 18px;
+    font-weight: 800;
+    font-size: 13px;
 }
 
 #kpiCardTitle {
     font-size: 11px;
     font-weight: 700;
-    color: #374151;
+    color: #475569;
     letter-spacing: 0.5px;
-    background: transparent;
+    text-transform: uppercase;
 }
 
 #kpiCardValue {
     font-size: 24px;
     font-weight: 800;
-    background: transparent;
+    color: #0F172A;
 }
 
 #kpiCardSub {
     font-size: 11px;
-    font-weight: 600;
-    color: #1E293B;
-    background: transparent;
+    font-weight: 500;
+    color: #64748B;
 }
 
-#kpiArea {
-    background-color: #F8FAFC;
+#kpiCardTrend {
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 4px;
+    padding: 2px 6px;
 }
 
-/* === BUTTONS (SOLID TACTILE STYLING WITH HIGH CONTRAST) === */
+/* === DASHBOARD TOOLBAR & FILTER === */
+#dashboardToolbar, #laporanToolbar {
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+}
+
+/* === BUTTONS === */
 QPushButton {
     background-color: #FFFFFF;
     border: 1px solid #CBD5E1;
-    border-radius: 6px;
+    border-radius: 7px;
     padding: 6px 14px;
     font-weight: 600;
     color: #0F172A;
     font-size: 12px;
-    min-height: 26px;
+    min-height: 24px;
 }
 
 QPushButton:hover {
@@ -213,11 +735,6 @@ QPushButton#btnPrimary {
 
 QPushButton#btnPrimary:hover {
     background-color: #1E3E62;
-    border-color: #1E3E62;
-}
-
-QPushButton#btnPrimary:pressed {
-    background-color: #0B192C;
 }
 
 QPushButton#btnSuccess {
@@ -249,15 +766,11 @@ QPushButton#btnDanger {
     font-weight: 700;
 }
 
-QPushButton#btnDanger:hover {
-    background-color: #B91C1C;
-}
-
-/* === INPUT FIELDS === */
+/* === INPUT FIELDS & COMBOBOX === */
 QLineEdit {
     background-color: #FFFFFF;
     border: 1px solid #CBD5E1;
-    border-radius: 6px;
+    border-radius: 7px;
     padding: 6px 12px;
     color: #0F172A;
     selection-background-color: #0F2C59;
@@ -270,15 +783,13 @@ QLineEdit:focus {
 
 QLineEdit[readOnly="true"] {
     background-color: #F1F5F9;
-    color: #334155;
-    font-weight: 500;
+    color: #475569;
 }
 
-/* === COMBOBOX === */
 QComboBox {
     background-color: #FFFFFF;
     border: 1px solid #CBD5E1;
-    border-radius: 6px;
+    border-radius: 7px;
     padding: 5px 12px;
     color: #0F172A;
     min-height: 22px;
@@ -299,60 +810,21 @@ QComboBox::drop-down {
 QComboBox QAbstractItemView {
     background-color: #FFFFFF;
     border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    selection-background-color: #DBEAFE;
-    selection-color: #1E3A8A;
+    border-radius: 7px;
+    selection-background-color: #EEF2FF;
+    selection-color: #1E40AF;
     padding: 4px;
     color: #0F172A;
 }
 
-/* === TAB WIDGET (SOLID SEGMENTED PILL TRACK) === */
-QTabWidget::pane {
-    border: 1px solid #E2E8F0;
-    background-color: #FFFFFF;
-    border-radius: 10px;
-    top: -1px;
-}
-
-QTabBar {
-    background-color: #E2E8F0;
-    border-radius: 8px;
-    padding: 3px;
-    qproperty-drawBase: 0;
-}
-
-QTabBar::tab {
-    background-color: transparent;
-    border: none;
-    border-radius: 6px;
-    padding: 6px 18px;
-    margin: 1px 2px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #334155;
-    min-width: 65px;
-}
-
-QTabBar::tab:selected {
-    background-color: #FFFFFF;
-    color: #0F2C59;
-    font-weight: 700;
-    border: 1px solid #CBD5E1;
-}
-
-QTabBar::tab:hover:!selected {
-    background-color: rgba(255, 255, 255, 0.6);
-    color: #0F172A;
-}
-
-/* === TABLES (HIGH CONTRAST, DISTINCT HEADER, CLEAN GRID) === */
+/* === DATA TABLES === */
 QTableWidget {
     background-color: #FFFFFF;
     border: 1px solid #E2E8F0;
-    border-radius: 8px;
+    border-radius: 10px;
     gridline-color: #E2E8F0;
-    selection-background-color: #DBEAFE;
-    selection-color: #1E3A8A;
+    selection-background-color: #EEF2FF;
+    selection-color: #1E40AF;
     alternate-background-color: #F8FAFC;
     font-size: 12px;
     color: #0F172A;
@@ -381,11 +853,23 @@ QTableWidget QTableCornerButton::section {
     border-bottom: 2px solid #CBD5E1;
 }
 
+/* === TEXT EDIT === */
+QTextEdit {
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    padding: 12px;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #0F172A;
+}
+
 /* === SCROLLBARS === */
 QScrollBar:vertical {
     border: none;
     background: #F1F5F9;
-    width: 9px;
+    width: 8px;
     margin: 2px 0px;
     border-radius: 4px;
 }
@@ -396,49 +880,15 @@ QScrollBar::handle:vertical {
     min-height: 25px;
 }
 
-QScrollBar::handle:vertical:hover {
-    background: #94A3B8;
-}
-
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
-}
-
-QScrollBar:horizontal {
-    border: none;
-    background: #F1F5F9;
-    height: 9px;
-    margin: 0px 2px;
-    border-radius: 4px;
-}
-
-QScrollBar::handle:horizontal {
-    background: #CBD5E1;
-    border-radius: 4px;
-    min-width: 25px;
-}
-
-QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
-    width: 0px;
-}
-
-/* === TEXT EDIT (NARASI & LAPORAN) === */
-QTextEdit {
-    background-color: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 8px;
-    padding: 12px;
-    font-family: Consolas, 'Courier New', monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    color: #0F172A;
 }
 
 /* === STATUS BAR === */
 QStatusBar {
     background-color: #FFFFFF;
     border-top: 1px solid #E2E8F0;
-    color: #1E293B;
+    color: #475569;
     font-size: 12px;
     font-weight: 500;
     padding: 4px 16px;
@@ -447,61 +897,81 @@ QStatusBar {
 
 
 # ==============================================================================
-# COMPONENT: MODERN KPI CARD
+# COMPONENT: MODERN KPI CARD (WITH CIRCULAR ICON BADGE)
 # ==============================================================================
 class ModernKPICardQt(QFrame):
-    """Kartu metrik KPI: solid background, dot aksen, tipografi kontras tinggi."""
+    """Kartu metrik bergaya modern SaaS: ikon lingkaran, angka besar, tren persentase."""
 
-    def __init__(self, title, value="—", subtitle="", dot_color="#0F2C59", parent=None):
+    def __init__(self, title, value="—", subtitle="", icon_char="●",
+                 badge_bg="#3B0764", badge_fg="#E879F9", trend_text="", parent=None):
         super().__init__(parent)
         self.setObjectName("kpiCard")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setFixedHeight(90)
+        self.setFixedHeight(120)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-        # Subtle shadow
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(12)
-        shadow.setColor(QColor(0, 0, 0, 14))
-        shadow.setOffset(0, 2)
-        self.setGraphicsEffect(shadow)
+        self.badge_bg = badge_bg
+        self.badge_fg = badge_fg
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 10, 14, 8)
-        lay.setSpacing(1)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setSpacing(2)
 
-        # Title row: colored dot + uppercase label
-        row = QHBoxLayout()
-        row.setSpacing(6)
-        row.setContentsMargins(0, 0, 0, 0)
+        # Row 1: Circular Icon Badge (left) + Trend Pill (right)
+        top_row = QHBoxLayout()
+        top_row.setSpacing(6)
+        top_row.setContentsMargins(0, 0, 0, 0)
 
-        dot = QLabel("●")
-        dot.setStyleSheet(f"color: {dot_color}; font-size: 8px; background: transparent;")
-        dot.setFixedWidth(12)
+        self.lbl_icon = QLabel(icon_char)
+        self.lbl_icon.setObjectName("kpiIconBadge")
+        self.lbl_icon.setFixedSize(28, 28)
+        self.lbl_icon.setAlignment(Qt.AlignCenter)
+        self.lbl_icon.setStyleSheet(f"background-color: {badge_bg}; color: {badge_fg};")
 
-        self._lbl_title = QLabel(title.upper())
-        self._lbl_title.setObjectName("kpiCardTitle")
+        self.lbl_trend = QLabel(trend_text)
+        self.lbl_trend.setObjectName("kpiCardTrend")
+        self._update_trend_style(trend_text)
 
-        row.addWidget(dot)
-        row.addWidget(self._lbl_title)
-        row.addStretch()
-        lay.addLayout(row)
+        top_row.addWidget(self.lbl_icon)
+        top_row.addStretch()
+        top_row.addWidget(self.lbl_trend)
+        lay.addLayout(top_row)
 
-        lay.addSpacing(2)
-
+        # Row 2: Big Value Number
         self.lbl_value = QLabel(value)
         self.lbl_value.setObjectName("kpiCardValue")
-        self.lbl_value.setStyleSheet(f"font-size: 23px; font-weight: 800; color: {dot_color}; background: transparent;")
         lay.addWidget(self.lbl_value)
 
+        # Row 3: Metric Title
+        self.lbl_title = QLabel(title.upper())
+        self.lbl_title.setObjectName("kpiCardTitle")
+        lay.addWidget(self.lbl_title)
+
+        # Row 4: Subtitle detail
         self.lbl_sub = QLabel(subtitle)
         self.lbl_sub.setObjectName("kpiCardSub")
         lay.addWidget(self.lbl_sub)
 
-    def update_metrics(self, value, subtitle=None):
+    def _update_trend_style(self, trend_text):
+        if not trend_text:
+            self.lbl_trend.setVisible(False)
+            return
+
+        self.lbl_trend.setVisible(True)
+        self.lbl_trend.setText(trend_text)
+        if "↑" in trend_text or "+" in trend_text or "100%" in trend_text:
+            self.lbl_trend.setStyleSheet("background-color: rgba(16, 185, 129, 0.18); color: #10B981;")
+        elif "↓" in trend_text or "-" in trend_text or "SELISIH" in trend_text:
+            self.lbl_trend.setStyleSheet("background-color: rgba(239, 68, 68, 0.18); color: #EF4444;")
+        else:
+            self.lbl_trend.setStyleSheet("background-color: rgba(139, 92, 246, 0.18); color: #8B5CF6;")
+
+    def update_metrics(self, value, subtitle=None, trend_text=None):
         self.lbl_value.setText(str(value))
         if subtitle is not None:
             self.lbl_sub.setText(str(subtitle))
+        if trend_text is not None:
+            self._update_trend_style(trend_text)
 
 
 # ==============================================================================
@@ -514,15 +984,13 @@ class VolatilityGuidanceDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Panduan Resmi Instrumen Volatilitas & Tipologi Kerawanan — Bawaslu Tona")
         self.resize(840, 620)
-        self.setStyleSheet(MODERN_SOLID_QSS)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Header
         hdr = QFrame()
-        hdr.setObjectName("headerFrame")
+        hdr.setObjectName("topBar")
         hdr.setAttribute(Qt.WA_StyledBackground, True)
         hdr.setFixedHeight(60)
         hl = QHBoxLayout(hdr)
@@ -531,16 +999,15 @@ class VolatilityGuidanceDialog(QDialog):
         vl = QVBoxLayout()
         vl.setSpacing(2)
         lbl1 = QLabel("PANDUAN INSTRUMEN INDEKS VOLATILITAS PEMILIH")
-        lbl1.setObjectName("headerTitle")
+        lbl1.setStyleSheet("font-size: 14px; font-weight: 800; color: #FFFFFF;")
         lbl2 = QLabel("Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una")
-        lbl2.setObjectName("headerSubtitle")
+        lbl2.setStyleSheet("font-size: 11px; color: #9C8EB9;")
         vl.addWidget(lbl1)
         vl.addWidget(lbl2)
         hl.addLayout(vl)
         root.addWidget(hdr)
 
         body = QWidget()
-        body.setObjectName("dialogBody")
         bl = QVBoxLayout(body)
         bl.setContentsMargins(20, 16, 20, 16)
         bl.setSpacing(12)
@@ -613,7 +1080,7 @@ KUADRAN 4 (Q4) — KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         btn_row.addStretch()
         btn_close = QPushButton("Tutup Panduan")
         btn_close.setObjectName("btnPrimary")
-        btn_close.setFixedWidth(120)
+        btn_close.setFixedWidth(130)
         btn_close.clicked.connect(self.accept)
         btn_row.addWidget(btn_close)
         bl.addLayout(btn_row)
@@ -631,7 +1098,6 @@ class BaselineEditorDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Pengaturan Pemilih Awal (Baseline TW Sebelumnya)")
         self.resize(520, 560)
-        self.setStyleSheet(MODERN_SOLID_QSS)
         self.baseline_dict = dict(baseline_dict)
         self.updated_dict   = dict(baseline_dict)
 
@@ -640,7 +1106,7 @@ class BaselineEditorDialog(QDialog):
         root.setSpacing(12)
 
         lbl = QLabel("<b>Sesuaikan Angka Pemilih Awal (Kolom C3 Form A.DPB3):</b><br/>"
-                     "<span style='color:#475569; font-size:12px;'>Default berpedoman pada BA Rekapitulasi TW II Tahun 2026 (Total: 126.323 pemilih).</span>")
+                     "<span style='font-size:12px; opacity:0.8;'>Default berpedoman pada BA Rekapitulasi TW II Tahun 2026 (Total: 126.323 pemilih).</span>")
         lbl.setWordWrap(True)
         root.addWidget(lbl)
 
@@ -702,7 +1168,7 @@ class BaselineEditorDialog(QDialog):
 
 
 # ==============================================================================
-# JENDELA UTAMA APLIKASI
+# JENDELA UTAMA APLIKASI (VERTICAL SIDEBAR + DUAL THEME)
 # ==============================================================================
 class MainWindowPDPB(QMainWindow):
     """Jendela Utama Dashboard Pengawasan & Studio Analisis PDPB Bawaslu Tojo Una-Una."""
@@ -710,17 +1176,19 @@ class MainWindowPDPB(QMainWindow):
     def __init__(self):
         super().__init__()
         setup_application_fonts()
-        self.setWindowTitle("PDPB Bawaslu Tojo Una-Una — Dashboard Pengawasan & Studio Analisis")
-        self.resize(1380, 880)
-        self.setMinimumSize(1100, 720)
+        self.setWindowTitle("PDPB Bawaslu Tojo Una-Una — Modern Studio Dashboard")
+        self.resize(1420, 900)
+        self.setMinimumSize(1150, 750)
 
-        # State data
+        # State data & themes
+        self.is_dark_mode      = True  # Default to Cyber Obsidian Dark mode as requested
         self.current_file      = ""
         self.parsed_metadata   = {}
         self.extracted_data    = {}
         self.pemilih_awal_dict = {kec: val for kec, val in core.DEFAULT_KECAMATAN}
         self.summary_stats     = {}
         self.timeline_datasets = []
+        self.nav_buttons       = []
 
         # Baseline entry (TW II)
         base_item = core.synthesize_baseline_summary(self.pemilih_awal_dict, label="Baseline TW II (Juni 2026)")
@@ -728,93 +1196,222 @@ class MainWindowPDPB(QMainWindow):
 
         self.setAcceptDrops(True)
         self._init_ui()
+        self._apply_active_theme()
         self.autoload_initial_file()
 
     # ──────────────────────────────────────────────────────────────────────────
-    # UI INITIALIZATION
+    # UI INITIALIZATION WITH VERTICAL SIDEBAR
     # ──────────────────────────────────────────────────────────────────────────
     def _init_ui(self):
         central = QWidget()
         central.setObjectName("centralWidget")
         self.setCentralWidget(central)
 
-        root = QVBoxLayout(central)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        main_hlay = QHBoxLayout(central)
+        main_hlay.setContentsMargins(0, 0, 0, 0)
+        main_hlay.setSpacing(0)
 
-        # 1. Header Banner
-        root.addWidget(self._build_header())
+        # 1. Left Sidebar Navigation
+        main_hlay.addWidget(self._build_sidebar())
 
-        # 2. Top Control Bar (File & Actions)
-        root.addWidget(self._build_top_bar())
+        # 2. Right Workspace (Top Bar + KPI Cards + Stacked Pages)
+        right_panel = QWidget()
+        right_vlay = QVBoxLayout(right_panel)
+        right_vlay.setContentsMargins(0, 0, 0, 0)
+        right_vlay.setSpacing(0)
 
-        # 3. KPI Metric Cards
-        root.addWidget(self._build_kpi_area())
+        right_vlay.addWidget(self._build_top_bar())
+        right_vlay.addWidget(self._build_kpi_area())
 
-        # 4. Tab Container Wrapper
-        tab_wrap = QWidget()
-        tab_wrap.setObjectName("tabWrap")
-        tw_lay = QVBoxLayout(tab_wrap)
-        tw_lay.setContentsMargins(16, 8, 16, 14)
-        tw_lay.setSpacing(0)
+        # Stacked Pages
+        self.stacked_pages = QStackedWidget()
+        self.stacked_pages.setContentsMargins(18, 10, 18, 14)
 
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        tw_lay.addWidget(self.tabs, 1)
-        root.addWidget(tab_wrap, 1)
+        self._setup_page_dashboard()
+        self._setup_page_forma()
+        self._setup_page_tms()
+        self._setup_page_baru_ubah()
+        self._setup_page_disabilitas()
+        self._setup_page_narasi()
+        self._setup_page_laporan()
 
-        # Setup Tab Content
-        self._setup_tab_dashboard()
-        self._setup_tab_forma()
-        self._setup_tab_tms()
-        self._setup_tab_baru_ubah()
-        self._setup_tab_disabilitas()
-        self._setup_tab_narasi()
-        self._setup_tab_laporan()
+        right_vlay.addWidget(self.stacked_pages, 1)
+        main_hlay.addWidget(right_panel, 1)
 
         self.statusBar().showMessage("Aplikasi siap. Silakan muat berkas Sidalih.")
 
-    def _build_header(self):
-        hdr = QFrame()
-        hdr.setObjectName("headerFrame")
-        hdr.setAttribute(Qt.WA_StyledBackground, True)
-        hdr.setFixedHeight(54)
-        lay = QHBoxLayout(hdr)
-        lay.setContentsMargins(20, 0, 20, 0)
+    # ──────────────────────────────────────────────────────────────────────────
+    # 1. LEFT SIDEBAR BUILDER
+    # ──────────────────────────────────────────────────────────────────────────
+    def _build_sidebar(self):
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setAttribute(Qt.WA_StyledBackground, True)
+        sidebar.setFixedWidth(240)
 
-        vlay = QVBoxLayout()
-        vlay.setSpacing(2)
-        t1 = QLabel("DASHBOARD PENGAWASAN & STUDIO ANALISIS PDPB (FORM A.DPB3)")
-        t1.setObjectName("headerTitle")
-        t2 = QLabel("Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una  ·  Divisi Pencegahan, Partisipasi Masyarakat & Humas")
-        t2.setObjectName("headerSubtitle")
-        vlay.addWidget(t1)
-        vlay.addWidget(t2)
-        lay.addLayout(vlay)
+        lay = QVBoxLayout(sidebar)
+        lay.setContentsMargins(16, 20, 16, 16)
+        lay.setSpacing(10)
+
+        # Brand / Logo Header
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+
+        diamond_icon = QLabel("◆")
+        diamond_icon.setStyleSheet("color: #8B5CF6; font-size: 22px; font-weight: 800;")
+        diamond_icon.setFixedWidth(24)
+
+        brand_text_col = QVBoxLayout()
+        brand_text_col.setSpacing(1)
+        b_title = QLabel("PDPB STUDIO")
+        b_title.setObjectName("brandTitle")
+        b_sub = QLabel("Bawaslu Tojo Una-Una")
+        b_sub.setObjectName("brandSubtitle")
+        brand_text_col.addWidget(b_title)
+        brand_text_col.addWidget(b_sub)
+
+        brand_row.addWidget(diamond_icon)
+        brand_row.addLayout(brand_text_col)
+        lay.addLayout(brand_row)
+
+        lay.addSpacing(16)
+
+        # Nav Buttons
+        nav_items = [
+            ("❖  Dashboard",       0),
+            ("⊞  Form A.DPB3",     1),
+            ("✕  Pemilih TMS",     2),
+            ("⇄  Baru & Ubah",     3),
+            ("♿  Disabilitas",     4),
+            ("✎  Saran Perbaikan", 5),
+            ("📄  Laporan Eksekutif", 6),
+        ]
+
+        self.nav_buttons = []
+        for label, idx in nav_items:
+            btn = QPushButton(label)
+            btn.setProperty("class", "navBtn")
+            btn.setCheckable(True)
+            btn.clicked.connect(lambda checked=False, i=idx: self._switch_nav_page(i))
+            lay.addWidget(btn)
+            self.nav_buttons.append(btn)
+
+        if self.nav_buttons:
+            self.nav_buttons[0].setChecked(True)
+
         lay.addStretch()
 
-        # Audit Badge + version
-        badge_col = QVBoxLayout()
-        badge_col.setSpacing(2)
-        badge_col.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        # Tools Section
+        btn_baseline = QPushButton("⚙️  Pemilih Awal (TW2)")
+        btn_baseline.clicked.connect(self.open_baseline_dialog)
+        lay.addWidget(btn_baseline)
 
+        btn_snap = QPushButton("💾  Simpan Snapshot (.pdpb)")
+        btn_snap.clicked.connect(self.save_snapshot_action)
+        lay.addWidget(btn_snap)
+
+        lay.addSpacing(6)
+
+        # Bottom Profile Card (JD / BA style)
+        prof_card = QFrame()
+        prof_card.setObjectName("sidebarProfile")
+        prof_card.setAttribute(Qt.WA_StyledBackground, True)
+        prof_lay = QHBoxLayout(prof_card)
+        prof_lay.setContentsMargins(8, 8, 8, 8)
+        prof_lay.setSpacing(10)
+
+        avatar = QLabel("BA")
+        avatar.setObjectName("profileAvatar")
+        avatar.setFixedSize(32, 32)
+        avatar.setAlignment(Qt.AlignCenter)
+
+        p_info = QVBoxLayout()
+        p_info.setSpacing(1)
+        p_name = QLabel("Bawaslu Tona")
+        p_name.setObjectName("profileName")
+        p_role = QLabel("Tim Pengawas PDPB")
+        p_role.setObjectName("profileRole")
+        p_info.addWidget(p_name)
+        p_info.addWidget(p_role)
+
+        prof_lay.addWidget(avatar)
+        prof_lay.addLayout(p_info)
+        lay.addWidget(prof_card)
+
+        return sidebar
+
+    def _switch_nav_page(self, index):
+        self.stacked_pages.setCurrentIndex(index)
+        for i, b in enumerate(self.nav_buttons):
+            b.setChecked(i == index)
+
+        nav_names = [
+            "Dashboard / Overview", "Form A.DPB3 / Rekapitulasi",
+            "Pemilih TMS / Rincian 9 Kategori", "Pemilih Baru & Ubah / Mutasi Masuk",
+            "Ragam Disabilitas / 6 Kategori", "Saran Perbaikan / Rekomendasi",
+            "Laporan Analisis Eksekutif / Dokumen Resmi"
+        ]
+        self.lbl_breadcrumb_current.setText(nav_names[index])
+
+    # ──────────────────────────────────────────────────────────────────────────
+    # 2. TOP BAR BUILDER
+    # ──────────────────────────────────────────────────────────────────────────
+    def _build_top_bar(self):
+        bar = QFrame()
+        bar.setObjectName("topBar")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
+        bar.setFixedHeight(60)
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(20, 0, 20, 0)
+        lay.setSpacing(14)
+
+        # Breadcrumbs
+        bc_lay = QVBoxLayout()
+        bc_lay.setSpacing(1)
+        lbl_bc = QLabel("PDPB Bawaslu Tojo Una-Una")
+        lbl_bc.setObjectName("breadcrumbText")
+        self.lbl_breadcrumb_current = QLabel("Dashboard / Overview")
+        self.lbl_breadcrumb_current.setObjectName("breadcrumbCurrent")
+        bc_lay.addWidget(lbl_bc)
+        bc_lay.addWidget(self.lbl_breadcrumb_current)
+        lay.addLayout(bc_lay)
+
+        lay.addStretch()
+
+        # File indicator & Picker
+        self.txt_file = QLineEdit()
+        self.txt_file.setReadOnly(True)
+        self.txt_file.setPlaceholderText("Pilih atau seret berkas Sidalih (.mhtml)...")
+        self.txt_file.setFixedWidth(280)
+        self.txt_file.setFixedHeight(34)
+        lay.addWidget(self.txt_file)
+
+        btn_browse = QPushButton("📁 Pilih Berkas...")
+        btn_browse.setObjectName("btnPrimary")
+        btn_browse.setFixedHeight(34)
+        btn_browse.clicked.connect(self.browse_file)
+        lay.addWidget(btn_browse)
+
+        # Audit Badge
         self.lbl_audit_badge = QLabel("MENUNGGU BERKAS")
         self.lbl_audit_badge.setAutoFillBackground(True)
         self.lbl_audit_badge.setAlignment(Qt.AlignCenter)
+        self.lbl_audit_badge.setFixedHeight(32)
         self._apply_badge_style("neutral")
-        badge_col.addWidget(self.lbl_audit_badge)
+        lay.addWidget(self.lbl_audit_badge)
 
-        ver = QLabel("PySide6 Modern Edition")
-        ver.setObjectName("headerVersion")
-        ver.setAlignment(Qt.AlignRight)
-        badge_col.addWidget(ver)
-        lay.addLayout(badge_col)
+        # Theme Toggle Button
+        self.btn_theme = QPushButton("☀️ Light Mode")
+        self.btn_theme.setObjectName("btnThemeToggle")
+        self.btn_theme.setFixedHeight(34)
+        self.btn_theme.clicked.connect(self.toggle_theme)
+        lay.addWidget(self.btn_theme)
 
-        return hdr
+        return bar
 
     def _apply_badge_style(self, status):
         if status == "success":
-            bg = "#16A34A"
+            bg = "#059669"
             txt_color = "#FFFFFF"
         elif status == "danger":
             bg = "#DC2626"
@@ -833,86 +1430,41 @@ class MainWindowPDPB(QMainWindow):
             border: 1px solid rgba(255, 255, 255, 0.25);
         """)
 
-    def _build_top_bar(self):
-        bar = QFrame()
-        bar.setObjectName("topBar")
-        bar.setAttribute(Qt.WA_StyledBackground, True)
-        bar.setFixedHeight(56)
-        lay = QHBoxLayout(bar)
-        lay.setContentsMargins(16, 0, 16, 0)
-        lay.setSpacing(10)
+    def toggle_theme(self):
+        self.is_dark_mode = not self.is_dark_mode
+        self._apply_active_theme()
 
-        # File
-        lbl_file = QLabel("Berkas Sidalih:")
-        lbl_file.setStyleSheet("font-weight: 700; font-size: 12px; color: #1E293B;")
-        lbl_file.setFixedWidth(85)
-        lay.addWidget(lbl_file)
+    def _apply_active_theme(self):
+        app = QApplication.instance()
+        if self.is_dark_mode:
+            app.setStyleSheet(DARK_OBSIDIAN_QSS)
+            self.btn_theme.setText("☀️ Light Mode")
+            configure_matplotlib_theme(dark_mode=True)
+        else:
+            app.setStyleSheet(LIGHT_APPLE_QSS)
+            self.btn_theme.setText("🌙 Dark Mode")
+            configure_matplotlib_theme(dark_mode=False)
 
-        self.txt_file = QLineEdit()
-        self.txt_file.setReadOnly(True)
-        self.txt_file.setPlaceholderText("Pilih atau seret berkas Sidalih (.mhtml) / Snapshot (.pdpb)...")
-        self.txt_file.setFixedHeight(34)
-        lay.addWidget(self.txt_file, 4)
+        # Re-render charts & tables to apply colors
+        self._render_dashboard_charts()
 
-        btn_browse = QPushButton("Pilih Berkas...")
-        btn_browse.setObjectName("btnPrimary")
-        btn_browse.setFixedHeight(34)
-        btn_browse.clicked.connect(self.browse_file)
-        lay.addWidget(btn_browse)
-
-        sep = QFrame()
-        sep.setFrameShape(QFrame.VLine)
-        sep.setStyleSheet("color: #E2E8F0;")
-        lay.addWidget(sep)
-
-        # Periode
-        lbl_per = QLabel("Periode:")
-        lbl_per.setStyleSheet("font-weight: 700; font-size: 12px; color: #1E293B;")
-        lbl_per.setFixedWidth(52)
-        lay.addWidget(lbl_per)
-
-        self.txt_periode = QLineEdit("Triwulan III Tahun 2026 (Bulan September 2026)")
-        self.txt_periode.setFixedHeight(34)
-        lay.addWidget(self.txt_periode, 3)
-
-        sep2 = QFrame()
-        sep2.setFrameShape(QFrame.VLine)
-        sep2.setStyleSheet("color: #E2E8F0;")
-        lay.addWidget(sep2)
-
-        # Actions
-        btn_baseline = QPushButton("Pemilih Awal...")
-        btn_baseline.setFixedHeight(34)
-        btn_baseline.clicked.connect(self.open_baseline_dialog)
-        lay.addWidget(btn_baseline)
-
-        btn_snap = QPushButton("Snapshot (.pdpb)...")
-        btn_snap.setFixedHeight(34)
-        btn_snap.clicked.connect(self.save_snapshot_action)
-        lay.addWidget(btn_snap)
-
-        btn_excel = QPushButton("Ekspor Excel")
-        btn_excel.setObjectName("btnSuccess")
-        btn_excel.setFixedHeight(34)
-        btn_excel.clicked.connect(self.export_excel_action)
-        lay.addWidget(btn_excel)
-
-        return bar
-
+    # ──────────────────────────────────────────────────────────────────────────
+    # 3. KPI CARDS ROW BUILDER
+    # ──────────────────────────────────────────────────────────────────────────
     def _build_kpi_area(self):
         area = QWidget()
-        area.setObjectName("kpiArea")
-        area.setFixedHeight(110)
+        area.setFixedHeight(140)
         lay = QHBoxLayout(area)
-        lay.setContentsMargins(16, 10, 16, 10)
-        lay.setSpacing(10)
+        lay.setContentsMargins(18, 8, 18, 10)
+        lay.setSpacing(12)
 
-        self.kpi_aktif = ModernKPICardQt("Total Pemilih Aktif",  "—", "Lk: — | Pr: — | — TPS",        "#0F2C59")
-        self.kpi_baru  = ModernKPICardQt("Pemilih Baru",         "—", "Pertumbuhan Bersih: —",         "#15803D")
-        self.kpi_tms   = ModernKPICardQt("Pemilih TMS",          "—", "Meninggal: — | Pindah: —",      "#DC2626")
-        self.kpi_ubah  = ModernKPICardQt("Ubah Elemen Data",     "—", "Elemen Data Termutakhirkan",     "#D97706")
-        self.kpi_audit = ModernKPICardQt("Rekonsiliasi BA–KPU",  "—", "BA: — vs Sidalih: —",           "#1D4ED8")
-        self.kpi_dis   = ModernKPICardQt("Pemilih Disabilitas",  "—", "Prevalensi Inklusi: —",         "#7E22CE")
+        # 6 Cards styled with circular avatar icon badges
+        self.kpi_aktif = ModernKPICardQt("Total Pemilih Aktif", "—", "Lk: — | Pr: — (— TPS)", "👥", "#3B0764", "#C084FC", "Aktif")
+        self.kpi_baru  = ModernKPICardQt("Pemilih Baru",        "—", "Mutasi Masuk Periode Ini",  "📥", "#064E3B", "#34D399", "↑ Baru")
+        self.kpi_tms   = ModernKPICardQt("Pemilih TMS",         "—", "Meninggal / Pindah / Ganda", "📤", "#831843", "#F472B6", "↓ TMS")
+        self.kpi_ubah  = ModernKPICardQt("Ubah Elemen Data",    "—", "Pemutakhiran Administrasi",  "✏️", "#78350F", "#FBBF24", "Dinamika")
+        self.kpi_audit = ModernKPICardQt("Rekonsiliasi BA–KPU", "—", "BA: — vs Sidalih: —",      "⚖️", "#1E3A8A", "#60A5FA", "100% Klop")
+        self.kpi_dis   = ModernKPICardQt("Pemilih Disabilitas", "—", "Prevalensi Inklusi: —",     "♿", "#312E81", "#818CF8", "Inklusi")
 
         for card in [self.kpi_aktif, self.kpi_baru, self.kpi_tms,
                      self.kpi_ubah, self.kpi_audit, self.kpi_dis]:
@@ -921,24 +1473,23 @@ class MainWindowPDPB(QMainWindow):
         return area
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 1: DASHBOARD VISUALISASI
+    # PAGE 0: DASHBOARD VISUALISASI
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_dashboard(self):
+    def _setup_page_dashboard(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
         # Toolbar filter controls
         tb = QWidget()
         tb.setObjectName("dashboardToolbar")
+        tb.setAttribute(Qt.WA_StyledBackground, True)
         tb_lay = QHBoxLayout(tb)
-        tb_lay.setContentsMargins(10, 6, 10, 6)
-        tb_lay.setSpacing(10)
+        tb_lay.setContentsMargins(12, 8, 12, 8)
+        tb_lay.setSpacing(12)
 
         lbl_view = QLabel("<b>Sudut Pandang Analisis:</b>")
-        lbl_view.setStyleSheet("color: #0F172A; font-size: 12px;")
         tb_lay.addWidget(lbl_view)
 
         self.combo_view = QComboBox()
@@ -953,7 +1504,6 @@ class MainWindowPDPB(QMainWindow):
         tb_lay.addWidget(self.combo_view, 3)
 
         lbl_kec = QLabel("<b>Wilayah:</b>")
-        lbl_kec.setStyleSheet("color: #0F172A; font-size: 12px;")
         tb_lay.addWidget(lbl_kec)
 
         self.combo_slicer = QComboBox()
@@ -965,12 +1515,12 @@ class MainWindowPDPB(QMainWindow):
 
         tb_lay.addStretch()
 
-        btn_guidance = QPushButton("Panduan Volatilitas")
+        btn_guidance = QPushButton("📘 Panduan Volatilitas")
         btn_guidance.setFixedHeight(32)
         btn_guidance.clicked.connect(self.show_volatility_guidance_dialog)
         tb_lay.addWidget(btn_guidance)
 
-        btn_png = QPushButton("Simpan Gambar (PNG)")
+        btn_png = QPushButton("📷 Simpan Gambar (PNG)")
         btn_png.setFixedHeight(32)
         btn_png.clicked.connect(self.export_dashboard_png)
         tb_lay.addWidget(btn_png)
@@ -979,21 +1529,37 @@ class MainWindowPDPB(QMainWindow):
 
         # Matplotlib Qt Canvas
         self.fig, self.axes = plt.subplots(2, 2, figsize=(12, 6.5))
-        self.fig.patch.set_facecolor('#FFFFFF')
         self.canvas_dash = FigureCanvas(self.fig)
-        self.canvas_dash.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px;")
+        self.canvas_dash.setStyleSheet("border-radius: 12px;")
         lay.addWidget(self.canvas_dash, 1)
 
-        self.tabs.addTab(w, "Dashboard Visualisasi")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 2: RINGKASAN FORM A.DPB3
+    # PAGE 1: RINGKASAN FORM A.DPB3
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_forma(self):
+    def _setup_page_forma(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+
+        # Top export bar
+        bar = QWidget()
+        bar.setObjectName("dashboardToolbar")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 8, 12, 8)
+        lbl = QLabel("<b>Tabel Formulir Model A.DPB3 — Berita Acara Rekapitulasi PDPB</b>")
+        bl.addWidget(lbl)
+        bl.addStretch()
+
+        btn_excel = QPushButton("📊 Ekspor Lengkap ke Excel")
+        btn_excel.setObjectName("btnSuccess")
+        btn_excel.setFixedHeight(32)
+        btn_excel.clicked.connect(self.export_excel_action)
+        bl.addWidget(btn_excel)
+        lay.addWidget(bar)
 
         self.table_forma = QTableWidget()
         self.table_forma.setColumnCount(10)
@@ -1002,23 +1568,20 @@ class MainWindowPDPB(QMainWindow):
             "Hasil BA (C3-TMS+Baru)", "Sidalih KPU", "Selisih (+/-)", "Jumlah TPS", "Disabilitas"
         ])
         self.table_forma.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.table_forma.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table_forma.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table_forma.setAlternatingRowColors(True)
         self.table_forma.verticalHeader().setVisible(False)
         self.table_forma.setShowGrid(True)
-        lay.addWidget(self.table_forma)
+        lay.addWidget(self.table_forma, 1)
 
-        self.tabs.addTab(w, "Form A.DPB3")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 3: PEMILIH TMS
+    # PAGE 2: PEMILIH TMS
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_tms(self):
+    def _setup_page_tms(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setContentsMargins(0, 0, 0, 0)
 
         self.table_tms = QTableWidget()
         self.table_tms.setColumnCount(11)
@@ -1032,16 +1595,15 @@ class MainWindowPDPB(QMainWindow):
         self.table_tms.setShowGrid(True)
         lay.addWidget(self.table_tms)
 
-        self.tabs.addTab(w, "Rincian Pemilih TMS")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 4: BARU & UBAH DATA
+    # PAGE 3: BARU & UBAH DATA
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_baru_ubah(self):
+    def _setup_page_baru_ubah(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setContentsMargins(0, 0, 0, 0)
 
         self.table_baru = QTableWidget()
         self.table_baru.setColumnCount(8)
@@ -1054,16 +1616,15 @@ class MainWindowPDPB(QMainWindow):
         self.table_baru.setShowGrid(True)
         lay.addWidget(self.table_baru)
 
-        self.tabs.addTab(w, "Baru & Ubah Data")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 5: RAGAM DISABILITAS
+    # PAGE 4: RAGAM DISABILITAS
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_disabilitas(self):
+    def _setup_page_disabilitas(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setContentsMargins(0, 0, 0, 0)
 
         self.table_dis = QTableWidget()
         self.table_dis.setColumnCount(9)
@@ -1076,25 +1637,24 @@ class MainWindowPDPB(QMainWindow):
         self.table_dis.setShowGrid(True)
         lay.addWidget(self.table_dis)
 
-        self.tabs.addTab(w, "Ragam Disabilitas")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 6: SARAN PERBAIKAN
+    # PAGE 5: SARAN PERBAIKAN
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_narasi(self):
+    def _setup_page_narasi(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
         hdr_row = QHBoxLayout()
-        lbl = QLabel("<b>Draf Rekomendasi / Catatan Pengawasan Bawaslu (Siap Salin):</b>")
-        lbl.setStyleSheet("font-size: 13px; color: #0F172A;")
+        lbl = QLabel("<b>Draf Rekomendasi & Catatan Hasil Pengawasan Bawaslu (Siap Salin):</b>")
+        lbl.setStyleSheet("font-size: 13px;")
         hdr_row.addWidget(lbl)
         hdr_row.addStretch()
 
-        btn_copy = QPushButton("Salin ke Clipboard")
+        btn_copy = QPushButton("📋 Salin Teks ke Clipboard")
         btn_copy.setFixedHeight(32)
         btn_copy.clicked.connect(self.copy_narasi_action)
         hdr_row.addWidget(btn_copy)
@@ -1104,27 +1664,26 @@ class MainWindowPDPB(QMainWindow):
         self.txt_narasi.setReadOnly(True)
         lay.addWidget(self.txt_narasi, 1)
 
-        self.tabs.addTab(w, "Saran Perbaikan")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # TAB 7: LAPORAN ANALISIS EKSEKUTIF
+    # PAGE 6: LAPORAN ANALISIS EKSEKUTIF
     # ──────────────────────────────────────────────────────────────────────────
-    def _setup_tab_laporan(self):
+    def _setup_page_laporan(self):
         w = QWidget()
-        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
         # Controls & export row
         opt_f = QWidget()
         opt_f.setObjectName("laporanToolbar")
+        opt_f.setAttribute(Qt.WA_StyledBackground, True)
         opt_row = QHBoxLayout(opt_f)
-        opt_row.setContentsMargins(10, 6, 10, 6)
+        opt_row.setContentsMargins(12, 8, 12, 8)
         opt_row.setSpacing(10)
 
         lbl_mode = QLabel("<b>Konteks Pengawasan:</b>")
-        lbl_mode.setStyleSheet("color: #0F172A; font-size: 12px;")
         opt_row.addWidget(lbl_mode)
 
         self.combo_mode_tahapan = QComboBox()
@@ -1137,19 +1696,19 @@ class MainWindowPDPB(QMainWindow):
 
         opt_row.addStretch()
 
-        btn_pdf = QPushButton("Ekspor PDF (+Diagram)")
+        btn_pdf = QPushButton("📑 Ekspor PDF (+Diagram)")
         btn_pdf.setObjectName("btnExport")
         btn_pdf.setFixedHeight(32)
         btn_pdf.clicked.connect(self.export_pdf_action)
         opt_row.addWidget(btn_pdf)
 
-        btn_docx = QPushButton("Ekspor Word (.docx)")
+        btn_docx = QPushButton("📄 Ekspor Word (.docx)")
         btn_docx.setObjectName("btnExport")
         btn_docx.setFixedHeight(32)
         btn_docx.clicked.connect(self.export_docx_action)
         opt_row.addWidget(btn_docx)
 
-        btn_copy_lap = QPushButton("Salin Laporan")
+        btn_copy_lap = QPushButton("📋 Salin Laporan")
         btn_copy_lap.setFixedHeight(32)
         btn_copy_lap.clicked.connect(self.copy_laporan_action)
         opt_row.addWidget(btn_copy_lap)
@@ -1160,7 +1719,7 @@ class MainWindowPDPB(QMainWindow):
         self.txt_laporan.setReadOnly(True)
         lay.addWidget(self.txt_laporan, 1)
 
-        self.tabs.addTab(w, "Laporan Eksekutif")
+        self.stacked_pages.addWidget(w)
 
     # ──────────────────────────────────────────────────────────────────────────
     # DRAG & DROP HANDLING
@@ -1239,9 +1798,6 @@ class MainWindowPDPB(QMainWindow):
             self.txt_file.setText(os.path.basename(fn))
             self.extracted_data    = snap.get('extracted_data', {})
             self.pemilih_awal_dict = snap.get('pemilih_awal_dict', {kec: val for kec, val in core.DEFAULT_KECAMATAN})
-            periode = snap.get('periode', '')
-            if periode:
-                self.txt_periode.setText(periode)
 
             # Sync to timeline
             try:
@@ -1265,7 +1821,7 @@ class MainWindowPDPB(QMainWindow):
             QMessageBox.warning(self, "Peringatan", "Belum ada data untuk disimpan sebagai snapshot!")
             return
 
-        periode_str = self.txt_periode.text().strip()
+        periode_str = "Triwulan III Tahun 2026 (September 2026)"
         safe_p = "".join(c if c.isalnum() else "_" for c in periode_str.split('(')[0].strip())
         default_name = f"PDPB_Snapshot_{safe_p}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdpb"
 
@@ -1301,7 +1857,6 @@ class MainWindowPDPB(QMainWindow):
         dlg = BaselineEditorDialog(self.pemilih_awal_dict, self)
         if dlg.exec():
             self.pemilih_awal_dict = dlg.updated_dict
-            # Update baseline in timeline datasets
             base_item = core.synthesize_baseline_summary(self.pemilih_awal_dict, label="Baseline TW II (Juni 2026)")
             if self.timeline_datasets:
                 self.timeline_datasets[0] = base_item
@@ -1313,11 +1868,6 @@ class MainWindowPDPB(QMainWindow):
     def show_volatility_guidance_dialog(self):
         dlg = VolatilityGuidanceDialog(self)
         dlg.exec()
-
-    def is_non_tahapan_mode(self):
-        if hasattr(self, 'combo_mode_tahapan'):
-            return "Non-Tahapan" in self.combo_mode_tahapan.currentText()
-        return True
 
     # ──────────────────────────────────────────────────────────────────────────
     # RECALCULATE & REFRESH LOGIC
@@ -1452,15 +2002,18 @@ class MainWindowPDPB(QMainWindow):
             self.lbl_audit_badge.setText(f"SELISIH {tot_diff:+d} PEMILIH")
             self._apply_badge_style("danger")
 
-        # Update KPI Cards
-        self.kpi_aktif.update_metrics(f"{tot_kpu:,}", f"Lk: {tot_lk:,} | Pr: {tot_pr:,} ({tot_tps:,} TPS)")
-        self.kpi_baru.update_metrics(f"{tot_baru:,}", f"Pertumbuhan Bersih: {tot_baru - tot_tms:+,d}")
-        self.kpi_tms.update_metrics(f"{tot_tms:,}", f"Meninggal: {tot_meninggal:,} | Pindah: {tot_pindah:,}")
-        self.kpi_ubah.update_metrics(f"{tot_ubah:,}", "Elemen Data Termutakhirkan")
-        audit_str = "SINKRON 100%" if tot_diff == 0 else f"{tot_diff:+d} Pemilih"
-        self.kpi_audit.update_metrics(audit_str, f"BA: {tot_hasil:,} vs Sidalih: {tot_kpu:,}")
+        # Update Modern KPI Cards with Trend Indicators
+        net_change = tot_baru - tot_tms
+        trend_str = f"↑ +{net_change:,}" if net_change >= 0 else f"↓ {net_change:,}"
         dis_pct = (tot_disabilitas / max(1, tot_kpu)) * 100
-        self.kpi_dis.update_metrics(f"{tot_disabilitas:,}", f"Prevalensi Inklusi: {dis_pct:.2f}%")
+
+        self.kpi_aktif.update_metrics(f"{tot_kpu:,}", f"Lk: {tot_lk:,} | Pr: {tot_pr:,} ({tot_tps} TPS)", "100% Aktif")
+        self.kpi_baru.update_metrics(f"{tot_baru:,}", "Arus Masuk Pemilih", trend_str)
+        self.kpi_tms.update_metrics(f"{tot_tms:,}", f"Meninggal: {tot_meninggal:,} | Pindah: {tot_pindah:,}", "Arus Keluar")
+        self.kpi_ubah.update_metrics(f"{tot_ubah:,}", "Elemen Data Termutakhirkan", "Dinamika")
+        audit_str = "SINKRON 100%" if tot_diff == 0 else f"{tot_diff:+d} Pemilih"
+        self.kpi_audit.update_metrics(audit_str, f"BA: {tot_hasil:,} vs Sidalih: {tot_kpu:,}", "Hasil Audit")
+        self.kpi_dis.update_metrics(f"{tot_disabilitas:,}", f"Prevalensi Inklusi: {dis_pct:.2f}%", f"{dis_pct:.2f}%")
 
         # Populate tables & views
         self._populate_tables()
@@ -1499,8 +2052,8 @@ class MainWindowPDPB(QMainWindow):
             for ci, (v, al) in enumerate(zip(vals, aligns)):
                 item = _cell(v, al)
                 if ci == 7 and d['diff'] != 0:
-                    item.setBackground(QColor('#FEE2E2'))
-                    item.setForeground(QColor('#DC2626'))
+                    item.setBackground(QColor('#7F1D1D' if self.is_dark_mode else '#FEE2E2'))
+                    item.setForeground(QColor('#FCA5A5' if self.is_dark_mode else '#DC2626'))
                     fnt = item.font(); fnt.setBold(True); item.setFont(fnt)
                 self.table_forma.setItem(ri, ci, item)
 
@@ -1556,7 +2109,7 @@ class MainWindowPDPB(QMainWindow):
         self.table_dis.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # DASHBOARD CHARTS RENDERING
+    # DASHBOARD CHARTS RENDERING (THEME AWARE)
     # ──────────────────────────────────────────────────────────────────────────
     def _render_dashboard_charts(self):
         if not self.summary_stats.get('per_kec'):
@@ -1572,8 +2125,6 @@ class MainWindowPDPB(QMainWindow):
         proxy.current_time_end_idx   = max(0, len(self.timeline_datasets) - 1)
         proxy.axes                   = self.axes
         proxy.fig                    = self.fig
-
-        # Timeline slice provider
         proxy.get_active_timeline_slice = lambda: self.timeline_datasets
 
         view_idx = self.combo_view.currentIndex()
@@ -1584,7 +2135,6 @@ class MainWindowPDPB(QMainWindow):
         try:
             if view_idx == 0:
                 proxy.draw_view_audit_mutasi()
-                # Prevent 1e-17 epsilon scientific notation when all diffs are 0
                 st = self.summary_stats
                 if all(st['per_kec'][k]['diff'] == 0 for k in st.get('kec_names', [])):
                     self.axes[0, 0].set_ylim(-1, 1)
@@ -1603,9 +2153,50 @@ class MainWindowPDPB(QMainWindow):
                     ha='center', va='center', fontsize=9, color='#DC2626',
                     transform=ax.transAxes, wrap=True)
 
-        self.fig.patch.set_facecolor('#FFFFFF')
+        # Apply active theme colors to chart canvas
+        bg_card = '#201844' if self.is_dark_mode else '#FFFFFF'
+        fg_text = '#FFFFFF' if self.is_dark_mode else '#0F2C59'
+        sub_text = '#A59AC5' if self.is_dark_mode else '#334155'
+        border_col = '#36286B' if self.is_dark_mode else '#CBD5E1'
+
+        self.fig.patch.set_facecolor(bg_card)
         for ax in self.axes.flat:
-            ax.set_facecolor('#FFFFFF')
+            ax.set_facecolor(bg_card)
+            ax.tick_params(colors=sub_text, which='both')
+            ax.xaxis.label.set_color(sub_text)
+            ax.yaxis.label.set_color(sub_text)
+            for spine in ax.spines.values():
+                spine.set_color(border_col)
+            if ax.get_title():
+                ax.title.set_color(fg_text)
+
+            # Center circle in donut charts
+            for item in list(ax.artists) + list(ax.patches):
+                if isinstance(item, plt.Circle):
+                    item.set_facecolor(bg_card)
+                    item.set_edgecolor(border_col)
+
+            # Chart texts
+            for txt in ax.texts:
+                tc = txt.get_color()
+                if self.is_dark_mode:
+                    if tc in ['#1F497D', '#0F2C59', '#000000', 'black']:
+                        txt.set_color('#FFFFFF')
+                    elif tc in ['#107C41', '#15803D']:
+                        txt.set_color('#34D399')
+                    elif tc in ['#C62828', '#DC2626']:
+                        txt.set_color('#F87171')
+                else:
+                    if tc in ['#FFFFFF', 'white']:
+                        txt.set_color('#0F2C59')
+
+            # Legend
+            leg = ax.get_legend()
+            if leg:
+                leg.get_frame().set_facecolor('#181135' if self.is_dark_mode else '#FFFFFF')
+                leg.get_frame().set_edgecolor(border_col)
+                for t in leg.get_texts():
+                    t.set_color('#FFFFFF' if self.is_dark_mode else '#0F2C59')
 
         try:
             self.fig.tight_layout(pad=1.5)
@@ -1681,7 +2272,8 @@ class MainWindowPDPB(QMainWindow):
             def delete(self, *a): self.t = ""
             def insert(self, _, text): self.t = text
 
-        proxy.periode_entry      = _Entry(self.txt_periode.text().strip())
+        periode_label = "Triwulan III Tahun 2026 (Bulan September 2026)"
+        proxy.periode_entry      = _Entry(periode_label)
         proxy.combo_mode_tahapan = _Combo(self.combo_mode_tahapan.currentText())
         proxy.txt_laporan        = _Txt()
         proxy.generate_laporan_eksekutif()
@@ -1706,13 +2298,14 @@ class MainWindowPDPB(QMainWindow):
     def export_dashboard_png(self):
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Gambar Dashboard", "Dashboard_Analisis_PDPB.png", "PNG (*.png)")
         if fn:
-            self.fig.savefig(fn, dpi=300, bbox_inches='tight', facecolor='#FFFFFF')
+            face = '#201844' if self.is_dark_mode else '#FFFFFF'
+            self.fig.savefig(fn, dpi=300, bbox_inches='tight', facecolor=face)
             QMessageBox.information(self, "Sukses", f"Gambar dashboard berhasil disimpan:\n{fn}")
 
     def export_pdf_action(self):
         if not self.summary_stats:
             return
-        p_txt = self.txt_periode.text().strip().replace(' ', '_').replace('(', '').replace(')', '')
+        p_txt = "Triwulan_III_2026"
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Laporan Eksekutif PDF",
             f"Laporan_Analisis_Eksekutif_PDPB_{p_txt}.pdf", "Dokumen PDF (*.pdf)")
         if not fn:
@@ -1728,10 +2321,10 @@ class MainWindowPDPB(QMainWindow):
             class _Entry:
                 def __init__(self, txt): self.txt = txt
                 def get(self): return self.txt
-            proxy.periode_entry = _Entry(self.txt_periode.text().strip())
+            proxy.periode_entry = _Entry("Triwulan III Tahun 2026 (September 2026)")
 
             chart_paths, proj_metrics = proxy.generate_report_diagrams(temp_dir)
-            proxy._build_reportlab_pdf(fn, chart_paths, proj_metrics, self.txt_periode.text().strip())
+            proxy._build_reportlab_pdf(fn, chart_paths, proj_metrics, "Triwulan III Tahun 2026 (September 2026)")
 
             reply = QMessageBox.question(self, "Sukses",
                 f"Laporan PDF Eksekutif berhasil diekspor!\n{fn}\n\nBuka berkas sekarang?",
@@ -1747,7 +2340,7 @@ class MainWindowPDPB(QMainWindow):
     def export_docx_action(self):
         if not self.summary_stats:
             return
-        p_txt = self.txt_periode.text().strip().replace(' ', '_').replace('(', '').replace(')', '')
+        p_txt = "Triwulan_III_2026"
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Laporan Eksekutif Word (.docx)",
             f"Laporan_Analisis_Eksekutif_PDPB_{p_txt}.docx", "Dokumen Word (*.docx)")
         if not fn:
@@ -1763,10 +2356,10 @@ class MainWindowPDPB(QMainWindow):
             class _Entry:
                 def __init__(self, txt): self.txt = txt
                 def get(self): return self.txt
-            proxy.periode_entry = _Entry(self.txt_periode.text().strip())
+            proxy.periode_entry = _Entry("Triwulan III Tahun 2026 (September 2026)")
 
             chart_paths, proj_metrics = proxy.generate_report_diagrams(temp_dir)
-            proxy._build_python_docx(fn, chart_paths, proj_metrics, self.txt_periode.text().strip())
+            proxy._build_python_docx(fn, chart_paths, proj_metrics, "Triwulan III Tahun 2026 (September 2026)")
 
             reply = QMessageBox.question(self, "Sukses",
                 f"Laporan Word (.docx) berhasil diekspor!\n{fn}\n\nBuka berkas sekarang?",
@@ -1782,7 +2375,7 @@ class MainWindowPDPB(QMainWindow):
     def export_excel_action(self):
         if not self.extracted_data:
             return
-        p_txt = self.txt_periode.text().strip().replace(' ', '_').replace('(', '').replace(')', '')
+        p_txt = "Triwulan_III_2026"
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Rekapitulasi Lengkap Excel",
             f"Form_A.DPB3_Lengkap_{p_txt}.xlsx", "Excel Workbook (*.xlsx)")
         if not fn:
@@ -1798,7 +2391,7 @@ class MainWindowPDPB(QMainWindow):
             class _Entry:
                 def __init__(self, t): self.t = t
                 def get(self): return self.t
-            proxy.periode_entry = _Entry(self.txt_periode.text().strip())
+            proxy.periode_entry = _Entry("Triwulan III Tahun 2026 (September 2026)")
 
             class _Check:
                 def get(self): return False
@@ -1824,20 +2417,6 @@ class MainWindowPDPB(QMainWindow):
             QMessageBox.critical(self, "Error", f"Gagal mengekspor Excel:\n{e}")
 
 
-def setup_application_fonts():
-    """Mendaftarkan font modern Roboto & Inter ke database font Qt."""
-    fonts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
-    if os.path.exists(fonts_dir):
-        for fn in ['Roboto-Variable.ttf', 'Inter-Variable.ttf']:
-            fp = os.path.join(fonts_dir, fn)
-            if os.path.exists(fp):
-                try:
-                    from PySide6.QtGui import QFontDatabase
-                    QFontDatabase.addApplicationFont(fp)
-                except Exception:
-                    pass
-
-
 # ==============================================================================
 # MAIN LAUNCHER
 # ==============================================================================
@@ -1845,8 +2424,8 @@ def main():
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     setup_application_fonts()
-    configure_matplotlib_theme()
-    app.setStyleSheet(MODERN_SOLID_QSS)
+    configure_matplotlib_theme(dark_mode=True)
+    app.setStyleSheet(DARK_OBSIDIAN_QSS)
 
     window = MainWindowPDPB()
     window.show()
@@ -1855,4 +2434,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

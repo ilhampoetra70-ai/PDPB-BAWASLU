@@ -22,7 +22,11 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 import matplotlib
-matplotlib.use('TkAgg')
+if 'PySide6' not in sys.modules and 'PyQt6' not in sys.modules:
+    try:
+        matplotlib.use('TkAgg')
+    except Exception:
+        pass
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 

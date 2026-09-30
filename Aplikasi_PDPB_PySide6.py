@@ -28,7 +28,7 @@ import logging
 from datetime import datetime
 
 # PySide6
-from PySide6.QtCore import Qt, QSize, QPointF
+from PySide6.QtCore import Qt, QSize, QPointF, QMargins
 from PySide6.QtGui import (
     QFont, QIcon, QColor, QPainter, QPen, QLinearGradient, QBrush, QPixmap
 )
@@ -40,11 +40,12 @@ from PySide6.QtWidgets import (
     QDialog, QSizePolicy, QTabWidget, QSplitter
 )
 
-# QtCharts
+# QtCharts (Hardware-Accelerated Native Qt Engine)
 try:
     from PySide6.QtCharts import (
         QChart, QChartView, QSplineSeries, QAreaSeries, QPieSeries,
-        QBarSeries, QBarSet, QBarCategoryAxis, QValueAxis
+        QBarSeries, QBarSet, QBarCategoryAxis, QValueAxis,
+        QHorizontalBarSeries, QStackedBarSeries, QLineSeries, QScatterSeries
     )
     HAS_QTCHARTS = True
 except Exception:
@@ -1296,6 +1297,17 @@ class MainWindowPDPB(QMainWindow):
         self.current_time_end_idx   = 0
         self.nav_buttons       = []
 
+        # Native QtChart references
+        self.chart_forma_bar   = None
+        self.chart_tms_donut   = None
+        self.chart_tms_bar     = None
+        self.chart_baru_donut  = None
+        self.chart_baru_bar    = None
+        self.chart_dis_donut   = None
+        self.chart_dis_bar     = None
+        self.chart_comp_bar    = None
+        self.chart_comp_spline = None
+        self.chart_vol_qc      = None
         # Baseline entry (TW II)
         base_item = core.synthesize_baseline_summary(self.pemilih_awal_dict, label="Baseline TW II (Juni 2026)")
         self.timeline_datasets.append(base_item)
@@ -1583,6 +1595,10 @@ class MainWindowPDPB(QMainWindow):
 
         # Re-render charts & tables to apply colors
         self._render_dashboard_charts()
+        self._render_forma_charts()
+        self._render_tms_charts()
+        self._render_baru_charts()
+        self._render_disabilitas_charts()
         if hasattr(self, 'axes_comp') and self.axes_comp is not None:
             self.run_comparison_analysis()
 
@@ -1632,12 +1648,11 @@ class MainWindowPDPB(QMainWindow):
 
         self.combo_view = QComboBox()
         self.combo_view.addItems([
-            "1. Audit Selisih & Mutasi Pemilih",
-            "2. Distribusi Disabilitas & Kepadatan TPS",
-            "3. Pemutakhiran Data & Demografi Gender",
-            "4. Tren Pertumbuhan & Proyeksi Prediktif OLS",
-            "5. Peringkat Volatilitas & Matriks 4-Kuadran",
-            "6. ✨ Cyber Spline & Donut Dashboard (Native QtCharts)",
+            "1. ✨ Cyber Spline & Donut Dashboard (Native QtCharts)",
+            "2. ✨ Disparitas Gender per Wilayah (Native QtCharts)",
+            "3. ✨ Dinamika Arus Masuk vs Keluar: Baru & TMS (Native QtCharts)",
+            "4. ✨ Kepadatan Pemilih per TPS & Kerawanan (Native QtCharts)",
+            "5. 📊 Sudut Pandang Matplotlib 4-Panel (Audit Teknis Lengkap)",
         ])
         self.combo_view.currentIndexChanged.connect(self._render_dashboard_charts)
         tb_lay.addWidget(self.combo_view, 3)
@@ -1728,6 +1743,15 @@ class MainWindowPDPB(QMainWindow):
         bl.addWidget(btn_excel)
         lay.addWidget(bar)
 
+        # Native QtChart for Form A
+        self.chart_forma_bar = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_forma_bar = QChartView(self.chart_forma_bar)
+            self.view_forma_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_forma_bar.setFixedHeight(230)
+            self.view_forma_bar.setStyleSheet("border-radius: 12px;")
+            lay.addWidget(self.view_forma_bar)
+
         self.table_forma = QTableWidget()
         self.table_forma.setColumnCount(10)
         self.table_forma.setHorizontalHeaderLabels([
@@ -1749,6 +1773,41 @@ class MainWindowPDPB(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+
+        # Top bar
+        bar = QWidget()
+        bar.setObjectName("dashboardToolbar")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 8, 12, 8)
+        lbl = QLabel("<b>Visualisasi & Rekapitulasi Rincian Pemilih Tidak Memenuhi Syarat (TMS)</b>")
+        bl.addWidget(lbl)
+        bl.addStretch()
+        lay.addWidget(bar)
+
+        # Native QtCharts for TMS (Donut + Bar)
+        self.widget_tms_charts = QWidget()
+        tms_c_lay = QHBoxLayout(self.widget_tms_charts)
+        tms_c_lay.setContentsMargins(0, 0, 0, 0)
+        tms_c_lay.setSpacing(12)
+
+        self.chart_tms_donut = QChart() if HAS_QTCHARTS else None
+        self.chart_tms_bar   = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_tms_donut = QChartView(self.chart_tms_donut)
+            self.view_tms_donut.setRenderHint(QPainter.Antialiasing)
+            self.view_tms_donut.setFixedHeight(230)
+            self.view_tms_donut.setStyleSheet("border-radius: 12px;")
+            tms_c_lay.addWidget(self.view_tms_donut, 4)
+
+            self.view_tms_bar = QChartView(self.chart_tms_bar)
+            self.view_tms_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_tms_bar.setFixedHeight(230)
+            self.view_tms_bar.setStyleSheet("border-radius: 12px;")
+            tms_c_lay.addWidget(self.view_tms_bar, 6)
+
+        lay.addWidget(self.widget_tms_charts)
 
         self.table_tms = QTableWidget()
         self.table_tms.setColumnCount(11)
@@ -1760,7 +1819,7 @@ class MainWindowPDPB(QMainWindow):
         self.table_tms.setAlternatingRowColors(True)
         self.table_tms.verticalHeader().setVisible(False)
         self.table_tms.setShowGrid(True)
-        lay.addWidget(self.table_tms)
+        lay.addWidget(self.table_tms, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1771,6 +1830,41 @@ class MainWindowPDPB(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+
+        # Top bar
+        bar = QWidget()
+        bar.setObjectName("dashboardToolbar")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 8, 12, 8)
+        lbl = QLabel("<b>Visualisasi & Rekapitulasi Pemilih Baru dan Pemutakhiran Data (Ubah)</b>")
+        bl.addWidget(lbl)
+        bl.addStretch()
+        lay.addWidget(bar)
+
+        # Native QtCharts for Baru & Ubah (Donut + Bar)
+        self.widget_baru_charts = QWidget()
+        baru_c_lay = QHBoxLayout(self.widget_baru_charts)
+        baru_c_lay.setContentsMargins(0, 0, 0, 0)
+        baru_c_lay.setSpacing(12)
+
+        self.chart_baru_donut = QChart() if HAS_QTCHARTS else None
+        self.chart_baru_bar   = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_baru_donut = QChartView(self.chart_baru_donut)
+            self.view_baru_donut.setRenderHint(QPainter.Antialiasing)
+            self.view_baru_donut.setFixedHeight(230)
+            self.view_baru_donut.setStyleSheet("border-radius: 12px;")
+            baru_c_lay.addWidget(self.view_baru_donut, 4)
+
+            self.view_baru_bar = QChartView(self.chart_baru_bar)
+            self.view_baru_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_baru_bar.setFixedHeight(230)
+            self.view_baru_bar.setStyleSheet("border-radius: 12px;")
+            baru_c_lay.addWidget(self.view_baru_bar, 6)
+
+        lay.addWidget(self.widget_baru_charts)
 
         self.table_baru = QTableWidget()
         self.table_baru.setColumnCount(8)
@@ -1781,7 +1875,7 @@ class MainWindowPDPB(QMainWindow):
         self.table_baru.setAlternatingRowColors(True)
         self.table_baru.verticalHeader().setVisible(False)
         self.table_baru.setShowGrid(True)
-        lay.addWidget(self.table_baru)
+        lay.addWidget(self.table_baru, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1792,6 +1886,41 @@ class MainWindowPDPB(QMainWindow):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+
+        # Top bar
+        bar = QWidget()
+        bar.setObjectName("dashboardToolbar")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 8, 12, 8)
+        lbl = QLabel("<b>Visualisasi & Rekapitulasi Ragam Pemilih Disabilitas Terdaftar</b>")
+        bl.addWidget(lbl)
+        bl.addStretch()
+        lay.addWidget(bar)
+
+        # Native QtCharts for Disabilitas (Donut + Bar)
+        self.widget_dis_charts = QWidget()
+        dis_c_lay = QHBoxLayout(self.widget_dis_charts)
+        dis_c_lay.setContentsMargins(0, 0, 0, 0)
+        dis_c_lay.setSpacing(12)
+
+        self.chart_dis_donut = QChart() if HAS_QTCHARTS else None
+        self.chart_dis_bar   = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_dis_donut = QChartView(self.chart_dis_donut)
+            self.view_dis_donut.setRenderHint(QPainter.Antialiasing)
+            self.view_dis_donut.setFixedHeight(230)
+            self.view_dis_donut.setStyleSheet("border-radius: 12px;")
+            dis_c_lay.addWidget(self.view_dis_donut, 5)
+
+            self.view_dis_bar = QChartView(self.chart_dis_bar)
+            self.view_dis_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_dis_bar.setFixedHeight(230)
+            self.view_dis_bar.setStyleSheet("border-radius: 12px;")
+            dis_c_lay.addWidget(self.view_dis_bar, 5)
+
+        lay.addWidget(self.widget_dis_charts)
 
         self.table_dis = QTableWidget()
         self.table_dis.setColumnCount(9)
@@ -1802,7 +1931,7 @@ class MainWindowPDPB(QMainWindow):
         self.table_dis.setAlternatingRowColors(True)
         self.table_dis.verticalHeader().setVisible(False)
         self.table_dis.setShowGrid(True)
-        lay.addWidget(self.table_dis)
+        lay.addWidget(self.table_dis, 1)
 
         self.stacked_pages.addWidget(w)
 
@@ -1951,16 +2080,49 @@ class MainWindowPDPB(QMainWindow):
         lbl_g_hdr = QLabel("<b>Grafik Pertumbuhan Antar-Wilayah & Model Proyeksi 3 Skenario Masa Depan</b>")
         g_top.addWidget(lbl_g_hdr)
         g_top.addStretch()
+
+        self.combo_comp_engine = QComboBox()
+        self.combo_comp_engine.addItems(["✨ Native QtCharts (Cyber)", "📊 Matplotlib (Statistik Lengkap)"])
+        self.combo_comp_engine.currentIndexChanged.connect(self._on_comp_engine_changed)
+        g_top.addWidget(self.combo_comp_engine)
+
         btn_g_png = QPushButton("  Simpan Grafik (.png)")
         btn_g_png.setIcon(get_qta_icon("fa5s.camera", "#06B6D4" if self.is_dark_mode else "#0288D1"))
         btn_g_png.clicked.connect(self.export_comp_chart_png)
         g_top.addWidget(btn_g_png)
         tgl.addLayout(g_top)
 
+        # Stacked Widget for Komparasi Charts: Native QtCharts vs Matplotlib
+        self.comp_chart_stack = QStackedWidget()
+
+        # Native QtCharts (Index 0)
+        self.widget_comp_qtcharts = QWidget()
+        cqc_lay = QHBoxLayout(self.widget_comp_qtcharts)
+        cqc_lay.setContentsMargins(0, 0, 0, 0)
+        cqc_lay.setSpacing(12)
+
+        self.chart_comp_bar    = QChart() if HAS_QTCHARTS else None
+        self.chart_comp_spline = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_comp_bar = QChartView(self.chart_comp_bar)
+            self.view_comp_bar.setRenderHint(QPainter.Antialiasing)
+            self.view_comp_bar.setStyleSheet("border-radius: 8px;")
+            cqc_lay.addWidget(self.view_comp_bar, 5)
+
+            self.view_comp_spline = QChartView(self.chart_comp_spline)
+            self.view_comp_spline.setRenderHint(QPainter.Antialiasing)
+            self.view_comp_spline.setStyleSheet("border-radius: 8px;")
+            cqc_lay.addWidget(self.view_comp_spline, 6)
+
+        self.comp_chart_stack.addWidget(self.widget_comp_qtcharts)
+
+        # Matplotlib Canvas (Index 1)
         self.fig_comp, self.axes_comp = plt.subplots(1, 2, figsize=(11.0, 4.6), dpi=95)
         self.canvas_comp = FigureCanvas(self.fig_comp)
         self.canvas_comp.setStyleSheet("border-radius: 8px;")
-        tgl.addWidget(self.canvas_comp, 1)
+        self.comp_chart_stack.addWidget(self.canvas_comp)
+
+        tgl.addWidget(self.comp_chart_stack, 1)
         self.inner_comp_tabs.addTab(tab_grafik_w, get_qta_icon("fa5s.chart-line", "#06B6D4" if self.is_dark_mode else "#0288D1"), "Grafik & Proyeksi Tren")
 
         # Sub-tab 2: Peringkat Volatilitas
@@ -1973,6 +2135,12 @@ class MainWindowPDPB(QMainWindow):
         lbl_v_hdr = QLabel("<b>Pemeringkatan Volatilitas & Tipologi Dinamika Mutasi Pemilih per Kecamatan</b>")
         v_top.addWidget(lbl_v_hdr)
         v_top.addStretch()
+
+        self.combo_vol_engine = QComboBox()
+        self.combo_vol_engine.addItems(["✨ Native QtCharts (Churn Rate)", "📊 Matplotlib (Matriks 4-Kuadran)"])
+        self.combo_vol_engine.currentIndexChanged.connect(self._on_vol_engine_changed)
+        v_top.addWidget(self.combo_vol_engine)
+
         btn_v_copy = QPushButton("  Salin Tabel Volatilitas")
         btn_v_copy.setIcon(get_qta_icon("fa5s.copy", "#8B5CF6" if self.is_dark_mode else "#0F2C59"))
         btn_v_copy.clicked.connect(self.copy_volatility_table)
@@ -1997,10 +2165,22 @@ class MainWindowPDPB(QMainWindow):
         self.table_volatility.setAlternatingRowColors(True)
         v_body.addWidget(self.table_volatility, 5)
 
+        # Stacked Widget for Volatility: Native QtCharts vs Matplotlib
+        self.vol_chart_stack = QStackedWidget()
+
+        self.chart_vol_qc = QChart() if HAS_QTCHARTS else None
+        if HAS_QTCHARTS:
+            self.view_vol_qc = QChartView(self.chart_vol_qc)
+            self.view_vol_qc.setRenderHint(QPainter.Antialiasing)
+            self.view_vol_qc.setStyleSheet("border-radius: 8px;")
+            self.vol_chart_stack.addWidget(self.view_vol_qc)
+
         self.fig_vol, self.axes_vol = plt.subplots(1, 2, figsize=(9.0, 4.2), dpi=95)
         self.canvas_vol = FigureCanvas(self.fig_vol)
         self.canvas_vol.setStyleSheet("border-radius: 8px;")
-        v_body.addWidget(self.canvas_vol, 6)
+        self.vol_chart_stack.addWidget(self.canvas_vol)
+
+        v_body.addWidget(self.vol_chart_stack, 6)
 
         tvl.addLayout(v_body, 1)
         self.inner_comp_tabs.addTab(tab_vol_w, get_qta_icon("fa5s.bolt", "#F59E0B" if self.is_dark_mode else "#D97706"), "Peringkat Volatilitas")
@@ -2412,6 +2592,10 @@ class MainWindowPDPB(QMainWindow):
         self.refresh_timeline_ui()
         self.run_comparison_analysis()
         self._render_dashboard_charts()
+        self._render_forma_charts()
+        self._render_tms_charts()
+        self._render_baru_charts()
+        self._render_disabilitas_charts()
         self._render_narasi_saran()
         self._render_laporan_eksekutif()
 
@@ -2503,7 +2687,38 @@ class MainWindowPDPB(QMainWindow):
         self.table_dis.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
 
     # ──────────────────────────────────────────────────────────────────────────
-    # DASHBOARD CHARTS RENDERING (THEME AWARE)
+    # UNIFIED NATIVE QTCHARTS THEME & ENGINE CONTROLS
+    # ──────────────────────────────────────────────────────────────────────────
+    def _apply_chart_theme(self, chart, title, fg_col, bg_col, sub_col, grid_col):
+        """Menerapkan palet warna, tipografi, dan animasi secara konsisten pada QChart."""
+        if not chart:
+            return
+        chart.setTitle(title)
+        chart.setTitleFont(QFont("Roboto", 10, QFont.Bold))
+        chart.setTitleBrush(QBrush(fg_col))
+        chart.setBackgroundBrush(QBrush(bg_col))
+        chart.setAnimationOptions(QChart.NoAnimation)
+        chart.setMargins(QMargins(8, 8, 8, 8))
+        if chart.legend():
+            chart.legend().setLabelColor(fg_col)
+            chart.legend().setFont(QFont("Roboto", 8))
+        for ax in chart.axes():
+            ax.setLabelsColor(sub_col)
+            ax.setLabelsFont(QFont("Roboto", 8))
+            ax.setGridLineColor(grid_col)
+            ax.setTitleBrush(QBrush(sub_col))
+            ax.setTitleFont(QFont("Roboto", 8, QFont.Bold))
+
+    def _on_comp_engine_changed(self, idx):
+        if hasattr(self, 'comp_chart_stack'):
+            self.comp_chart_stack.setCurrentIndex(idx)
+
+    def _on_vol_engine_changed(self, idx):
+        if hasattr(self, 'vol_chart_stack'):
+            self.vol_chart_stack.setCurrentIndex(idx)
+
+    # ──────────────────────────────────────────────────────────────────────────
+    # DASHBOARD CHARTS RENDERING (NATIVE QTCHARTS & MATPLOTLIB)
     # ──────────────────────────────────────────────────────────────────────────
     def _render_dashboard_charts(self):
         if not self.summary_stats.get('per_kec'):
@@ -2511,13 +2726,14 @@ class MainWindowPDPB(QMainWindow):
 
         view_idx = self.combo_view.currentIndex()
         if hasattr(self, 'dash_chart_stack'):
-            if view_idx == 5:
+            if view_idx in [0, 1, 2, 3]:
                 self.dash_chart_stack.setCurrentIndex(1)
-                self._render_qtcharts()
+                self._render_qtcharts(view_idx)
                 return
             else:
                 self.dash_chart_stack.setCurrentIndex(0)
 
+        # View 4: Matplotlib 4-Panel Classic View
         for ax in self.axes.flat:
             ax.clear()
 
@@ -2535,20 +2751,11 @@ class MainWindowPDPB(QMainWindow):
             selected_kec = None
 
         try:
-            if view_idx == 0:
-                proxy.draw_view_audit_mutasi()
-                st = self.summary_stats
-                if all(st['per_kec'][k]['diff'] == 0 for k in st.get('kec_names', [])):
-                    self.axes[0, 0].set_ylim(-1, 1)
-                    self.axes[0, 0].set_yticks([-1, 0, 1])
-            elif view_idx == 1:
-                proxy.draw_view_disabilitas_tps()
-            elif view_idx == 2:
-                proxy.draw_view_pemutakhiran_demografi()
-            elif view_idx == 3:
-                proxy.draw_view_prediksi_tren(selected_kec)
-            elif view_idx == 4:
-                proxy.draw_view_volatilitas_dinamika(selected_kec)
+            proxy.draw_view_audit_mutasi()
+            st = self.summary_stats
+            if all(st['per_kec'][k]['diff'] == 0 for k in st.get('kec_names', [])):
+                self.axes[0, 0].set_ylim(-1, 1)
+                self.axes[0, 0].set_yticks([-1, 0, 1])
         except Exception as e:
             ax = self.axes[0, 0]
             ax.text(0.5, 0.5, f"Catatan visualisasi:\n{e}",
@@ -2572,13 +2779,11 @@ class MainWindowPDPB(QMainWindow):
             if ax.get_title():
                 ax.title.set_color(fg_text)
 
-            # Center circle in donut charts
             for item in list(ax.artists) + list(ax.patches):
                 if isinstance(item, plt.Circle):
                     item.set_facecolor(bg_card)
                     item.set_edgecolor(border_col)
 
-            # Chart texts
             for txt in ax.texts:
                 tc = txt.get_color()
                 if self.is_dark_mode:
@@ -2592,7 +2797,6 @@ class MainWindowPDPB(QMainWindow):
                     if tc in ['#FFFFFF', 'white']:
                         txt.set_color('#0F2C59')
 
-            # Legend
             leg = ax.get_legend()
             if leg:
                 leg.get_frame().set_facecolor('#181135' if self.is_dark_mode else '#FFFFFF')
@@ -2607,90 +2811,535 @@ class MainWindowPDPB(QMainWindow):
 
         self.canvas_dash.draw()
 
-    def _render_qtcharts(self):
-        """Merender visualisasi modern berbasis PySide6.QtCharts (Spline Bezier & Donut)."""
+    def _render_qtcharts(self, view_idx=0):
+        """Merender visualisasi modern berbasis PySide6.QtCharts untuk Dashboard."""
         if not HAS_QTCHARTS or not self.summary_stats.get('per_kec'):
             return
 
         bg_col = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
         fg_col = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
         sub_col = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+        grid_col = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
 
-        # 1. Spline Bezier Chart (Pertumbuhan Deret Waktu)
         self.chart_spline.removeAllSeries()
         for ax in list(self.chart_spline.axes()):
             self.chart_spline.removeAxis(ax)
 
-        self.chart_spline.setTitle("Tren Pertumbuhan Deret Waktu (Hardware-Accelerated QSplineSeries)")
-        self.chart_spline.setTitleFont(QFont("Roboto", 11, QFont.Bold))
-        self.chart_spline.setTitleBrush(QBrush(fg_col))
-        self.chart_spline.setBackgroundBrush(QBrush(bg_col))
-
-        spline = QSplineSeries()
-        spline.setName("Total Pemilih")
-        pen = QPen(QColor("#8B5CF6"), 3)
-        spline.setPen(pen)
-
-        datasets = self.timeline_datasets if len(self.timeline_datasets) >= 2 else []
-        if not datasets and self.summary_stats:
-            for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-                val = self.summary_stats['per_kec'].get(kec, {}).get('total_kpu', 0)
-                spline.append(QPointF(i, val))
-        else:
-            for i, d in enumerate(datasets):
-                spline.append(QPointF(i, d.get('total_kpu', 0)))
-
-        # Gradient glow under spline
-        area = QAreaSeries(spline)
-        area.setName("Neon Glow Gradient")
-        grad = QLinearGradient(QPointF(0, 0), QPointF(0, 1))
-        grad.setCoordinateMode(QLinearGradient.ObjectBoundingMode)
-        grad.setColorAt(0.0, QColor(139, 92, 246, 140))
-        grad.setColorAt(1.0, QColor(139, 92, 246, 0))
-        area.setBrush(QBrush(grad))
-        area.setPen(QPen(Qt.NoPen))
-
-        self.chart_spline.addSeries(area)
-        self.chart_spline.addSeries(spline)
-        self.chart_spline.createDefaultAxes()
-        self.chart_spline.setAnimationOptions(QChart.SeriesAnimations)
-        for ax in self.chart_spline.axes():
-            ax.setLabelsColor(sub_col)
-            ax.setGridLineColor(QColor("#2F225E" if self.is_dark_mode else "#E2E8F0"))
-
-        # 2. Donut Chart (Komposisi Demografi & Mutasi)
         self.chart_donut.removeAllSeries()
-        self.chart_donut.setTitle("Proporsi Demografi Pemilih (QPieSeries Donut)")
-        self.chart_donut.setTitleFont(QFont("Roboto", 11, QFont.Bold))
-        self.chart_donut.setTitleBrush(QBrush(fg_col))
-        self.chart_donut.setBackgroundBrush(QBrush(bg_col))
-
-        donut = QPieSeries()
-        donut.setHoleSize(0.65)
+        for ax in list(self.chart_donut.axes()):
+            self.chart_donut.removeAxis(ax)
 
         tot_lk = sum(d.get('lk', 0) for d in self.extracted_data.get('aktif', {}).values())
         tot_pr = sum(d.get('pr', 0) for d in self.extracted_data.get('aktif', {}).values())
         tot_dis = sum(sum(d[:6]) for d in self.extracted_data.get('disabilitas', {}).values() if isinstance(d, list))
 
-        s_lk = donut.append(f"Laki-laki ({tot_lk:,})", tot_lk)
-        s_lk.setColor(QColor("#8B5CF6"))
-        s_lk.setLabelVisible(True)
-        s_lk.setLabelColor(fg_col)
+        if view_idx == 0:
+            # 1. Cyber Spline Bezier Time-Series + Demografi Donut
+            spline = QSplineSeries()
+            spline.setName("Total Pemilih")
+            spline.setPen(QPen(QColor("#8B5CF6"), 3))
 
-        s_pr = donut.append(f"Perempuan ({tot_pr:,})", tot_pr)
-        s_pr.setColor(QColor("#06B6D4"))
-        s_pr.setLabelVisible(True)
-        s_pr.setLabelColor(fg_col)
+            datasets = self.timeline_datasets if len(self.timeline_datasets) >= 2 else []
+            if not datasets and self.summary_stats:
+                for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+                    val = self.summary_stats['per_kec'].get(kec, {}).get('total_kpu', 0)
+                    spline.append(QPointF(i, val))
+            else:
+                for i, d in enumerate(datasets):
+                    spline.append(QPointF(i, d.get('total_kpu', 0)))
 
-        if tot_dis > 0:
-            s_dis = donut.append(f"Disabilitas ({tot_dis:,})", tot_dis)
-            s_dis.setColor(QColor("#10B981"))
-            s_dis.setLabelVisible(True)
-            s_dis.setLabelColor(fg_col)
+            area = QAreaSeries(spline)
+            area.setName("Neon Glow Gradient")
+            grad = QLinearGradient(QPointF(0, 0), QPointF(0, 1))
+            grad.setCoordinateMode(QLinearGradient.ObjectBoundingMode)
+            grad.setColorAt(0.0, QColor(139, 92, 246, 140))
+            grad.setColorAt(1.0, QColor(139, 92, 246, 0))
+            area.setBrush(QBrush(grad))
+            area.setPen(QPen(Qt.NoPen))
 
-        self.chart_donut.addSeries(donut)
-        self.chart_donut.setAnimationOptions(QChart.SeriesAnimations)
-        self.chart_donut.legend().setLabelColor(fg_col)
+            self.chart_spline.addSeries(area)
+            self.chart_spline.addSeries(spline)
+            self.chart_spline.createDefaultAxes()
+            self._apply_chart_theme(self.chart_spline, "Tren Pertumbuhan Deret Waktu (Hardware-Accelerated QSplineSeries)", fg_col, bg_col, sub_col, grid_col)
+
+            donut = QPieSeries()
+            donut.setHoleSize(0.65)
+            s_lk = donut.append(f"Laki-laki ({tot_lk:,})", max(1, tot_lk))
+            s_lk.setColor(QColor("#8B5CF6"))
+            s_lk.setLabelVisible(False)
+            s_lk.setLabelColor(fg_col)
+
+            s_pr = donut.append(f"Perempuan ({tot_pr:,})", max(1, tot_pr))
+            s_pr.setColor(QColor("#06B6D4"))
+            s_pr.setLabelVisible(False)
+            s_pr.setLabelColor(fg_col)
+
+            if tot_dis > 0:
+                s_dis = donut.append(f"Disabilitas ({tot_dis:,})", tot_dis)
+                s_dis.setColor(QColor("#10B981"))
+                s_dis.setLabelVisible(False)
+                s_dis.setLabelColor(fg_col)
+
+            self.chart_donut.addSeries(donut)
+            self._apply_chart_theme(self.chart_donut, "Proporsi Demografi Pemilih (QPieSeries Donut)", fg_col, bg_col, sub_col, grid_col)
+
+        elif view_idx == 1:
+            # 2. Disparitas Gender per Wilayah
+            set_lk = QBarSet("Laki-laki")
+            set_lk.setColor(QColor("#8B5CF6"))
+            set_pr = QBarSet("Perempuan")
+            set_pr.setColor(QColor("#06B6D4"))
+
+            categories = []
+            max_v = 100
+            for kec, _ in core.DEFAULT_KECAMATAN:
+                categories.append(kec)
+                ak = self.extracted_data.get('aktif', {}).get(kec, {})
+                lk_val = ak.get('lk', 0) if isinstance(ak, dict) else 0
+                pr_val = ak.get('pr', 0) if isinstance(ak, dict) else 0
+                if lk_val == 0 and pr_val == 0:
+                    tot = self.summary_stats['per_kec'].get(kec, {}).get('total_kpu', 0)
+                    lk_val, pr_val = tot // 2, tot - tot // 2
+                set_lk.append(lk_val)
+                set_pr.append(pr_val)
+                max_v = max(max_v, lk_val, pr_val)
+
+            series = QBarSeries()
+            series.append(set_lk)
+            series.append(set_pr)
+            self.chart_spline.addSeries(series)
+
+            ax_x = QBarCategoryAxis()
+            ax_x.append(categories)
+            self.chart_spline.addAxis(ax_x, Qt.AlignBottom)
+            series.attachAxis(ax_x)
+
+            ax_y = QValueAxis()
+            ax_y.setRange(0, max_v * 1.15)
+            self.chart_spline.addAxis(ax_y, Qt.AlignLeft)
+            series.attachAxis(ax_y)
+
+            self._apply_chart_theme(self.chart_spline, "Disparitas Pemilih Laki-laki vs Perempuan per Wilayah (QBarSeries)", fg_col, bg_col, sub_col, grid_col)
+
+            donut = QPieSeries()
+            donut.setHoleSize(0.65)
+            sorted_k = sorted(self.summary_stats['per_kec'].items(), key=lambda x: x[1].get('total_kpu', 0), reverse=True)
+            top4 = sorted_k[:4]
+            rest_val = sum(x[1].get('total_kpu', 0) for x in sorted_k[4:])
+            colors = ["#8B5CF6", "#06B6D4", "#10B981", "#F59E0B"]
+            for idx, (k_name, k_data) in enumerate(top4):
+                val = k_data.get('total_kpu', 0)
+                sl = donut.append(f"{k_name} ({val:,})", val)
+                sl.setColor(QColor(colors[idx % len(colors)]))
+                sl.setLabelVisible(False)
+                sl.setLabelColor(fg_col)
+            if rest_val > 0:
+                sl_r = donut.append(f"8 Wilayah Lain ({rest_val:,})", rest_val)
+                sl_r.setColor(QColor("#64748B"))
+                sl_r.setLabelVisible(False)
+                sl_r.setLabelColor(fg_col)
+
+            self.chart_donut.addSeries(donut)
+            self._apply_chart_theme(self.chart_donut, "Konsentrasi Pemilih Terbesar", fg_col, bg_col, sub_col, grid_col)
+
+        elif view_idx == 2:
+            # 3. Dinamika Baru vs TMS
+            set_b = QBarSet("Pemilih Baru (Inflow)")
+            set_b.setColor(QColor("#10B981"))
+            set_t = QBarSet("Pemilih TMS (Outflow)")
+            set_t.setColor(QColor("#EF4444"))
+
+            categories = []
+            max_v = 10
+            for kec, _ in core.DEFAULT_KECAMATAN:
+                categories.append(kec)
+                d = self.summary_stats['per_kec'].get(kec, {})
+                b_val = d.get('total_baru', 0)
+                t_val = d.get('tms_sum', 0)
+                set_b.append(b_val)
+                set_t.append(t_val)
+                max_v = max(max_v, b_val, t_val)
+
+            series = QBarSeries()
+            series.append(set_b)
+            series.append(set_t)
+            self.chart_spline.addSeries(series)
+
+            ax_x = QBarCategoryAxis()
+            ax_x.append(categories)
+            self.chart_spline.addAxis(ax_x, Qt.AlignBottom)
+            series.attachAxis(ax_x)
+
+            ax_y = QValueAxis()
+            ax_y.setRange(0, max_v * 1.25 + 1)
+            self.chart_spline.addAxis(ax_y, Qt.AlignLeft)
+            series.attachAxis(ax_y)
+
+            self._apply_chart_theme(self.chart_spline, "Dinamika Arus Masuk (Baru) vs Arus Keluar (TMS) per Wilayah", fg_col, bg_col, sub_col, grid_col)
+
+            donut = QPieSeries()
+            donut.setHoleSize(0.65)
+            tot_b = self.summary_stats.get('tot_baru', 1)
+            tot_t = self.summary_stats.get('tot_tms', 1)
+
+            sl_b = donut.append(f"Arus Masuk ({tot_b:,})", max(1, tot_b))
+            sl_b.setColor(QColor("#10B981"))
+            sl_b.setLabelVisible(False)
+            sl_b.setLabelColor(fg_col)
+
+            sl_t = donut.append(f"Arus Keluar ({tot_t:,})", max(1, tot_t))
+            sl_t.setColor(QColor("#EF4444"))
+            sl_t.setLabelVisible(False)
+            sl_t.setLabelColor(fg_col)
+
+            self.chart_donut.addSeries(donut)
+            self._apply_chart_theme(self.chart_donut, "Rasio Arus Masuk vs Arus Keluar", fg_col, bg_col, sub_col, grid_col)
+
+        elif view_idx == 3:
+            # 4. Beban TPS & Kerawanan
+            set_tps = QBarSet("Rata-rata Pemilih per TPS")
+            set_tps.setColor(QColor("#F59E0B"))
+
+            categories = []
+            max_v = 100
+            for kec, _ in core.DEFAULT_KECAMATAN:
+                categories.append(kec)
+                d = self.summary_stats['per_kec'].get(kec, {})
+                tps = max(1, d.get('tps', 1))
+                kpu = d.get('total_kpu', 0)
+                avg_load = kpu / tps
+                set_tps.append(avg_load)
+                max_v = max(max_v, avg_load)
+
+            series = QBarSeries()
+            series.append(set_tps)
+            self.chart_spline.addSeries(series)
+
+            ax_x = QBarCategoryAxis()
+            ax_x.append(categories)
+            self.chart_spline.addAxis(ax_x, Qt.AlignBottom)
+            series.attachAxis(ax_x)
+
+            ax_y = QValueAxis()
+            ax_y.setRange(0, max(500, max_v * 1.15))
+            self.chart_spline.addAxis(ax_y, Qt.AlignLeft)
+            series.attachAxis(ax_y)
+
+            self._apply_chart_theme(self.chart_spline, "Rata-rata Beban Pemilih per TPS per Wilayah (Ambang Batas: 500)", fg_col, bg_col, sub_col, grid_col)
+
+            donut = QPieSeries()
+            donut.setHoleSize(0.65)
+            cnt_padat = 0
+            cnt_normal = 0
+            for kec, _ in core.DEFAULT_KECAMATAN:
+                d = self.summary_stats['per_kec'].get(kec, {})
+                tps = max(1, d.get('tps', 1))
+                kpu = d.get('total_kpu', 0)
+                if (kpu / tps) >= 400:
+                    cnt_padat += 1
+                else:
+                    cnt_normal += 1
+
+            s_n = donut.append(f"Kecamatan Normal ({cnt_normal})", max(1, cnt_normal))
+            s_n.setColor(QColor("#10B981"))
+            s_n.setLabelVisible(False)
+            s_n.setLabelColor(fg_col)
+
+            if cnt_padat > 0:
+                s_p = donut.append(f"Kecamatan Padat >400 ({cnt_padat})", cnt_padat)
+                s_p.setColor(QColor("#EF4444"))
+                s_p.setLabelVisible(False)
+                s_p.setLabelColor(fg_col)
+
+            self.chart_donut.addSeries(donut)
+            self._apply_chart_theme(self.chart_donut, "Klasifikasi Beban TPS Wilayah", fg_col, bg_col, sub_col, grid_col)
+
+    def _render_forma_charts(self):
+        """Merender visualisasi Form A (Pemilih Aktif L/P per Kecamatan) via QtCharts."""
+        if not HAS_QTCHARTS or not self.chart_forma_bar or not self.summary_stats.get('per_kec'):
+            return
+
+        bg_col = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+        fg_col = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+        sub_col = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+        grid_col = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+
+        self.chart_forma_bar.removeAllSeries()
+        for ax in list(self.chart_forma_bar.axes()):
+            self.chart_forma_bar.removeAxis(ax)
+
+        set_lk = QBarSet("Laki-laki")
+        set_lk.setColor(QColor("#8B5CF6"))
+        set_pr = QBarSet("Perempuan")
+        set_pr.setColor(QColor("#06B6D4"))
+
+        categories = []
+        max_val = 100
+        for kec, _ in core.DEFAULT_KECAMATAN:
+            categories.append(kec)
+            d = self.summary_stats['per_kec'].get(kec, {})
+            aktif_kec = self.extracted_data.get('aktif', {}).get(kec, {})
+            lk = aktif_kec.get('lk', 0) if isinstance(aktif_kec, dict) else 0
+            pr = aktif_kec.get('pr', 0) if isinstance(aktif_kec, dict) else 0
+            if lk == 0 and pr == 0:
+                tot = d.get('total_kpu', 0)
+                lk = tot // 2
+                pr = tot - lk
+            set_lk.append(lk)
+            set_pr.append(pr)
+            max_val = max(max_val, lk, pr)
+
+        series = QBarSeries()
+        series.append(set_lk)
+        series.append(set_pr)
+        self.chart_forma_bar.addSeries(series)
+
+        ax_x = QBarCategoryAxis()
+        ax_x.append(categories)
+        self.chart_forma_bar.addAxis(ax_x, Qt.AlignBottom)
+        series.attachAxis(ax_x)
+
+        ax_y = QValueAxis()
+        ax_y.setRange(0, max_val * 1.15)
+        ax_y.setLabelFormat("%d")
+        self.chart_forma_bar.addAxis(ax_y, Qt.AlignLeft)
+        series.attachAxis(ax_y)
+
+        self._apply_chart_theme(self.chart_forma_bar, "Distribusi Pemilih Aktif Berdasarkan Jenis Kelamin per Kecamatan", fg_col, bg_col, sub_col, grid_col)
+
+    def _render_tms_charts(self):
+        """Merender visualisasi rincian TMS (Donut 10 Kategori & Bar per Kecamatan) via QtCharts."""
+        if not HAS_QTCHARTS or not self.chart_tms_donut or not self.summary_stats.get('per_kec'):
+            return
+
+        bg_col = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+        fg_col = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+        sub_col = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+        grid_col = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+
+        # 1. Donut Kategori TMS
+        self.chart_tms_donut.removeAllSeries()
+        donut = QPieSeries()
+        donut.setHoleSize(0.60)
+
+        tms_data = self.extracted_data.get('tms', {})
+        tms_headers = [
+            "Meninggal", "Ganda", "Di Bawah Umur", "Pindah Domisili",
+            "WNA", "TNI", "Polri", "TPS Tidak Sesuai"
+        ]
+        tms_colors = [
+            "#EF4444", "#F59E0B", "#8B5CF6", "#06B6D4",
+            "#10B981", "#6366F1", "#EC4899", "#14B8A6"
+        ]
+
+        sums = [0] * len(tms_headers)
+        for row in tms_data.values():
+            if isinstance(row, list):
+                for idx in range(min(len(sums), len(row))):
+                    sums[idx] += row[idx]
+
+        for label, val, col in zip(tms_headers, sums, tms_colors):
+            if val > 0:
+                s = donut.append(f"{label} ({val:,})", val)
+                s.setColor(QColor(col))
+                s.setLabelVisible(False)
+                s.setLabelColor(fg_col)
+
+        self.chart_tms_donut.addSeries(donut)
+        self._apply_chart_theme(self.chart_tms_donut, "Proporsi Alasan TMS (QPieSeries Donut)", fg_col, bg_col, sub_col, grid_col)
+
+        # 2. Bar Chart TMS per Kecamatan
+        self.chart_tms_bar.removeAllSeries()
+        for ax in list(self.chart_tms_bar.axes()):
+            self.chart_tms_bar.removeAxis(ax)
+
+        set_tms = QBarSet("Total Pemilih TMS")
+        set_tms.setColor(QColor("#EF4444"))
+
+        categories = []
+        max_val = 10
+        for kec, _ in core.DEFAULT_KECAMATAN:
+            categories.append(kec)
+            t_row = tms_data.get(kec, [0]*9)
+            tot_k_tms = sum(t_row[:8]) if isinstance(t_row, list) else 0
+            set_tms.append(tot_k_tms)
+            max_val = max(max_val, tot_k_tms)
+
+        series = QBarSeries()
+        series.append(set_tms)
+        self.chart_tms_bar.addSeries(series)
+
+        ax_x = QBarCategoryAxis()
+        ax_x.append(categories)
+        self.chart_tms_bar.addAxis(ax_x, Qt.AlignBottom)
+        series.attachAxis(ax_x)
+
+        ax_y = QValueAxis()
+        ax_y.setRange(0, max_val * 1.2 + 1)
+        ax_y.setLabelFormat("%d")
+        self.chart_tms_bar.addAxis(ax_y, Qt.AlignLeft)
+        series.attachAxis(ax_y)
+
+        self._apply_chart_theme(self.chart_tms_bar, "Sebaran Pemilih TMS per Kecamatan (QBarSeries)", fg_col, bg_col, sub_col, grid_col)
+
+    def _render_baru_charts(self):
+        """Merender visualisasi Pemilih Baru & Ubah Data via QtCharts."""
+        if not HAS_QTCHARTS or not self.chart_baru_donut or not self.summary_stats.get('per_kec'):
+            return
+
+        bg_col = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+        fg_col = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+        sub_col = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+        grid_col = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+
+        # 1. Donut Baru vs Ubah
+        self.chart_baru_donut.removeAllSeries()
+        donut = QPieSeries()
+        donut.setHoleSize(0.60)
+
+        baru_dict = self.extracted_data.get('baru_ubah', {}) or self.extracted_data.get('baru', {})
+        tot_b_lk = 0
+        tot_b_pr = 0
+        tot_u_lk = 0
+        tot_u_pr = 0
+        for row in baru_dict.values():
+            if isinstance(row, list) and len(row) >= 6:
+                tot_b_lk += row[0]
+                tot_b_pr += row[1]
+                tot_u_lk += row[3]
+                tot_u_pr += row[4]
+
+        if tot_b_lk > 0:
+            s1 = donut.append(f"Baru Lk ({tot_b_lk:,})", tot_b_lk)
+            s1.setColor(QColor("#10B981"))
+            s1.setLabelVisible(False)
+            s1.setLabelColor(fg_col)
+        if tot_b_pr > 0:
+            s2 = donut.append(f"Baru Pr ({tot_b_pr:,})", tot_b_pr)
+            s2.setColor(QColor("#34D399"))
+            s2.setLabelVisible(False)
+            s2.setLabelColor(fg_col)
+        if tot_u_lk > 0:
+            s3 = donut.append(f"Ubah Lk ({tot_u_lk:,})", tot_u_lk)
+            s3.setColor(QColor("#F59E0B"))
+            s3.setLabelVisible(False)
+            s3.setLabelColor(fg_col)
+        if tot_u_pr > 0:
+            s4 = donut.append(f"Ubah Pr ({tot_u_pr:,})", tot_u_pr)
+            s4.setColor(QColor("#FBBF24"))
+            s4.setLabelVisible(False)
+            s4.setLabelColor(fg_col)
+
+        self.chart_baru_donut.addSeries(donut)
+        self._apply_chart_theme(self.chart_baru_donut, "Proporsi Baru vs Ubah Data", fg_col, bg_col, sub_col, grid_col)
+
+        # 2. Bar Chart Baru vs Ubah per Kecamatan
+        self.chart_baru_bar.removeAllSeries()
+        for ax in list(self.chart_baru_bar.axes()):
+            self.chart_baru_bar.removeAxis(ax)
+
+        set_b = QBarSet("Pemilih Baru")
+        set_b.setColor(QColor("#10B981"))
+        set_u = QBarSet("Ubah Data")
+        set_u.setColor(QColor("#F59E0B"))
+
+        categories = []
+        max_val = 10
+        for kec, _ in core.DEFAULT_KECAMATAN:
+            categories.append(kec)
+            b_row = baru_dict.get(kec, [0]*6)
+            b_tot = b_row[2] if isinstance(b_row, list) and len(b_row) > 2 else 0
+            u_tot = b_row[5] if isinstance(b_row, list) and len(b_row) > 5 else 0
+            set_b.append(b_tot)
+            set_u.append(u_tot)
+            max_val = max(max_val, b_tot, u_tot)
+
+        series = QBarSeries()
+        series.append(set_b)
+        series.append(set_u)
+        self.chart_baru_bar.addSeries(series)
+
+        ax_x = QBarCategoryAxis()
+        ax_x.append(categories)
+        self.chart_baru_bar.addAxis(ax_x, Qt.AlignBottom)
+        series.attachAxis(ax_x)
+
+        ax_y = QValueAxis()
+        ax_y.setRange(0, max_val * 1.2 + 1)
+        ax_y.setLabelFormat("%d")
+        self.chart_baru_bar.addAxis(ax_y, Qt.AlignLeft)
+        series.attachAxis(ax_y)
+
+        self._apply_chart_theme(self.chart_baru_bar, "Komparasi Pemilih Baru vs Ubah per Kecamatan", fg_col, bg_col, sub_col, grid_col)
+
+    def _render_disabilitas_charts(self):
+        """Merender visualisasi Ragam Disabilitas via QtCharts."""
+        if not HAS_QTCHARTS or not self.chart_dis_donut or not self.summary_stats.get('per_kec'):
+            return
+
+        bg_col = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+        fg_col = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+        sub_col = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+        grid_col = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+
+        # 1. Donut 6 Ragam Disabilitas
+        self.chart_dis_donut.removeAllSeries()
+        donut = QPieSeries()
+        donut.setHoleSize(0.60)
+
+        dis_labels = ["Fisik", "Intelektual", "Mental", "Wicara", "Rungu", "Netra"]
+        dis_colors = ["#8B5CF6", "#EC4899", "#F59E0B", "#06B6D4", "#10B981", "#6366F1"]
+        dis_dict = self.extracted_data.get('disabilitas', {})
+
+        sums = [0] * 6
+        for row in dis_dict.values():
+            if isinstance(row, list):
+                for idx in range(min(6, len(row))):
+                    sums[idx] += row[idx]
+
+        for label, val, col in zip(dis_labels, sums, dis_colors):
+            if val > 0:
+                s = donut.append(f"{label} ({val:,})", val)
+                s.setColor(QColor(col))
+                s.setLabelVisible(False)
+                s.setLabelColor(fg_col)
+
+        self.chart_dis_donut.addSeries(donut)
+        self._apply_chart_theme(self.chart_dis_donut, "Proporsi 6 Ragam Disabilitas (QPieSeries)", fg_col, bg_col, sub_col, grid_col)
+
+        # 2. Bar Disabilitas per Kecamatan
+        self.chart_dis_bar.removeAllSeries()
+        for ax in list(self.chart_dis_bar.axes()):
+            self.chart_dis_bar.removeAxis(ax)
+
+        set_dis = QBarSet("Total Disabilitas")
+        set_dis.setColor(QColor("#8B5CF6"))
+
+        categories = []
+        max_val = 10
+        for kec, _ in core.DEFAULT_KECAMATAN:
+            categories.append(kec)
+            d_row = dis_dict.get(kec, [0]*7)
+            tot_d = d_row[6] if isinstance(d_row, list) and len(d_row) > 6 else (sum(d_row[:6]) if isinstance(d_row, list) else 0)
+            set_dis.append(tot_d)
+            max_val = max(max_val, tot_d)
+
+        series = QBarSeries()
+        series.append(set_dis)
+        self.chart_dis_bar.addSeries(series)
+
+        ax_x = QBarCategoryAxis()
+        ax_x.append(categories)
+        self.chart_dis_bar.addAxis(ax_x, Qt.AlignBottom)
+        series.attachAxis(ax_x)
+
+        ax_y = QValueAxis()
+        ax_y.setRange(0, max_val * 1.2 + 1)
+        ax_y.setLabelFormat("%d")
+        self.chart_dis_bar.addAxis(ax_y, Qt.AlignLeft)
+        series.attachAxis(ax_y)
+
+        self._apply_chart_theme(self.chart_dis_bar, "Penyebaran Pemilih Disabilitas per Kecamatan", fg_col, bg_col, sub_col, grid_col)
 
     # ──────────────────────────────────────────────────────────────────────────
     # TIMELINE REPOSITORY & MULTI-PERIOD COMPARISON METHODS
@@ -3121,6 +3770,93 @@ class MainWindowPDPB(QMainWindow):
             pass
         self.canvas_comp.draw()
 
+        # Populate Native QtCharts for Komparasi
+        if HAS_QTCHARTS and hasattr(self, 'chart_comp_bar') and self.chart_comp_bar:
+            self.chart_comp_bar.removeAllSeries()
+            for ax in list(self.chart_comp_bar.axes()):
+                self.chart_comp_bar.removeAxis(ax)
+
+            sorted_kecs = sorted(deltas_kec.items(), key=lambda x: x[1]['delta_aktif'])
+            set_pos = QBarSet("Pertumbuhan Positif (+)")
+            set_pos.setColor(QColor("#10B981"))
+            set_neg = QBarSet("Pertumbuhan Negatif (-)")
+            set_neg.setColor(QColor("#EF4444"))
+
+            categories = []
+            max_v = 10
+            for k, d in sorted_kecs:
+                categories.append(k)
+                val = d['delta_aktif']
+                max_v = max(max_v, abs(val))
+                if val >= 0:
+                    set_pos.append(val)
+                    set_neg.append(0)
+                else:
+                    set_pos.append(0)
+                    set_neg.append(abs(val))
+
+            series_b = QBarSeries()
+            series_b.append(set_pos)
+            series_b.append(set_neg)
+            self.chart_comp_bar.addSeries(series_b)
+
+            ax_x = QBarCategoryAxis()
+            ax_x.append(categories)
+            self.chart_comp_bar.addAxis(ax_x, Qt.AlignBottom)
+            series_b.attachAxis(ax_x)
+
+            ax_y = QValueAxis()
+            ax_y.setRange(0, max_v * 1.25)
+            self.chart_comp_bar.addAxis(ax_y, Qt.AlignLeft)
+            series_b.attachAxis(ax_y)
+
+            bg_c = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+            fg_c = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+            sub_c = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+            grid_c = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+
+            self._apply_chart_theme(self.chart_comp_bar, f"Pertumbuhan Bersih ({slice_data[0]['label']} → {slice_data[-1]['label']})", fg_c, bg_c, sub_c, grid_c)
+
+        if HAS_QTCHARTS and hasattr(self, 'chart_comp_spline') and self.chart_comp_spline:
+            self.chart_comp_spline.removeAllSeries()
+            for ax in list(self.chart_comp_spline.axes()):
+                self.chart_comp_spline.removeAxis(ax)
+
+            spline_hist = QSplineSeries()
+            spline_hist.setName("Realisasi Historis")
+            spline_hist.setPen(QPen(QColor("#8B5CF6"), 3))
+
+            for i, d in enumerate(slice_data):
+                spline_hist.append(QPointF(i, d.get('total_kpu', 0)))
+
+            area = QAreaSeries(spline_hist)
+            area.setName("Area Historis")
+            grad = QLinearGradient(QPointF(0, 0), QPointF(0, 1))
+            grad.setCoordinateMode(QLinearGradient.ObjectBoundingMode)
+            grad.setColorAt(0.0, QColor(139, 92, 246, 120))
+            grad.setColorAt(1.0, QColor(139, 92, 246, 0))
+            area.setBrush(QBrush(grad))
+            area.setPen(QPen(Qt.NoPen))
+
+            self.chart_comp_spline.addSeries(area)
+            self.chart_comp_spline.addSeries(spline_hist)
+
+            # Proyeksi Line
+            line_proj = QLineSeries()
+            line_proj.setName(f"Proyeksi T+1 ({proj_mod_1:,})")
+            pen_proj = QPen(QColor("#06B6D4"), 2, Qt.DashLine)
+            line_proj.setPen(pen_proj)
+            line_proj.append(QPointF(len(slice_data) - 1, slice_data[-1].get('total_kpu', 0)))
+            line_proj.append(QPointF(len(slice_data), proj_mod_1))
+            self.chart_comp_spline.addSeries(line_proj)
+
+            self.chart_comp_spline.createDefaultAxes()
+            bg_c = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+            fg_c = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+            sub_c = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+            grid_c = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+            self._apply_chart_theme(self.chart_comp_spline, f"Tren Deret Waktu & Titik Proyeksi T+1 (OLS R²: {r2:.2f})", fg_c, bg_c, sub_c, grid_c)
+
     def render_comp_volatility(self, slice_data, deltas_kec, base, target):
         """Memperbarui tabel dan grafik pemeringkatan volatilitas."""
         if not hasattr(self, 'table_volatility') or not self.table_volatility:
@@ -3255,6 +3991,44 @@ class MainWindowPDPB(QMainWindow):
             pass
         self.canvas_vol.draw()
 
+        # Populate Native QtCharts for Volatility
+        if HAS_QTCHARTS and hasattr(self, 'chart_vol_qc') and self.chart_vol_qc:
+            self.chart_vol_qc.removeAllSeries()
+            for ax in list(self.chart_vol_qc.axes()):
+                self.chart_vol_qc.removeAxis(ax)
+
+            set_churn = QBarSet("Gross Churn Rate %")
+            set_churn.setColor(QColor("#F59E0B"))
+
+            categories = []
+            max_v = 5.0
+            for rank, (kec, d) in enumerate(sorted_vol):
+                categories.append(kec)
+                c_val = float(d['churn_rate'])
+                set_churn.append(c_val)
+                max_v = max(max_v, c_val)
+
+            series_v = QBarSeries()
+            series_v.append(set_churn)
+            self.chart_vol_qc.addSeries(series_v)
+
+            ax_x = QBarCategoryAxis()
+            ax_x.append(categories)
+            self.chart_vol_qc.addAxis(ax_x, Qt.AlignBottom)
+            series_v.attachAxis(ax_x)
+
+            ax_y = QValueAxis()
+            ax_y.setRange(0, max_v * 1.25)
+            self.chart_vol_qc.addAxis(ax_y, Qt.AlignLeft)
+            series_v.attachAxis(ax_y)
+
+            bg_c = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
+            fg_c = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
+            sub_c = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
+            grid_c = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
+
+            self._apply_chart_theme(self.chart_vol_qc, "Peringkat Gross Churn Rate % per Kecamatan (QBarSeries)", fg_c, bg_c, sub_c, grid_c)
+
     def render_comp_narrative(self, slice_data, base, target, deltas_kec, d_aktif, pct_growth, cqgr, d_baru, d_tms, d_dis,
                               m, c, r2, s_yx, proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2,
                               exp_deaths, actual_deaths, death_gap, critical_kec_list):
@@ -3337,27 +4111,31 @@ class MainWindowPDPB(QMainWindow):
         self.txt_comp.setPlainText("\n".join(lines))
 
     def export_comp_chart_png(self):
-        if not hasattr(self, 'fig_comp'):
-            return
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Grafik Komparasi PNG",
                                             f"Grafik_Komparasi_PDPB_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png",
                                             "Portable Network Graphics (*.png)")
         if fn:
             try:
-                self.fig_comp.savefig(fn, dpi=300, bbox_inches='tight')
+                if hasattr(self, 'comp_chart_stack') and self.comp_chart_stack.currentIndex() == 0 and hasattr(self, 'widget_comp_qtcharts'):
+                    pix = self.widget_comp_qtcharts.grab()
+                    pix.save(fn, "PNG")
+                elif hasattr(self, 'fig_comp'):
+                    self.fig_comp.savefig(fn, dpi=300, bbox_inches='tight')
                 QMessageBox.information(self, "Sukses", f"Grafik komparasi berhasil disimpan ke:\n{fn}")
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Gagal menyimpan gambar:\n{e}")
 
     def export_volatility_chart_png(self):
-        if not hasattr(self, 'fig_vol'):
-            return
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Grafik Volatilitas PNG",
                                             f"Grafik_Volatilitas_PDPB_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png",
                                             "Portable Network Graphics (*.png)")
         if fn:
             try:
-                self.fig_vol.savefig(fn, dpi=300, bbox_inches='tight')
+                if hasattr(self, 'vol_chart_stack') and self.vol_chart_stack.currentIndex() == 0 and hasattr(self, 'view_vol_qc'):
+                    pix = self.view_vol_qc.grab()
+                    pix.save(fn, "PNG")
+                elif hasattr(self, 'fig_vol'):
+                    self.fig_vol.savefig(fn, dpi=300, bbox_inches='tight')
                 QMessageBox.information(self, "Sukses", f"Grafik volatilitas berhasil disimpan ke:\n{fn}")
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Gagal menyimpan gambar:\n{e}")
@@ -3475,9 +4253,16 @@ class MainWindowPDPB(QMainWindow):
     def export_dashboard_png(self):
         fn, _ = QFileDialog.getSaveFileName(self, "Simpan Gambar Dashboard", "Dashboard_Analisis_PDPB.png", "PNG (*.png)")
         if fn:
-            face = '#201844' if self.is_dark_mode else '#FFFFFF'
-            self.fig.savefig(fn, dpi=300, bbox_inches='tight', facecolor=face)
-            QMessageBox.information(self, "Sukses", f"Gambar dashboard berhasil disimpan:\n{fn}")
+            try:
+                if hasattr(self, 'dash_chart_stack') and self.dash_chart_stack.currentIndex() == 1 and hasattr(self, 'widget_qtcharts'):
+                    pix = self.widget_qtcharts.grab()
+                    pix.save(fn, "PNG")
+                else:
+                    face = '#201844' if self.is_dark_mode else '#FFFFFF'
+                    self.fig.savefig(fn, dpi=300, bbox_inches='tight', facecolor=face)
+                QMessageBox.information(self, "Sukses", f"Gambar dashboard berhasil disimpan:\n{fn}")
+            except Exception as e:
+                QMessageBox.critical(self, "Error", f"Gagal menyimpan gambar:\n{e}")
 
     def export_pdf_action(self):
         if not self.summary_stats:

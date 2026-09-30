@@ -88,9 +88,24 @@ QDialog {
 }
 
 QWidget {
-    font-family: 'Segoe UI', Arial, sans-serif;
+    font-family: 'Segoe UI', 'Segoe UI Emoji', Arial, sans-serif;
     font-size: 13px;
     color: #0F172A;
+}
+
+/* Container surfaces with scoped ID selector so children are NEVER overridden */
+#centralWidget, #tabWrap, #dialogBody {
+    background-color: #F8FAFC;
+}
+
+#tabContentPage {
+    background-color: #FFFFFF;
+}
+
+#dashboardToolbar, #laporanToolbar {
+    background-color: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
 }
 
 /* === HEADER BANNER === */
@@ -137,7 +152,7 @@ QWidget {
 #kpiCardTitle {
     font-size: 11px;
     font-weight: 700;
-    color: #475569;
+    color: #374151;
     letter-spacing: 0.5px;
     background: transparent;
 }
@@ -150,8 +165,8 @@ QWidget {
 
 #kpiCardSub {
     font-size: 11px;
-    font-weight: 500;
-    color: #334155;
+    font-weight: 600;
+    color: #1E293B;
     background: transparent;
 }
 
@@ -168,6 +183,7 @@ QPushButton {
     font-weight: 600;
     color: #0F172A;
     font-size: 12px;
+    min-height: 26px;
 }
 
 QPushButton:hover {
@@ -430,6 +446,7 @@ class ModernKPICardQt(QFrame):
     def __init__(self, title, value="—", subtitle="", dot_color="#0F2C59", parent=None):
         super().__init__(parent)
         self.setObjectName("kpiCard")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedHeight(90)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
@@ -497,6 +514,7 @@ class VolatilityGuidanceDialog(QDialog):
         # Header
         hdr = QFrame()
         hdr.setObjectName("headerFrame")
+        hdr.setAttribute(Qt.WA_StyledBackground, True)
         hdr.setFixedHeight(60)
         hl = QHBoxLayout(hdr)
         hl.setContentsMargins(20, 0, 20, 0)
@@ -513,7 +531,7 @@ class VolatilityGuidanceDialog(QDialog):
         root.addWidget(hdr)
 
         body = QWidget()
-        body.setStyleSheet("background-color: #F8FAFC;")
+        body.setObjectName("dialogBody")
         bl = QVBoxLayout(body)
         bl.setContentsMargins(20, 16, 20, 16)
         bl.setSpacing(12)
@@ -708,7 +726,6 @@ class MainWindowPDPB(QMainWindow):
     def _init_ui(self):
         central = QWidget()
         central.setObjectName("centralWidget")
-        central.setStyleSheet("background-color: #F8FAFC;")
         self.setCentralWidget(central)
 
         root = QVBoxLayout(central)
@@ -726,7 +743,7 @@ class MainWindowPDPB(QMainWindow):
 
         # 4. Tab Container Wrapper
         tab_wrap = QWidget()
-        tab_wrap.setStyleSheet("background-color: #F8FAFC;")
+        tab_wrap.setObjectName("tabWrap")
         tw_lay = QVBoxLayout(tab_wrap)
         tw_lay.setContentsMargins(16, 8, 16, 14)
         tw_lay.setSpacing(0)
@@ -750,6 +767,7 @@ class MainWindowPDPB(QMainWindow):
     def _build_header(self):
         hdr = QFrame()
         hdr.setObjectName("headerFrame")
+        hdr.setAttribute(Qt.WA_StyledBackground, True)
         hdr.setFixedHeight(54)
         lay = QHBoxLayout(hdr)
         lay.setContentsMargins(20, 0, 20, 0)
@@ -808,6 +826,7 @@ class MainWindowPDPB(QMainWindow):
     def _build_top_bar(self):
         bar = QFrame()
         bar.setObjectName("topBar")
+        bar.setAttribute(Qt.WA_StyledBackground, True)
         bar.setFixedHeight(56)
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(16, 0, 16, 0)
@@ -825,7 +844,7 @@ class MainWindowPDPB(QMainWindow):
         self.txt_file.setFixedHeight(34)
         lay.addWidget(self.txt_file, 4)
 
-        btn_browse = QPushButton("📁 Pilih Berkas...")
+        btn_browse = QPushButton("Pilih Berkas...")
         btn_browse.setObjectName("btnPrimary")
         btn_browse.setFixedHeight(34)
         btn_browse.clicked.connect(self.browse_file)
@@ -852,17 +871,17 @@ class MainWindowPDPB(QMainWindow):
         lay.addWidget(sep2)
 
         # Actions
-        btn_baseline = QPushButton("⚙️ Pemilih Awal...")
+        btn_baseline = QPushButton("Pemilih Awal...")
         btn_baseline.setFixedHeight(34)
         btn_baseline.clicked.connect(self.open_baseline_dialog)
         lay.addWidget(btn_baseline)
 
-        btn_snap = QPushButton("💾 Snapshot (.pdpb)...")
+        btn_snap = QPushButton("Snapshot (.pdpb)...")
         btn_snap.setFixedHeight(34)
         btn_snap.clicked.connect(self.save_snapshot_action)
         lay.addWidget(btn_snap)
 
-        btn_excel = QPushButton("📊 Ekspor Excel")
+        btn_excel = QPushButton("Ekspor Excel")
         btn_excel.setObjectName("btnSuccess")
         btn_excel.setFixedHeight(34)
         btn_excel.clicked.connect(self.export_excel_action)
@@ -896,19 +915,19 @@ class MainWindowPDPB(QMainWindow):
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_dashboard(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(10)
 
         # Toolbar filter controls
         tb = QWidget()
-        tb.setStyleSheet("background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px;")
+        tb.setObjectName("dashboardToolbar")
         tb_lay = QHBoxLayout(tb)
         tb_lay.setContentsMargins(10, 6, 10, 6)
         tb_lay.setSpacing(10)
 
-        lbl_view = QLabel("<b>📊 Sudut Pandang Analisis:</b>")
+        lbl_view = QLabel("<b>Sudut Pandang Analisis:</b>")
         lbl_view.setStyleSheet("color: #0F172A; font-size: 12px;")
         tb_lay.addWidget(lbl_view)
 
@@ -923,7 +942,7 @@ class MainWindowPDPB(QMainWindow):
         self.combo_view.currentIndexChanged.connect(self._render_dashboard_charts)
         tb_lay.addWidget(self.combo_view, 3)
 
-        lbl_kec = QLabel("<b>📍 Wilayah:</b>")
+        lbl_kec = QLabel("<b>Wilayah:</b>")
         lbl_kec.setStyleSheet("color: #0F172A; font-size: 12px;")
         tb_lay.addWidget(lbl_kec)
 
@@ -936,12 +955,12 @@ class MainWindowPDPB(QMainWindow):
 
         tb_lay.addStretch()
 
-        btn_guidance = QPushButton("📘 Panduan Volatilitas")
+        btn_guidance = QPushButton("Panduan Volatilitas")
         btn_guidance.setFixedHeight(32)
         btn_guidance.clicked.connect(self.show_volatility_guidance_dialog)
         tb_lay.addWidget(btn_guidance)
 
-        btn_png = QPushButton("📷 Simpan Gambar (.png)")
+        btn_png = QPushButton("Simpan Gambar (PNG)")
         btn_png.setFixedHeight(32)
         btn_png.clicked.connect(self.export_dashboard_png)
         tb_lay.addWidget(btn_png)
@@ -955,14 +974,14 @@ class MainWindowPDPB(QMainWindow):
         self.canvas_dash.setStyleSheet("background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px;")
         lay.addWidget(self.canvas_dash, 1)
 
-        self.tabs.addTab(w, "📊 Dashboard Visualisasi")
+        self.tabs.addTab(w, "Dashboard Visualisasi")
 
     # ──────────────────────────────────────────────────────────────────────────
     # TAB 2: RINGKASAN FORM A.DPB3
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_forma(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(12, 10, 12, 10)
 
@@ -980,14 +999,14 @@ class MainWindowPDPB(QMainWindow):
         self.table_forma.setShowGrid(True)
         lay.addWidget(self.table_forma)
 
-        self.tabs.addTab(w, "📋 Ringkasan & Form A.DPB3")
+        self.tabs.addTab(w, "Form A.DPB3")
 
     # ──────────────────────────────────────────────────────────────────────────
     # TAB 3: PEMILIH TMS
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_tms(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(12, 10, 12, 10)
 
@@ -1003,14 +1022,14 @@ class MainWindowPDPB(QMainWindow):
         self.table_tms.setShowGrid(True)
         lay.addWidget(self.table_tms)
 
-        self.tabs.addTab(w, "❌ Rincian Pemilih TMS")
+        self.tabs.addTab(w, "Rincian Pemilih TMS")
 
     # ──────────────────────────────────────────────────────────────────────────
     # TAB 4: BARU & UBAH DATA
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_baru_ubah(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(12, 10, 12, 10)
 
@@ -1025,14 +1044,14 @@ class MainWindowPDPB(QMainWindow):
         self.table_baru.setShowGrid(True)
         lay.addWidget(self.table_baru)
 
-        self.tabs.addTab(w, "➕ Baru & Ubah Data")
+        self.tabs.addTab(w, "Baru & Ubah Data")
 
     # ──────────────────────────────────────────────────────────────────────────
     # TAB 5: RAGAM DISABILITAS
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_disabilitas(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(12, 10, 12, 10)
 
@@ -1047,14 +1066,14 @@ class MainWindowPDPB(QMainWindow):
         self.table_dis.setShowGrid(True)
         lay.addWidget(self.table_dis)
 
-        self.tabs.addTab(w, "♿ Ragam Disabilitas")
+        self.tabs.addTab(w, "Ragam Disabilitas")
 
     # ──────────────────────────────────────────────────────────────────────────
     # TAB 6: SARAN PERBAIKAN
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_narasi(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(10)
@@ -1065,7 +1084,7 @@ class MainWindowPDPB(QMainWindow):
         hdr_row.addWidget(lbl)
         hdr_row.addStretch()
 
-        btn_copy = QPushButton("📋 Salin Teks ke Clipboard")
+        btn_copy = QPushButton("Salin ke Clipboard")
         btn_copy.setFixedHeight(32)
         btn_copy.clicked.connect(self.copy_narasi_action)
         hdr_row.addWidget(btn_copy)
@@ -1075,26 +1094,26 @@ class MainWindowPDPB(QMainWindow):
         self.txt_narasi.setReadOnly(True)
         lay.addWidget(self.txt_narasi, 1)
 
-        self.tabs.addTab(w, "📝 Saran Perbaikan")
+        self.tabs.addTab(w, "Saran Perbaikan")
 
     # ──────────────────────────────────────────────────────────────────────────
     # TAB 7: LAPORAN ANALISIS EKSEKUTIF
     # ──────────────────────────────────────────────────────────────────────────
     def _setup_tab_laporan(self):
         w = QWidget()
-        w.setStyleSheet("background-color: #FFFFFF;")
+        w.setObjectName("tabContentPage")
         lay = QVBoxLayout(w)
         lay.setContentsMargins(14, 12, 14, 12)
         lay.setSpacing(10)
 
         # Controls & export row
         opt_f = QWidget()
-        opt_f.setStyleSheet("background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px;")
+        opt_f.setObjectName("laporanToolbar")
         opt_row = QHBoxLayout(opt_f)
         opt_row.setContentsMargins(10, 6, 10, 6)
         opt_row.setSpacing(10)
 
-        lbl_mode = QLabel("<b>⚙️ Konteks Pengawasan:</b>")
+        lbl_mode = QLabel("<b>Konteks Pengawasan:</b>")
         lbl_mode.setStyleSheet("color: #0F172A; font-size: 12px;")
         opt_row.addWidget(lbl_mode)
 
@@ -1108,19 +1127,19 @@ class MainWindowPDPB(QMainWindow):
 
         opt_row.addStretch()
 
-        btn_pdf = QPushButton("📑 Ekspor PDF (+Diagram)")
+        btn_pdf = QPushButton("Ekspor PDF (+Diagram)")
         btn_pdf.setObjectName("btnExport")
         btn_pdf.setFixedHeight(32)
         btn_pdf.clicked.connect(self.export_pdf_action)
         opt_row.addWidget(btn_pdf)
 
-        btn_docx = QPushButton("📄 Ekspor Word (.docx)")
+        btn_docx = QPushButton("Ekspor Word (.docx)")
         btn_docx.setObjectName("btnExport")
         btn_docx.setFixedHeight(32)
         btn_docx.clicked.connect(self.export_docx_action)
         opt_row.addWidget(btn_docx)
 
-        btn_copy_lap = QPushButton("📋 Salin Laporan")
+        btn_copy_lap = QPushButton("Salin Laporan")
         btn_copy_lap.setFixedHeight(32)
         btn_copy_lap.clicked.connect(self.copy_laporan_action)
         opt_row.addWidget(btn_copy_lap)
@@ -1131,7 +1150,7 @@ class MainWindowPDPB(QMainWindow):
         self.txt_laporan.setReadOnly(True)
         lay.addWidget(self.txt_laporan, 1)
 
-        self.tabs.addTab(w, "🏛️ Laporan Eksekutif")
+        self.tabs.addTab(w, "Laporan Eksekutif")
 
     # ──────────────────────────────────────────────────────────────────────────
     # DRAG & DROP HANDLING
@@ -1555,6 +1574,11 @@ class MainWindowPDPB(QMainWindow):
         try:
             if view_idx == 0:
                 proxy.draw_view_audit_mutasi()
+                # Prevent 1e-17 epsilon scientific notation when all diffs are 0
+                st = self.summary_stats
+                if all(st['per_kec'][k]['diff'] == 0 for k in st.get('kec_names', [])):
+                    self.axes[0, 0].set_ylim(-1, 1)
+                    self.axes[0, 0].set_yticks([-1, 0, 1])
             elif view_idx == 1:
                 proxy.draw_view_disabilitas_tps()
             elif view_idx == 2:

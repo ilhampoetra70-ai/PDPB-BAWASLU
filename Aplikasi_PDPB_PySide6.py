@@ -1,29 +1,27 @@
 # -*- coding: utf-8 -*-
 """
 Aplikasi Rekapitulasi & Analisis Pengawasan PDPB Bawaslu Kabupaten Tojo Una-Una
-Modern UI Edition powered by PySide6 (Qt 6.11+)
+Modern Apple HIG Edition — PySide6 (Qt 6.11+)
 
-Menggunakan arsitektur berlapis yang mengintegrasikan core engine kalkulasi,
-reconciliasi data, analisis volatilitas, dan ekspor resmi dengan antarmuka
-desktop modern berstandar enterprise.
+Arsitektur berlapis: UI/UX modern (Apple HIG) + core engine kalkulasi, rekonsiliasi,
+volatilitas, dan ekspor resmi dari Aplikasi_Rekap_PDPB_Bawaslu.py
 """
 
 import sys
 import os
-import glob
 import tempfile
 import json
 from datetime import datetime
 
-# PySide6 Imports
-from PySide6.QtCore import Qt, QSize, Signal, Slot
-from PySide6.QtGui import QFont, QIcon, QColor, QPalette
+# PySide6
+from PySide6.QtCore import Qt, QSize, QThread, Signal, QTimer
+from PySide6.QtGui import QFont, QIcon, QColor, QPalette, QFontMetrics
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QTabWidget, QLabel, QPushButton, QComboBox, QLineEdit, QTextEdit,
     QTableWidget, QTableWidgetItem, QHeaderView, QFrame, QSplitter,
     QFileDialog, QMessageBox, QGraphicsDropShadowEffect, QScrollArea,
-    QProgressBar, QDialog
+    QDialog, QSizePolicy, QSpacerItem, QStackedWidget
 )
 
 # Matplotlib Qt Backend
@@ -33,275 +31,310 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 import numpy as np
 
-# Core Engine Import (Parser, Export Builders, Math Formulas)
+# Core Engine — parser, export, math
 import Aplikasi_Rekap_PDPB_Bawaslu as core
 
 
 # ==============================================================================
-# MODERN QSS THEME STYLESHEET (BAWASLU ENTERPRISE PALETTE)
+# MATPLOTLIB APPLE STYLE CONFIG
 # ==============================================================================
-MODERN_QSS = """
-QMainWindow {
-    background-color: #F8FAFC;
-    color: #1E293B;
-    font-family: 'Segoe UI', Arial, sans-serif;
-}
+def configure_matplotlib_apple_style():
+    """Konfigurasi tema Matplotlib agar selaras dengan Apple minimal aesthetic."""
+    plt.rcParams.update({
+        'font.family':      ['Segoe UI', 'Arial', 'DejaVu Sans'],
+        'font.size':        9,
+        'axes.facecolor':   '#FFFFFF',
+        'figure.facecolor': '#F5F5F7',
+        'axes.edgecolor':   '#D1D1D6',
+        'axes.linewidth':   0.7,
+        'axes.grid':        True,
+        'grid.color':       '#F2F2F7',
+        'grid.linewidth':   0.7,
+        'grid.alpha':       1.0,
+        'xtick.color':      '#6E6E73',
+        'ytick.color':      '#6E6E73',
+        'xtick.labelsize':  7.5,
+        'ytick.labelsize':  7.5,
+        'text.color':       '#1D1D1F',
+        'axes.titlecolor':  '#1D1D1F',
+        'axes.titlesize':   10,
+        'axes.titleweight': 'semibold',
+        'axes.titlepad':    8,
+        'axes.labelcolor':  '#6E6E73',
+        'axes.labelsize':   8.5,
+        'legend.frameon':   True,
+        'legend.framealpha': 0.92,
+        'legend.edgecolor': '#E5E5EA',
+        'legend.fontsize':  8,
+        'figure.dpi':       100,
+        'patch.linewidth':  0.5,
+    })
 
-QWidget {
+
+# ==============================================================================
+# APPLE HIG QSS STYLESHEET
+# ==============================================================================
+APPLE_QSS = """
+/* === BASE === */
+QMainWindow { background-color: #F5F5F7; color: #1D1D1F; }
+QDialog     { background-color: #F5F5F7; color: #1D1D1F; }
+QWidget     {
     font-family: 'Segoe UI', Arial, sans-serif;
     font-size: 13px;
-    color: #1E293B;
+    color: #1D1D1F;
+    background-color: transparent;
 }
 
-/* Header & Banner */
+/* === HEADER === */
 #headerFrame {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F2C59, stop:1 #1F497D);
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #0F2C59, stop:1 #1F497D);
+    border: none;
+}
+#headerTitle    { color: #FFFFFF; font-size: 14px; font-weight: bold; letter-spacing: 0.2px; background: transparent; }
+#headerSubtitle { color: rgba(255,255,255,0.60); font-size: 10px; background: transparent; }
+#headerVersion  { color: rgba(255,255,255,0.45); font-size: 10px; background: transparent; }
+
+/* === TOP BAR === */
+#topBar {
+    background-color: #FFFFFF;
+    border-bottom: 1px solid #D1D1D6;
+}
+
+/* === KPI CARDS === */
+#kpiCard {
+    background-color: #FFFFFF;
+    border: 1px solid #E5E5EA;
+    border-radius: 12px;
+}
+#kpiCardTitle { font-size: 10px; font-weight: 600; color: #6E6E73; letter-spacing: 0.4px; background: transparent; text-transform: uppercase; }
+#kpiCardValue { font-size: 24px; font-weight: 700; background: transparent; }
+#kpiCardSub   { font-size: 10px; color: #8E8E93; background: transparent; }
+
+/* === KPI AREA BG === */
+#kpiArea { background-color: #F5F5F7; }
+
+/* === BUTTONS === */
+QPushButton {
+    background-color: rgba(0,0,0,0.055);
+    border: none;
     border-radius: 8px;
-    padding: 14px 18px;
-    margin-bottom: 6px;
-}
-
-#headerTitle {
-    color: #FFFFFF;
-    font-size: 17px;
-    font-weight: bold;
-    letter-spacing: 0.5px;
-}
-
-#headerSubtitle {
-    color: #CBD5E1;
+    padding: 7px 14px;
+    font-weight: 500;
+    color: #1D1D1F;
     font-size: 12px;
 }
+QPushButton:hover   { background-color: rgba(0,0,0,0.09); }
+QPushButton:pressed { background-color: rgba(0,0,0,0.13); }
 
-/* Action Bars & Controls */
-#controlBar {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 8px;
-    padding: 8px 12px;
-    margin-bottom: 8px;
+QPushButton#btnPrimary { background-color: #0F2C59; color: #FFFFFF; }
+QPushButton#btnPrimary:hover { background-color: #1F497D; }
+QPushButton#btnPrimary:pressed { background-color: #0A1F3E; }
+
+QPushButton#btnSuccess { background-color: #34C759; color: #FFFFFF; }
+QPushButton#btnSuccess:hover { background-color: #2DB54E; }
+
+QPushButton#btnExport { background-color: #1F497D; color: #FFFFFF; }
+QPushButton#btnExport:hover { background-color: #2563A8; }
+
+QPushButton#btnDanger { background-color: #FF3B30; color: #FFFFFF; }
+QPushButton#btnDanger:hover { background-color: #E0352A; }
+
+QPushButton#btnFlat {
+    background-color: transparent;
+    border: 1px solid #D1D1D6;
+    color: #1D1D1F;
 }
+QPushButton#btnFlat:hover { background-color: rgba(0,0,0,0.05); }
 
-#toolbarFrame {
-    background-color: #F1F5F9;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 6px 10px;
-    margin-bottom: 6px;
-}
-
-/* Push Buttons */
-QPushButton {
-    background-color: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 6px 14px;
-    font-weight: 600;
-    color: #1E293B;
-}
-
-QPushButton:hover {
-    background-color: #F1F5F9;
-    border-color: #94A3B8;
-}
-
-QPushButton:pressed {
-    background-color: #E2E8F0;
-}
-
-QPushButton#btnPrimary {
-    background-color: #0F2C59;
-    color: #FFFFFF;
-    border: 1px solid #0F2C59;
-}
-
-QPushButton#btnPrimary:hover {
-    background-color: #1F497D;
-    border-color: #1F497D;
-}
-
-QPushButton#btnSuccess {
-    background-color: #107C41;
-    color: #FFFFFF;
-    border: 1px solid #107C41;
-}
-
-QPushButton#btnSuccess:hover {
-    background-color: #148A49;
-}
-
-QPushButton#btnExport {
-    background-color: #1F497D;
-    color: #FFFFFF;
-    border: 1px solid #1F497D;
-}
-
-QPushButton#btnExport:hover {
-    background-color: #2B64A8;
-}
-
-/* Input Fields & Comboboxes */
+/* === INPUTS === */
 QLineEdit {
     background-color: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 5px 10px;
-    selection-background-color: #1F497D;
+    border: 1px solid #D1D1D6;
+    border-radius: 8px;
+    padding: 6px 12px;
+    color: #1D1D1F;
+    selection-background-color: #0F2C59;
+    selection-color: #FFFFFF;
 }
+QLineEdit:focus { border: 1.5px solid #0F2C59; }
+QLineEdit[readOnly="true"] { background-color: #F5F5F7; color: #6E6E73; }
 
-QLineEdit:focus {
-    border: 1.5px solid #1F497D;
-}
-
+/* === COMBOBOX === */
 QComboBox {
     background-color: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 5px 10px;
-    min-height: 20px;
-}
-
-QComboBox:focus {
-    border: 1.5px solid #1F497D;
-}
-
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: top right;
-    width: 24px;
-    border-left: 1px solid #E2E8F0;
-}
-
-/* Modern Tab Widget */
-QTabWidget::pane {
-    border: 1px solid #E2E8F0;
+    border: 1px solid #D1D1D6;
     border-radius: 8px;
+    padding: 6px 12px;
+    color: #1D1D1F;
+    min-height: 22px;
+}
+QComboBox:focus { border: 1.5px solid #0F2C59; }
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox QAbstractItemView {
     background-color: #FFFFFF;
-    top: -1px;
+    border: 1px solid #D1D1D6;
+    border-radius: 8px;
+    selection-background-color: #EEF2FF;
+    selection-color: #1D1D1F;
+    padding: 2px;
 }
 
+/* === TABS — Pill/Segment style === */
+QTabWidget::pane {
+    border: none;
+    background-color: #FFFFFF;
+    border-radius: 12px;
+    margin-top: -1px;
+}
+QTabBar {
+    background: transparent;
+    qproperty-drawBase: 0;
+}
 QTabBar::tab {
-    background-color: #F1F5F9;
-    border: 1px solid #E2E8F0;
-    border-bottom: none;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    padding: 8px 14px;
-    margin-right: 4px;
-    font-weight: 600;
-    color: #475569;
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 16px;
+    margin: 3px 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6E6E73;
+    min-width: 60px;
 }
-
 QTabBar::tab:selected {
     background-color: #FFFFFF;
-    border-color: #CBD5E1;
-    border-top: 3px solid #0F2C59;
-    color: #0F2C59;
+    color: #1D1D1F;
+    font-weight: 600;
+    border: 1px solid #E5E5EA;
 }
-
 QTabBar::tab:hover:!selected {
-    background-color: #E2E8F0;
-    color: #1E293B;
+    background-color: rgba(0,0,0,0.045);
+    color: #1D1D1F;
 }
 
-/* Modern Table Widget */
+/* === TABLES — Borderless Apple Style === */
 QTableWidget {
     background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 6px;
-    gridline-color: #F1F5F9;
-    selection-background-color: #E0E7FF;
-    selection-color: #1E293B;
-}
-
-QHeaderView::section {
-    background-color: #0F2C59;
-    color: #FFFFFF;
-    font-weight: bold;
-    padding: 6px;
-    border: 1px solid #1F497D;
-    font-size: 12px;
-}
-
-/* Scrollbars */
-QScrollBar:vertical {
     border: none;
-    background: #F1F5F9;
-    width: 10px;
-    margin: 0px;
-    border-radius: 5px;
+    border-radius: 10px;
+    gridline-color: #F2F2F7;
+    selection-background-color: #EEF2FF;
+    selection-color: #1D1D1F;
+    alternate-background-color: #FAFAFA;
+    font-size: 12px;
 }
-
-QScrollBar::handle:vertical {
-    background: #CBD5E1;
-    min-height: 25px;
-    border-radius: 5px;
+QTableWidget::item { padding: 4px 10px; border: none; }
+QHeaderView::section {
+    background-color: #FFFFFF;
+    color: #6E6E73;
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+    padding: 8px 10px;
+    border: none;
+    border-bottom: 1px solid #D1D1D6;
 }
+QTableWidget QTableCornerButton::section { background-color: #FFFFFF; border: none; border-bottom: 1px solid #D1D1D6; }
 
-QScrollBar::handle:vertical:hover {
-    background: #94A3B8;
-}
+/* === SCROLLBARS === */
+QScrollBar:vertical { border: none; background: transparent; width: 8px; margin: 4px 2px; }
+QScrollBar::handle:vertical { background: #C7C7CC; border-radius: 4px; min-height: 20px; }
+QScrollBar::handle:vertical:hover { background: #AEAEB2; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar:horizontal { border: none; background: transparent; height: 8px; margin: 2px 4px; }
+QScrollBar::handle:horizontal { background: #C7C7CC; border-radius: 4px; min-width: 20px; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
 
-/* Text Editors */
+/* === TEXT EDIT === */
 QTextEdit {
-    background-color: #FCFCFD;
-    border: 1px solid #CBD5E1;
-    border-radius: 6px;
-    padding: 8px;
-    font-family: 'Consolas', monospace;
-    font-size: 12px;
-    line-height: 1.4;
+    background-color: #FFFFFF;
+    border: 1px solid #E5E5EA;
+    border-radius: 10px;
+    padding: 14px;
+    font-family: 'Cascadia Code', 'SF Mono', Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #1D1D1F;
 }
 
-/* Status Bar */
+/* === STATUSBAR === */
 QStatusBar {
-    background-color: #F1F5F9;
-    border-top: 1px solid #E2E8F0;
-    color: #475569;
-    font-size: 12px;
+    background-color: #F5F5F7;
+    border-top: 1px solid #D1D1D6;
+    color: #6E6E73;
+    font-size: 11px;
+    padding: 3px 16px;
 }
+
+/* === DROP ZONE === */
+#dropZone {
+    background-color: #FAFAFA;
+    border: 2px dashed #C7C7CC;
+    border-radius: 12px;
+}
+#dropZone:hover { border-color: #0F2C59; background-color: #EEF2FF; }
+
+/* === SECTION WRAPPER === */
+#sectionWrapper { background-color: #F5F5F7; }
+#contentCard {
+    background-color: #FFFFFF;
+    border: 1px solid #E5E5EA;
+    border-radius: 12px;
+}
+
+/* === BADGE === */
+#badgeSuccess { background-color: #34C759; color: #FFFFFF; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 4px 12px; }
+#badgeDanger  { background-color: #FF3B30; color: #FFFFFF; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 4px 12px; }
+#badgeNeutral { background-color: #8E8E93; color: #FFFFFF; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 4px 12px; }
 """
 
 
 # ==============================================================================
-# MODERN METRIC KPI CARD COMPONENT
+# COMPONENT: APPLE KPI CARD
 # ==============================================================================
 class ModernKPICardQt(QFrame):
-    """Kartu metrik KPI modern dengan rounded corners, bayangan lembut, dan penekanan angka."""
-    def __init__(self, title, value="0", subtitle="", accent_color="#0F2C59", parent=None):
-        super().__init__(parent)
-        self.setFrameShape(QFrame.StyledPanel)
-        self.setStyleSheet(f"""
-            QFrame {{
-                background-color: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-top: 3.5px solid {accent_color};
-                border-radius: 8px;
-            }}
-        """)
+    """Kartu metrik KPI Apple-style: clean, borderless accent, large number."""
 
-        # Drop shadow effect
+    def __init__(self, title, value="—", subtitle="", dot_color="#0F2C59", parent=None):
+        super().__init__(parent)
+        self.setObjectName("kpiCard")
+        self.setFixedHeight(88)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
         shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(10)
-        shadow.setColor(QColor(0, 0, 0, 15))
+        shadow.setBlurRadius(14)
+        shadow.setColor(QColor(0, 0, 0, 16))
         shadow.setOffset(0, 2)
         self.setGraphicsEffect(shadow)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(2)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 8)
+        lay.setSpacing(0)
 
-        self.lbl_title = QLabel(title.upper())
-        self.lbl_title.setStyleSheet("font-size: 10px; font-weight: bold; color: #64748B; border: none;")
-        layout.addWidget(self.lbl_title)
+        # Title row: colored dot + label
+        row = QHBoxLayout()
+        row.setSpacing(5)
+        row.setContentsMargins(0, 0, 0, 0)
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color: {dot_color}; font-size: 7px; background: transparent;")
+        dot.setFixedWidth(10)
+        self._lbl_title = QLabel(title.upper())
+        self._lbl_title.setObjectName("kpiCardTitle")
+        row.addWidget(dot)
+        row.addWidget(self._lbl_title)
+        row.addStretch()
+        lay.addLayout(row)
+
+        lay.addSpacing(2)
 
         self.lbl_value = QLabel(value)
-        self.lbl_value.setStyleSheet(f"font-size: 20px; font-weight: 800; color: {accent_color}; border: none;")
-        layout.addWidget(self.lbl_value)
+        self.lbl_value.setObjectName("kpiCardValue")
+        self.lbl_value.setStyleSheet(f"font-size: 22px; font-weight: 700; color: {dot_color}; background: transparent;")
+        lay.addWidget(self.lbl_value)
 
         self.lbl_sub = QLabel(subtitle)
-        self.lbl_sub.setStyleSheet("font-size: 11px; color: #475569; border: none;")
-        layout.addWidget(self.lbl_sub)
+        self.lbl_sub.setObjectName("kpiCardSub")
+        lay.addWidget(self.lbl_sub)
 
     def update_metrics(self, value, subtitle=None):
         self.lbl_value.setText(str(value))
@@ -310,160 +343,183 @@ class ModernKPICardQt(QFrame):
 
 
 # ==============================================================================
-# MODAL DIALOGS: PANDUAN VOLATILITAS & BASELINE EDITOR
+# COMPONENT: VOLATILITY GUIDANCE DIALOG
 # ==============================================================================
 class VolatilityGuidanceDialog(QDialog):
-    """Dialog modal panduan lengkap instrumen volatilitas, formula, tipologi kuadran, dan dasar hukum."""
+    """Dialog modal — panduan instrumen volatilitas, formula, kuadran, dan dasar hukum."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Panduan Resmi Instrumen Volatilitas & Tipologi Kerawanan Pemilih - Bawaslu Tona")
-        self.resize(860, 640)
+        self.setWindowTitle("Panduan Instrumen Volatilitas & Tipologi Kerawanan — Bawaslu Tona")
+        self.resize(820, 600)
+        self.setStyleSheet(APPLE_QSS)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
+        # Header
         hdr = QFrame()
         hdr.setObjectName("headerFrame")
-        h_layout = QVBoxLayout(hdr)
-        h_layout.setContentsMargins(14, 10, 14, 10)
-        lbl1 = QLabel("PANDUAN INSTRUMEN PENGAWASAN INDEKS VOLATILITAS PEMILIH")
+        hdr.setFixedHeight(56)
+        hl = QHBoxLayout(hdr)
+        hl.setContentsMargins(20, 0, 20, 0)
+        lbl1 = QLabel("PANDUAN INSTRUMEN INDEKS VOLATILITAS PEMILIH")
         lbl1.setObjectName("headerTitle")
-        lbl2 = QLabel("Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una | Divisi Pencegahan, Parmas & Humas")
+        lbl2 = QLabel("Bawaslu Kabupaten Tojo Una-Una")
         lbl2.setObjectName("headerSubtitle")
-        h_layout.addWidget(lbl1)
-        h_layout.addWidget(lbl2)
-        layout.addWidget(hdr)
+        vl = QVBoxLayout()
+        vl.setSpacing(1)
+        vl.addWidget(lbl1)
+        vl.addWidget(lbl2)
+        hl.addLayout(vl)
+        root.addWidget(hdr)
 
-        txt_info = QTextEdit()
-        txt_info.setReadOnly(True)
-        txt_info.setFont(QFont("Consolas", 10))
+        body = QWidget()
+        body.setStyleSheet("background: #F5F5F7;")
+        bl = QVBoxLayout(body)
+        bl.setContentsMargins(20, 16, 20, 16)
+        bl.setSpacing(12)
 
-        guidance_content = """1. LATAR BELAKANG & URGENSI INSTRUMEN VOLATILITAS
-----------------------------------------------------------------------------------------------------
-Dalam pengawasan pemutakhiran data pemilih, indikator konvensional 'Pertumbuhan Bersih' (Net Growth = Baru - TMS) sering kali menyamarkan dinamika nyata di lapangan.
-Contoh: Suatu kecamatan dengan +400 pemilih baru dan -398 pemilih TMS memiliki pertumbuhan bersih hanya +2 pemilih (tampak stagnan di permukaan). Padahal, di wilayah tersebut terjadi perputaran kotor (Gross Churn) sebesar 798 mutasi pemilih yang membawa kerawanan data ganda, pemilih di bawah umur, atau kesalahan pencoretan hak pilih.
-Oleh karena itu, instrumen Indeks Volatilitas (Gross Churn Rate) digunakan Bawaslu untuk mendeteksi 'gejolak kependudukan terselubung' yang wajib diprioritaskan dalam uji petik faktual.
+        txt = QTextEdit()
+        txt.setReadOnly(True)
+        txt.setFont(QFont("Cascadia Code", 10))
+        txt.setPlainText("""1. LATAR BELAKANG & URGENSI INSTRUMEN VOLATILITAS
+────────────────────────────────────────────────────────────────────
+Indikator konvensional 'Pertumbuhan Bersih' (Net Growth = Baru - TMS) sering kali
+menyamarkan dinamika nyata di lapangan. Contoh: Kecamatan dengan +400 pemilih baru
+dan -398 TMS memiliki pertumbuhan bersih hanya +2 (tampak stagnan). Namun terjadi
+perputaran kotor (Gross Churn) sebesar 798 mutasi — membawa kerawanan data ganda,
+pemilih di bawah umur, atau pencoretan hak pilih yang tidak sah.
 
-2. FORMULA MATEMATIS & INSTRUMEN PENGUKURAN
-----------------------------------------------------------------------------------------------------
-A. Tingkat Volatilitas Mutasi (Gross Churn Rate %):
-   Rumus = [(Pemilih Baru + Pemilih TMS) / Total Pemilih Aktif] x 100%
-   Fungsi: Mengukur intensitas perputaran kotor pemilih terhadap total pemilih aktif di wilayah tersebut.
+Instrumen Indeks Volatilitas (Gross Churn Rate) digunakan Bawaslu untuk mendeteksi
+'gejolak kependudukan terselubung' yang wajib diprioritaskan dalam uji petik faktual.
 
-B. Indeks Aktivitas Pemutakhiran (%):
-   Rumus = [(Pemilih Baru + Pemilih TMS + Pemilih Ubah Data) / Total Pemilih Aktif] x 100%
-   Fungsi: Mengukur beban kerja administratif penyelenggara pemilu (KPU/PPK/PPS) dalam memelihara elemen data kependudukan.
+2. FORMULA MATEMATIS
+────────────────────────────────────────────────────────────────────
+A. Tingkat Volatilitas Mutasi (Gross Churn Rate %)
+   Rumus  = [(Pemilih Baru + Pemilih TMS) / Total Pemilih Aktif] × 100%
+   Fungsi = Mengukur intensitas perputaran kotor pemilih.
 
-C. Rasio Mutasi (Turnover Inflow/Outflow):
-   Rumus = Pemilih Baru / Pemilih TMS
-   Fungsi: Jika > 1.0 berarti wilayah bersifat ekspansif (arus masuk lebih besar); jika < 1.0 berarti wilayah menyusut (arus keluar/kematian lebih besar).
+B. Indeks Aktivitas Pemutakhiran (%)
+   Rumus  = [(Pemilih Baru + TMS + Ubah Data) / Total Pemilih Aktif] × 100%
+   Fungsi = Mengukur beban kerja administratif KPU/PPK/PPS.
 
-3. MATRIKS 4-KUADRAN TIPOLOGI KERAWANAN WILAYAH & VERDICT PENGAWASAN
-----------------------------------------------------------------------------------------------------
-Metode ini membagi kecamatan berdasarkan Sumbu X (Pertumbuhan Bersih %) dan Sumbu Y (Laju Volatilitas % berbanding median wilayah):
+C. Rasio Mutasi (Turnover Inflow/Outflow)
+   Rumus  = Pemilih Baru / Pemilih TMS
+   Fungsi = > 1.0 → ekspansif (arus masuk ≥ keluar); < 1.0 → menyusut.
 
-KUADRAN 1 (Q1) - EKSPANSIF DINAMIS (Volatilitas Tinggi, Pertumbuhan Positif)
-- Karakteristik: Pertumbuhan pemilih baru jauh lebih deras dibanding TMS.
-- Potensi Kerawanan: Pencatatan pemilih ganda, pemilih pemula belum cukup umur (kurang dari 17 tahun dan belum menikah), atau reaktivasi data anomali.
-- VERDICT BAWASLU: Lokus utama uji petik faktual door-to-door untuk memverifikasi dokumen KTP-el / KK pemilih baru.
+3. MATRIKS 4-KUADRAN & VERDICT PENGAWASAN
+────────────────────────────────────────────────────────────────────
+Sumbu X = Pertumbuhan Bersih (%)   |   Sumbu Y = Laju Volatilitas (%) vs. Median
 
-KUADRAN 2 (Q2) - PEMBERSIHAN AGRESIF (Volatilitas Tinggi, Pertumbuhan Negatif)
-- Karakteristik: Terjadi pencoretan TMS dalam jumlah sangat masif melebihi pemilih baru.
-- Potensi Kerawanan: Risiko hilangnya hak pilih (disenfranchisement) akibat pencoretan TMS meninggal atau pindah keluar tanpa dokumen pendukung autentik.
-- VERDICT BAWASLU: Audit investigatif terhadap Berita Acara dan dokumen pendukung TMS guna memastikan pencoretan memiliki dasar hukum yang sah.
+Q1 — EKSPANSIF DINAMIS  (Volatilitas Tinggi, Pertumbuhan Positif)
+     Kerawanan : Pemilih ganda, pemilih belum cukup umur, reaktivasi anomali.
+     Verdict   : Uji petik faktual door-to-door verifikasi KTP-el / KK pemilih baru.
 
-KUADRAN 3 (Q3) - EROSI PASIF (Volatilitas Rendah, Pertumbuhan Negatif)
-- Karakteristik: Pergerakan mutasi rendah namun data terus menyusut perlahan.
-- Potensi Kerawanan: Depopulasi, urbanisasi musiman, atau keengganan warga melaporkan kematian/pindah.
-- VERDICT BAWASLU: Pengawasan monitoring dan koordinasi bersama aparat desa/kelurahan untuk pembaruan data kematian yang belum terlaporkan.
+Q2 — PEMBERSIHAN AGRESIF  (Volatilitas Tinggi, Pertumbuhan Negatif)
+     Kerawanan : Risiko hilangnya hak pilih (disenfranchisement) tanpa bukti autentik.
+     Verdict   : Audit investigatif BA dan dokumen pendukung TMS meninggal/pindah.
 
-KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
-- Karakteristik: Dinamika kependudukan stabil dengan pertumbuhan alami terkendali.
-- Potensi Kerawanan: Rendah / Minim potensi sengketa.
-- VERDICT BAWASLU: Pengawasan berkala / reguler sesuai jadwal tahapan standar.
+Q3 — EROSI PASIF  (Volatilitas Rendah, Pertumbuhan Negatif)
+     Kerawanan : Depopulasi, urbanisasi musiman, kematian tidak terlaporkan.
+     Verdict   : Monitoring + koordinasi aparat desa/kelurahan.
+
+Q4 — KONSOLIDASI STABIL  (Volatilitas Rendah, Pertumbuhan Positif)
+     Kerawanan : Rendah / minim potensi sengketa.
+     Verdict   : Pengawasan berkala sesuai jadwal tahapan standar.
 
 4. DASAR HUKUM REGULASI
-----------------------------------------------------------------------------------------------------
-1. UU No. 7 Tahun 2017 tentang Pemilihan Umum jo. UU No. 7 Tahun 2023:
-   - Pasal 101 huruf a angka 1: Tugas Bawaslu Kabupaten/Kota mengawasi pemutakhiran data pemilih.
-   - Pasal 103 huruf b: Wewenang Bawaslu menyampaikan saran perbaikan kepada KPU.
-2. Peraturan KPU (PKPU) No. 1 Tahun 2025 tentang Pemutakhiran Data Pemilih Berkelanjutan:
-   - Mengatur kewajiban pemutakhiran berkala dan pemeliharaan Sidalih secara akuntabel.
-3. Peraturan Bawaslu (Perbawaslu) No. 1 Tahun 2025 tentang Pengawasan Pemutakhiran Data Pemilih Berkelanjutan:
-   - Dasar pelaksanaan uji petik, analisis komparasi, dan penerbitan rekomendasi tertulis kepada KPU.
-"""
-        txt_info.setPlainText(guidance_content)
-        layout.addWidget(txt_info, 1)
+────────────────────────────────────────────────────────────────────
+1. UU No. 7 Tahun 2017 jo. UU No. 7 Tahun 2023 tentang Pemilihan Umum
+   - Pasal 101 huruf a angka 1: Tugas Bawaslu Kab/Kota mengawasi pemutakhiran data.
+   - Pasal 103 huruf b: Wewenang menyampaikan saran perbaikan kepada KPU.
 
-        btn_box = QHBoxLayout()
-        btn_box.addStretch()
-        btn_close = QPushButton("Tutup Panduan")
+2. PKPU No. 1 Tahun 2025 — Pemutakhiran Data Pemilih Berkelanjutan
+   - Kewajiban pemutakhiran berkala dan pemeliharaan Sidalih secara akuntabel.
+
+3. Perbawaslu No. 1 Tahun 2025 — Pengawasan Pemutakhiran Data Pemilih Berkelanjutan
+   - Dasar uji petik, analisis komparasi, dan penerbitan rekomendasi tertulis.
+""")
+        bl.addWidget(txt, 1)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        btn_close = QPushButton("Tutup")
         btn_close.setObjectName("btnPrimary")
+        btn_close.setFixedWidth(100)
         btn_close.clicked.connect(self.accept)
-        btn_box.addWidget(btn_close)
-        layout.addLayout(btn_box)
+        btn_row.addWidget(btn_close)
+        bl.addLayout(btn_row)
+
+        root.addWidget(body, 1)
 
 
+# ==============================================================================
+# COMPONENT: BASELINE EDITOR DIALOG
+# ==============================================================================
 class BaselineEditorDialog(QDialog):
-    """Dialog modal untuk mengatur atau mengedit angka Pemilih Awal (TW2 / C3)."""
+    """Dialog modal untuk mengedit angka Pemilih Awal (TW2 / C3) per kecamatan."""
+
     def __init__(self, baseline_dict, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Pengaturan Pemilih Awal (Baseline TW Sebelumnya)")
-        self.resize(540, 560)
+        self.resize(500, 540)
+        self.setStyleSheet(APPLE_QSS)
         self.baseline_dict = dict(baseline_dict)
-        self.updated_dict = dict(baseline_dict)
+        self.updated_dict   = dict(baseline_dict)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(10)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(12)
 
-        lbl_desc = QLabel("<b>Sesuaikan Angka Pemilih Awal (Kolom 3 Form A.DPB3):</b><br/>Default berpedoman pada Berita Acara Rekapitulasi Triwulan II Tahun 2026 (Total: 126.323 pemilih).")
-        lbl_desc.setWordWrap(True)
-        layout.addWidget(lbl_desc)
+        lbl = QLabel("<b>Sesuaikan Angka Pemilih Awal (Kolom C3 Form A.DPB3):</b><br/>"
+                     "<span style='color:#6E6E73; font-size:12px;'>Berpedoman pada BA Rekapitulasi TW II 2026 (Total: 126.323 pemilih).</span>")
+        lbl.setWordWrap(True)
+        root.addWidget(lbl)
 
         self.table = QTableWidget(len(core.DEFAULT_KECAMATAN), 3)
-        self.table.setHorizontalHeaderLabels(["No", "Nama Kecamatan", "Pemilih Awal (C3)"])
+        self.table.setHorizontalHeaderLabels(["No", "Kecamatan", "Pemilih Awal (C3)"])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
 
         for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-            item_no = QTableWidgetItem(str(i + 1))
-            item_no.setFlags(item_no.flags() & ~Qt.ItemIsEditable)
-            item_no.setTextAlignment(Qt.AlignCenter)
+            it_no  = QTableWidgetItem(str(i + 1))
+            it_no.setFlags(it_no.flags() & ~Qt.ItemIsEditable)
+            it_no.setTextAlignment(Qt.AlignCenter)
 
-            item_kec = QTableWidgetItem(kec)
-            item_kec.setFlags(item_kec.flags() & ~Qt.ItemIsEditable)
+            it_kec = QTableWidgetItem(kec)
+            it_kec.setFlags(it_kec.flags() & ~Qt.ItemIsEditable)
 
-            val = self.baseline_dict.get(kec, 0)
-            item_val = QTableWidgetItem(str(val))
-            item_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            it_val = QTableWidgetItem(str(self.baseline_dict.get(kec, 0)))
+            it_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-            self.table.setItem(i, 0, item_no)
-            self.table.setItem(i, 1, item_kec)
-            self.table.setItem(i, 2, item_val)
+            self.table.setItem(i, 0, it_no)
+            self.table.setItem(i, 1, it_kec)
+            self.table.setItem(i, 2, it_val)
 
-        layout.addWidget(self.table, 1)
+        root.addWidget(self.table, 1)
 
-        btn_layout = QHBoxLayout()
-        btn_reset = QPushButton("🔄 Reset ke Standar TW2")
+        btn_row = QHBoxLayout()
+        btn_reset = QPushButton("Reset ke Standar TW2")
+        btn_reset.setObjectName("btnFlat")
         btn_reset.clicked.connect(self.reset_to_default)
-        btn_layout.addWidget(btn_reset)
-
-        btn_layout.addStretch()
+        btn_row.addWidget(btn_reset)
+        btn_row.addStretch()
 
         btn_cancel = QPushButton("Batal")
         btn_cancel.clicked.connect(self.reject)
-        btn_layout.addWidget(btn_cancel)
+        btn_row.addWidget(btn_cancel)
 
-        btn_save = QPushButton("💾 Terapkan & Hitung Ulang")
+        btn_save = QPushButton("Terapkan & Hitung Ulang")
         btn_save.setObjectName("btnPrimary")
         btn_save.clicked.connect(self.save_and_apply)
-        btn_layout.addWidget(btn_save)
+        btn_row.addWidget(btn_save)
 
-        layout.addLayout(btn_layout)
+        root.addLayout(btn_row)
 
     def reset_to_default(self):
         for i, (kec, def_val) in enumerate(core.DEFAULT_KECAMATAN):
@@ -472,355 +528,425 @@ class BaselineEditorDialog(QDialog):
     def save_and_apply(self):
         try:
             for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-                txt_v = self.table.item(i, 2).text().replace(',', '').strip()
-                self.updated_dict[kec] = int(txt_v)
+                txt = self.table.item(i, 2).text().replace(',', '').strip()
+                self.updated_dict[kec] = int(txt)
             self.accept()
         except ValueError:
             QMessageBox.warning(self, "Peringatan", "Harap masukkan angka bulat yang valid pada seluruh kecamatan!")
 
 
 # ==============================================================================
-# JENDELA UTAMA APLIKASI PDPB PYSIDE6
+# JENDELA UTAMA
 # ==============================================================================
 class MainWindowPDPB(QMainWindow):
-    """Jendela Utama Aplikasi Pengawasan PDPB Bawaslu Tojo Una-Una (PySide6 Edition)."""
+    """Dashboard Pengawasan & Studio Analisis PDPB — Bawaslu Tojo Una-Una (PySide6 Apple Edition)."""
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Aplikasi Pengawasan & Analisis PDPB - Bawaslu Kabupaten Tojo Una-Una (PySide6 Edition)")
-        self.resize(1360, 860)
-        self.setMinimumSize(1100, 700)
+        self.setWindowTitle("PDPB Bawaslu Tojo Una-Una — Dashboard & Studio Analisis")
+        self.resize(1380, 880)
+        self.setMinimumSize(1100, 720)
 
-        # Core State Handlers
-        self.current_file = ""
-        self.parsed_metadata = {}
-        self.extracted_data = {}
+        # State
+        self.current_file      = ""
+        self.parsed_metadata   = {}
+        self.extracted_data    = {}
         self.pemilih_awal_dict = {kec: val for kec, val in core.DEFAULT_KECAMATAN}
-        self.summary_stats = {}
+        self.summary_stats     = {}
         self.timeline_datasets = []
-        self.current_time_start_idx = 0
-        self.current_time_end_idx = 0
 
-        # Baseline Init
+        # Baseline timeline entry
         base_item = core.synthesize_baseline_summary(self.pemilih_awal_dict, label="Baseline TW II (Juni 2026)")
         self.timeline_datasets.append(base_item)
 
         self.setAcceptDrops(True)
-        self.init_ui()
+        self._init_ui()
         self.autoload_initial_file()
 
-    def is_non_tahapan_mode(self):
-        """Memeriksa apakah saat ini berada dalam mode Non-Tahapan (tanpa Panwaslu)."""
-        if hasattr(self, 'combo_mode_tahapan') and self.combo_mode_tahapan:
-            return "Non-Tahapan" in self.combo_mode_tahapan.currentText()
-        return True
+    # ──────────────────────────────────────────────────────────────────────────
+    # UI CONSTRUCTION
+    # ──────────────────────────────────────────────────────────────────────────
+    def _init_ui(self):
+        central = QWidget()
+        central.setStyleSheet("background: #F5F5F7;")
+        self.setCentralWidget(central)
 
-    def init_ui(self):
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
-        main_layout = QVBoxLayout(central_widget)
-        main_layout.setContentsMargins(14, 12, 14, 10)
-        main_layout.setSpacing(8)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        # 1. Header Banner
-        header = QFrame()
-        header.setObjectName("headerFrame")
-        h_layout = QHBoxLayout(header)
-        h_layout.setContentsMargins(12, 6, 12, 6)
+        root.addWidget(self._build_header())
+        root.addWidget(self._build_top_bar())
+        root.addWidget(self._build_kpi_area())
 
-        v_titles = QVBoxLayout()
-        lbl_t1 = QLabel("DASHBOARD PENGAWASAN & STUDIO ANALISIS PDPB (FORM A.DPB3)")
-        lbl_t1.setObjectName("headerTitle")
-        lbl_t2 = QLabel("Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una | Divisi Pencegahan, Partisipasi Masyarakat & Humas")
-        lbl_t2.setObjectName("headerSubtitle")
-        v_titles.addWidget(lbl_t1)
-        v_titles.addWidget(lbl_t2)
-        h_layout.addLayout(v_titles)
+        # Tab area wrapper
+        tab_wrap = QWidget()
+        tab_wrap.setStyleSheet("background: #F5F5F7;")
+        tw_lay = QVBoxLayout(tab_wrap)
+        tw_lay.setContentsMargins(16, 8, 16, 14)
+        tw_lay.setSpacing(0)
 
-        h_layout.addStretch()
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.setStyleSheet("QTabWidget::pane { background: #FFFFFF; border-radius: 12px; border: 1px solid #E5E5EA; } ")
+        tw_lay.addWidget(self.tabs, 1)
+        root.addWidget(tab_wrap, 1)
+
+        self._setup_tab_dashboard()
+        self._setup_tab_forma()
+        self._setup_tab_tms()
+        self._setup_tab_baru_ubah()
+        self._setup_tab_disabilitas()
+        self._setup_tab_narasi()
+        self._setup_tab_laporan()
+
+        self.statusBar().showMessage("Siap — seret berkas Sidalih ke jendela ini atau klik Pilih Berkas.")
+
+    def _build_header(self):
+        hdr = QFrame()
+        hdr.setObjectName("headerFrame")
+        hdr.setFixedHeight(52)
+        lay = QHBoxLayout(hdr)
+        lay.setContentsMargins(20, 0, 20, 0)
+
+        vlay = QVBoxLayout()
+        vlay.setSpacing(1)
+        t1 = QLabel("DASHBOARD PENGAWASAN & STUDIO ANALISIS PDPB (FORM A.DPB3)")
+        t1.setObjectName("headerTitle")
+        t2 = QLabel("Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una  ·  Divisi Pencegahan, Parmas & Humas")
+        t2.setObjectName("headerSubtitle")
+        vlay.addWidget(t1)
+        vlay.addWidget(t2)
+        lay.addLayout(vlay)
+        lay.addStretch()
+
+        # Badge + version
+        badge_col = QVBoxLayout()
+        badge_col.setSpacing(2)
+        badge_col.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
         self.lbl_audit_badge = QLabel("MENUNGGU BERKAS")
-        self.lbl_audit_badge.setStyleSheet("""
-            background-color: #64748B; color: #FFFFFF; font-weight: bold;
-            font-size: 11px; padding: 6px 14px; border-radius: 12px;
-        """)
-        h_layout.addWidget(self.lbl_audit_badge)
-        main_layout.addWidget(header)
+        self.lbl_audit_badge.setObjectName("badgeNeutral")
+        self.lbl_audit_badge.setAlignment(Qt.AlignCenter)
+        badge_col.addWidget(self.lbl_audit_badge)
 
-        # 2. Control Bar (File, Periode, Koreksi)
-        ctrl_bar = QFrame()
-        ctrl_bar.setObjectName("controlBar")
-        ctrl_layout = QHBoxLayout(ctrl_bar)
-        ctrl_layout.setContentsMargins(10, 6, 10, 6)
-        ctrl_layout.setSpacing(8)
+        ver = QLabel("PySide6 Edition · 2026")
+        ver.setObjectName("headerVersion")
+        ver.setAlignment(Qt.AlignRight)
+        badge_col.addWidget(ver)
+        lay.addLayout(badge_col)
 
-        ctrl_layout.addWidget(QLabel("<b>File Sidalih / Snapshot:</b>"))
+        return hdr
+
+    def _build_top_bar(self):
+        bar = QFrame()
+        bar.setObjectName("topBar")
+        bar.setFixedHeight(54)
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(16, 0, 16, 0)
+        lay.setSpacing(8)
+
+        # File
+        lbl_file = QLabel("Berkas:")
+        lbl_file.setStyleSheet("font-weight: 600; font-size: 12px; color: #6E6E73;")
+        lbl_file.setFixedWidth(44)
+        lay.addWidget(lbl_file)
+
         self.txt_file = QLineEdit()
         self.txt_file.setReadOnly(True)
-        self.txt_file.setPlaceholderText("Pilih berkas Sidalih (.mhtml / .html) atau Snapshot (.pdpb)...")
-        ctrl_layout.addWidget(self.txt_file, 4)
+        self.txt_file.setPlaceholderText("Pilih atau seret berkas Sidalih (.mhtml) / Snapshot (.pdpb)…")
+        self.txt_file.setFixedHeight(32)
+        lay.addWidget(self.txt_file, 4)
 
-        btn_browse = QPushButton("📁 Pilih Berkas...")
+        btn_browse = QPushButton("Pilih Berkas")
         btn_browse.setObjectName("btnPrimary")
+        btn_browse.setFixedHeight(32)
         btn_browse.clicked.connect(self.browse_file)
-        ctrl_layout.addWidget(btn_browse)
+        lay.addWidget(btn_browse)
 
-        ctrl_layout.addWidget(QLabel("<b>Periode:</b>"))
+        sep = QFrame()
+        sep.setFrameShape(QFrame.VLine)
+        sep.setStyleSheet("color: #D1D1D6;")
+        lay.addWidget(sep)
+
+        # Periode
+        lbl_per = QLabel("Periode:")
+        lbl_per.setStyleSheet("font-weight: 600; font-size: 12px; color: #6E6E73;")
+        lbl_per.setFixedWidth(52)
+        lay.addWidget(lbl_per)
+
         self.txt_periode = QLineEdit("Triwulan III Tahun 2026 (Bulan September 2026)")
-        ctrl_layout.addWidget(self.txt_periode, 3)
+        self.txt_periode.setFixedHeight(32)
+        lay.addWidget(self.txt_periode, 3)
 
-        btn_baseline = QPushButton("⚙️ Pemilih Awal...")
+        sep2 = QFrame()
+        sep2.setFrameShape(QFrame.VLine)
+        sep2.setStyleSheet("color: #D1D1D6;")
+        lay.addWidget(sep2)
+
+        # Action buttons
+        btn_baseline = QPushButton("Pemilih Awal")
+        btn_baseline.setFixedHeight(32)
         btn_baseline.clicked.connect(self.open_baseline_dialog)
-        ctrl_layout.addWidget(btn_baseline)
+        lay.addWidget(btn_baseline)
 
-        btn_snapshot = QPushButton("💾 Snapshot (.pdpb)...")
-        btn_snapshot.clicked.connect(self.save_snapshot_action)
-        ctrl_layout.addWidget(btn_snapshot)
+        btn_snap = QPushButton("Simpan Snapshot")
+        btn_snap.setFixedHeight(32)
+        btn_snap.clicked.connect(self.save_snapshot_action)
+        lay.addWidget(btn_snap)
 
-        btn_excel_export = QPushButton("📊 Ekspor Excel Lengkap")
-        btn_excel_export.setObjectName("btnSuccess")
-        btn_excel_export.clicked.connect(self.export_excel_action)
-        ctrl_layout.addWidget(btn_excel_export)
+        btn_excel = QPushButton("Ekspor Excel")
+        btn_excel.setObjectName("btnSuccess")
+        btn_excel.setFixedHeight(32)
+        btn_excel.clicked.connect(self.export_excel_action)
+        lay.addWidget(btn_excel)
 
-        main_layout.addWidget(ctrl_bar)
+        return bar
 
-        # 3. Modern KPI Metric Cards Container (6 Kartu)
-        cards_layout = QHBoxLayout()
-        cards_layout.setSpacing(8)
+    def _build_kpi_area(self):
+        area = QWidget()
+        area.setObjectName("kpiArea")
+        area.setFixedHeight(108)
+        lay = QHBoxLayout(area)
+        lay.setContentsMargins(16, 10, 16, 10)
+        lay.setSpacing(10)
 
-        self.kpi_aktif = ModernKPICardQt("Total Pemilih Aktif", "0", "Lk: 0 | Pr: 0 (0 TPS)", "#0F2C59")
-        self.kpi_baru = ModernKPICardQt("Pemilih Baru", "0", "Lk: 0 | Pr: 0", "#107C41")
-        self.kpi_tms = ModernKPICardQt("Pemilih TMS", "0", "Meninggal: 0 | Pindah: 0", "#C62828")
-        self.kpi_ubah = ModernKPICardQt("Ubah Elemen Data", "0", "Lk: 0 | Pr: 0", "#ED6C02")
-        self.kpi_audit = ModernKPICardQt("Rekonsiliasi BA KPU", "0", "Selisih: 0 Pemilih", "#1F497D")
-        self.kpi_dis = ModernKPICardQt("Pemilih Disabilitas", "0", "Prevalensi: 0.00%", "#6A1B9A")
+        self.kpi_aktif = ModernKPICardQt("Total Pemilih Aktif",  "—", "Lk: — | Pr: — | — TPS",        "#0F2C59")
+        self.kpi_baru  = ModernKPICardQt("Pemilih Baru",         "—", "Bersih: —",                     "#34C759")
+        self.kpi_tms   = ModernKPICardQt("Pemilih TMS",          "—", "Meninggal: — | Pindah: —",      "#FF3B30")
+        self.kpi_ubah  = ModernKPICardQt("Ubah Elemen Data",     "—", "Elemen Data Termutakhirkan",     "#FF9500")
+        self.kpi_audit = ModernKPICardQt("Rekonsiliasi BA–KPU",  "—", "BA: — vs Sidalih: —",           "#1F497D")
+        self.kpi_dis   = ModernKPICardQt("Pemilih Disabilitas",  "—", "Prevalensi: —",                 "#AF52DE")
 
-        cards_layout.addWidget(self.kpi_aktif)
-        cards_layout.addWidget(self.kpi_baru)
-        cards_layout.addWidget(self.kpi_tms)
-        cards_layout.addWidget(self.kpi_ubah)
-        cards_layout.addWidget(self.kpi_audit)
-        cards_layout.addWidget(self.kpi_dis)
-        main_layout.addLayout(cards_layout)
+        for card in [self.kpi_aktif, self.kpi_baru, self.kpi_tms,
+                     self.kpi_ubah, self.kpi_audit, self.kpi_dis]:
+            lay.addWidget(card)
 
-        # 4. Central Tab Navigation Widget
-        self.tabs = QTabWidget()
-        main_layout.addWidget(self.tabs, 1)
+        return area
 
-        self.setup_tab_dashboard()
-        self.setup_tab_ringkasan()
-        self.setup_tab_tms()
-        self.setup_tab_baru_ubah()
-        self.setup_tab_disabilitas()
-        self.setup_tab_narasi()
-        self.setup_tab_laporan()
-
-        # 5. Status Bar
-        self.statusBar().showMessage("Aplikasi siap. Silakan muat berkas Sidalih.")
-
-    # --------------------------------------------------------------------------
-    # TAB 1: DASHBOARD VISUALISASI
-    # --------------------------------------------------------------------------
-    def setup_tab_dashboard(self):
+    # ──────────────────────────────────────────────────────────────────────────
+    # TABS
+    # ──────────────────────────────────────────────────────────────────────────
+    def _setup_tab_dashboard(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(8)
 
-        # Toolbar Frame: Filter Slicer & Sudut Pandang
-        tb = QFrame()
-        tb.setObjectName("toolbarFrame")
-        tb_layout = QHBoxLayout(tb)
-        tb_layout.setContentsMargins(6, 4, 6, 4)
-        tb_layout.setSpacing(10)
+        # Toolbar (no visible box, just a flat row)
+        tb = QWidget()
+        tb.setStyleSheet("background: transparent;")
+        tb_lay = QHBoxLayout(tb)
+        tb_lay.setContentsMargins(0, 0, 0, 0)
+        tb_lay.setSpacing(8)
 
-        tb_layout.addWidget(QLabel("<b>📍 Filter Wilayah:</b>"))
-        self.combo_slicer = QComboBox()
-        self.combo_slicer.addItem("SEMUA KECAMATAN (KABUPATEN)")
-        for kec, _ in core.DEFAULT_KECAMATAN:
-            self.combo_slicer.addItem(kec)
-        self.combo_slicer.currentIndexChanged.connect(self.on_dashboard_param_changed)
-        tb_layout.addWidget(self.combo_slicer, 2)
+        lbl_view = QLabel("Tampilan:")
+        lbl_view.setStyleSheet("font-weight: 600; color: #6E6E73; font-size: 12px;")
+        tb_lay.addWidget(lbl_view)
 
-        tb_layout.addWidget(QLabel("<b>📊 Sudut Pandang:</b>"))
         self.combo_view = QComboBox()
         self.combo_view.addItems([
-            "1. Audit Selisih & Mutasi Pemilih",
-            "2. Disabilitas & Kepadatan TPS",
-            "3. Pemutakhiran Data & Demografi",
-            "4. Tren Pertumbuhan & Proyeksi Prediktif",
-            "5. Peringkat Volatilitas & Dinamika Wilayah"
+            "1 · Audit Selisih & Mutasi Pemilih",
+            "2 · Distribusi Disabilitas & Kepadatan TPS",
+            "3 · Pemutakhiran Data & Demografi",
+            "4 · Tren Pertumbuhan & Proyeksi Prediktif",
+            "5 · Peringkat Volatilitas & Dinamika Wilayah",
         ])
-        self.combo_view.currentIndexChanged.connect(self.on_dashboard_param_changed)
-        tb_layout.addWidget(self.combo_view, 3)
+        self.combo_view.currentIndexChanged.connect(self._render_dashboard_charts)
+        tb_lay.addWidget(self.combo_view, 3)
 
-        btn_guidance = QPushButton("📘 Panduan Volatilitas")
+        lbl_kec = QLabel("Wilayah:")
+        lbl_kec.setStyleSheet("font-weight: 600; color: #6E6E73; font-size: 12px;")
+        tb_lay.addWidget(lbl_kec)
+
+        self.combo_slicer = QComboBox()
+        self.combo_slicer.addItem("Semua Kecamatan (Kabupaten)")
+        for kec, _ in core.DEFAULT_KECAMATAN:
+            self.combo_slicer.addItem(kec)
+        self.combo_slicer.currentIndexChanged.connect(self._render_dashboard_charts)
+        tb_lay.addWidget(self.combo_slicer, 2)
+
+        tb_lay.addStretch()
+
+        btn_guidance = QPushButton("Panduan Volatilitas")
+        btn_guidance.setFixedHeight(30)
         btn_guidance.clicked.connect(self.show_volatility_guidance_dialog)
-        tb_layout.addWidget(btn_guidance)
+        tb_lay.addWidget(btn_guidance)
 
-        btn_save_png = QPushButton("📷 Simpan Gambar (.png)")
-        btn_save_png.clicked.connect(self.export_dashboard_png)
-        tb_layout.addWidget(btn_save_png)
+        btn_png = QPushButton("Simpan Gambar")
+        btn_png.setObjectName("btnFlat")
+        btn_png.setFixedHeight(30)
+        btn_png.clicked.connect(self.export_dashboard_png)
+        tb_lay.addWidget(btn_png)
 
-        layout.addWidget(tb)
+        lay.addWidget(tb)
 
-        # Matplotlib Qt Canvas
-        self.fig, self.axes = plt.subplots(2, 2, figsize=(11, 6.5))
+        # Matplotlib canvas
+        self.fig, self.axes = plt.subplots(2, 2, figsize=(12, 6.5))
         self.fig.patch.set_facecolor('#FFFFFF')
         self.canvas_dash = FigureCanvas(self.fig)
-        layout.addWidget(self.canvas_dash, 1)
+        self.canvas_dash.setStyleSheet("background: #FFFFFF; border-radius: 8px;")
+        lay.addWidget(self.canvas_dash, 1)
 
-        self.tabs.addTab(w, "📊 Dashboard Visualisasi")
+        self.tabs.addTab(w, "Dashboard")
 
-    # --------------------------------------------------------------------------
-    # TAB 2: RINGKASAN & FORM A.DPB3
-    # --------------------------------------------------------------------------
-    def setup_tab_ringkasan(self):
+    def _setup_tab_forma(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
 
         self.table_forma = QTableWidget()
-        cols = [
-            "No", "Nama Kecamatan", "Pemilih Awal (C3)", "Total TMS", "Total Baru",
-            "Hasil BA (3-4+5)", "Sidalih KPU", "Selisih (+/-)", "Jumlah TPS", "Disabilitas"
-        ]
-        self.table_forma.setColumnCount(len(cols))
-        self.table_forma.setHorizontalHeaderLabels(cols)
-        self.table_forma.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table_forma.setColumnCount(10)
+        self.table_forma.setHorizontalHeaderLabels([
+            "No", "Kecamatan", "Pemilih Awal (C3)", "Total TMS", "Total Baru",
+            "Hasil BA (C3-TMS+Baru)", "Sidalih KPU", "Selisih", "Jml TPS", "Disabilitas"
+        ])
+        self.table_forma.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table_forma.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table_forma.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table_forma.setAlternatingRowColors(True)
-        layout.addWidget(self.table_forma)
+        self.table_forma.verticalHeader().setVisible(False)
+        self.table_forma.setShowGrid(False)
+        lay.addWidget(self.table_forma)
 
-        self.tabs.addTab(w, "📋 Ringkasan & Form A.DPB3")
+        self.tabs.addTab(w, "Form A.DPB3")
 
-    # --------------------------------------------------------------------------
-    # TAB 3: RINCIAN PEMILIH TMS
-    # --------------------------------------------------------------------------
-    def setup_tab_tms(self):
+    def _setup_tab_tms(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
 
         self.table_tms = QTableWidget()
-        cols = [
-            "No", "Wilayah / Kecamatan", "Meninggal", "Ganda", "Dibawah Umur",
-            "Pindah Domisili", "WNA", "TNI", "Polri", "TPS Tidak Sesuai", "Total TMS"
-        ]
-        self.table_tms.setColumnCount(len(cols))
-        self.table_tms.setHorizontalHeaderLabels(cols)
-        self.table_tms.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table_tms.setColumnCount(11)
+        self.table_tms.setHorizontalHeaderLabels([
+            "No", "Kecamatan", "Meninggal", "Ganda", "Di Bawah Umur",
+            "Pindah Domisili", "WNA", "TNI", "Polri", "TPS Tdk Sesuai", "Total TMS"
+        ])
+        self.table_tms.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table_tms.setAlternatingRowColors(True)
-        layout.addWidget(self.table_tms)
+        self.table_tms.verticalHeader().setVisible(False)
+        self.table_tms.setShowGrid(False)
+        lay.addWidget(self.table_tms)
 
-        self.tabs.addTab(w, "❌ Rincian Pemilih TMS")
+        self.tabs.addTab(w, "TMS")
 
-    # --------------------------------------------------------------------------
-    # TAB 4: PEMILIH BARU & UBAH DATA
-    # --------------------------------------------------------------------------
-    def setup_tab_baru_ubah(self):
+    def _setup_tab_baru_ubah(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
 
         self.table_baru = QTableWidget()
-        cols = ["No", "Wilayah / Kecamatan", "Baru Lk", "Baru Pr", "Total Baru", "Ubah Lk", "Ubah Pr", "Total Ubah"]
-        self.table_baru.setColumnCount(len(cols))
-        self.table_baru.setHorizontalHeaderLabels(cols)
-        self.table_baru.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table_baru.setColumnCount(8)
+        self.table_baru.setHorizontalHeaderLabels([
+            "No", "Kecamatan", "Baru Lk", "Baru Pr", "Total Baru", "Ubah Lk", "Ubah Pr", "Total Ubah"
+        ])
+        self.table_baru.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table_baru.setAlternatingRowColors(True)
-        layout.addWidget(self.table_baru)
+        self.table_baru.verticalHeader().setVisible(False)
+        self.table_baru.setShowGrid(False)
+        lay.addWidget(self.table_baru)
 
-        self.tabs.addTab(w, "➕ Baru & Ubah Data")
+        self.tabs.addTab(w, "Baru & Ubah")
 
-    # --------------------------------------------------------------------------
-    # TAB 5: RAGAM DISABILITAS
-    # --------------------------------------------------------------------------
-    def setup_tab_disabilitas(self):
+    def _setup_tab_disabilitas(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
 
         self.table_dis = QTableWidget()
-        cols = ["No", "Wilayah / Kecamatan", "Fisik", "Intelektual", "Mental", "Wicara", "Rungu", "Netra", "Total Disabilitas"]
-        self.table_dis.setColumnCount(len(cols))
-        self.table_dis.setHorizontalHeaderLabels(cols)
-        self.table_dis.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table_dis.setColumnCount(9)
+        self.table_dis.setHorizontalHeaderLabels([
+            "No", "Kecamatan", "Fisik", "Intelektual", "Mental", "Wicara", "Rungu", "Netra", "Total"
+        ])
+        self.table_dis.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table_dis.setAlternatingRowColors(True)
-        layout.addWidget(self.table_dis)
+        self.table_dis.verticalHeader().setVisible(False)
+        self.table_dis.setShowGrid(False)
+        lay.addWidget(self.table_dis)
 
-        self.tabs.addTab(w, "♿ Ragam Disabilitas")
+        self.tabs.addTab(w, "Disabilitas")
 
-    # --------------------------------------------------------------------------
-    # TAB 6: SARAN PERBAIKAN
-    # --------------------------------------------------------------------------
-    def setup_tab_narasi(self):
+    def _setup_tab_narasi(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(8)
 
-        top_f = QHBoxLayout()
-        top_f.addWidget(QLabel("<b>Draf Saran Perbaikan / Catatan Pengawasan Bawaslu (Dapat Disalin):</b>"))
-        top_f.addStretch()
-        btn_copy = QPushButton("📋 Salin Teks ke Clipboard")
+        hdr_row = QHBoxLayout()
+        lbl = QLabel("Saran Perbaikan & Catatan Pengawasan")
+        lbl.setStyleSheet("font-weight: 600; font-size: 13px;")
+        hdr_row.addWidget(lbl)
+        hdr_row.addStretch()
+        btn_copy = QPushButton("Salin ke Clipboard")
+        btn_copy.setFixedHeight(30)
         btn_copy.clicked.connect(self.copy_narasi_action)
-        top_f.addWidget(btn_copy)
-        layout.addLayout(top_f)
+        hdr_row.addWidget(btn_copy)
+        lay.addLayout(hdr_row)
 
         self.txt_narasi = QTextEdit()
         self.txt_narasi.setReadOnly(True)
-        layout.addWidget(self.txt_narasi)
+        lay.addWidget(self.txt_narasi, 1)
 
-        self.tabs.addTab(w, "📝 Narasi Saran Perbaikan")
+        self.tabs.addTab(w, "Saran")
 
-    # --------------------------------------------------------------------------
-    # TAB 7: LAPORAN ANALISIS EKSEKUTIF
-    # --------------------------------------------------------------------------
-    def setup_tab_laporan(self):
+    def _setup_tab_laporan(self):
         w = QWidget()
-        layout = QVBoxLayout(w)
-        layout.setContentsMargins(8, 8, 8, 8)
+        w.setStyleSheet("background: #FFFFFF;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(8)
 
-        # Baris Opsi Konteks Pengawasan (Toggle Mode) & Action Buttons
-        opt_f = QFrame()
-        opt_f.setObjectName("controlBar")
-        opt_layout = QHBoxLayout(opt_f)
-        opt_layout.setContentsMargins(8, 6, 8, 6)
-        opt_layout.setSpacing(8)
+        # Option bar
+        opt_row = QHBoxLayout()
 
-        opt_layout.addWidget(QLabel("<b>⚙️ Konteks Pengawasan:</b>"))
+        lbl_mode = QLabel("Konteks:")
+        lbl_mode.setStyleSheet("font-weight: 600; color: #6E6E73; font-size: 12px;")
+        opt_row.addWidget(lbl_mode)
+
         self.combo_mode_tahapan = QComboBox()
         self.combo_mode_tahapan.addItems([
             "Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kab)",
-            "Tahapan Pemilihan (Melibatkan Panwaslu Kecamatan)"
+            "Tahapan Pemilihan (Melibatkan Panwaslu Kecamatan)",
         ])
-        self.combo_mode_tahapan.currentIndexChanged.connect(self.render_laporan_eksekutif)
-        opt_layout.addWidget(self.combo_mode_tahapan, 3)
+        self.combo_mode_tahapan.currentIndexChanged.connect(self._render_laporan_eksekutif)
+        opt_row.addWidget(self.combo_mode_tahapan, 3)
 
-        btn_pdf = QPushButton("📑 Ekspor PDF Eksekutif (+Diagram)")
+        opt_row.addStretch()
+
+        btn_pdf = QPushButton("Ekspor PDF")
         btn_pdf.setObjectName("btnExport")
+        btn_pdf.setFixedHeight(30)
         btn_pdf.clicked.connect(self.export_pdf_action)
-        opt_layout.addWidget(btn_pdf)
+        opt_row.addWidget(btn_pdf)
 
-        btn_docx = QPushButton("📄 Ekspor Word (.docx)")
+        btn_docx = QPushButton("Ekspor Word")
         btn_docx.setObjectName("btnExport")
+        btn_docx.setFixedHeight(30)
         btn_docx.clicked.connect(self.export_docx_action)
-        opt_layout.addWidget(btn_docx)
+        opt_row.addWidget(btn_docx)
 
-        btn_copy_lap = QPushButton("📋 Salin Laporan")
+        btn_copy_lap = QPushButton("Salin")
+        btn_copy_lap.setFixedHeight(30)
         btn_copy_lap.clicked.connect(self.copy_laporan_action)
-        opt_layout.addWidget(btn_copy_lap)
+        opt_row.addWidget(btn_copy_lap)
 
-        layout.addWidget(opt_f)
+        lay.addLayout(opt_row)
 
         self.txt_laporan = QTextEdit()
         self.txt_laporan.setReadOnly(True)
-        layout.addWidget(self.txt_laporan, 1)
+        lay.addWidget(self.txt_laporan, 1)
 
-        self.tabs.addTab(w, "🏛️ Laporan Analisis Eksekutif")
+        self.tabs.addTab(w, "Laporan Eksekutif")
 
-    # --------------------------------------------------------------------------
-    # DRAG & DROP & FILE HANDLING
-    # --------------------------------------------------------------------------
+    # ──────────────────────────────────────────────────────────────────────────
+    # DRAG & DROP
+    # ──────────────────────────────────────────────────────────────────────────
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
             urls = event.mimeData().urls()
@@ -832,21 +958,23 @@ class MainWindowPDPB(QMainWindow):
             fn = url.toLocalFile()
             if fn.lower().endswith(('.mhtml', '.html', '.pdpb', '.json')):
                 if fn.lower().endswith(('.pdpb', '.json')):
-                    self.load_snapshot_file(fn)
+                    self._load_snapshot_file(fn)
                 else:
-                    self.load_sidalih_file(fn)
+                    self._load_sidalih_file(fn)
                 break
 
+    # ──────────────────────────────────────────────────────────────────────────
+    # FILE HANDLING
+    # ──────────────────────────────────────────────────────────────────────────
     def autoload_initial_file(self):
-        """Mendeteksi dan memuat otomatis berkas MHTML / Snapshot di folder kerja."""
         files = [f for f in os.listdir('.') if f.lower().endswith(('.mhtml', '.html', '.pdpb'))]
         if files:
             files.sort(key=lambda x: os.path.getmtime(x), reverse=True)
             chosen = os.path.abspath(files[0])
             if chosen.lower().endswith('.pdpb'):
-                self.load_snapshot_file(chosen)
+                self._load_snapshot_file(chosen)
             else:
-                self.load_sidalih_file(chosen)
+                self._load_sidalih_file(chosen)
 
     def browse_file(self):
         fn, _ = QFileDialog.getOpenFileName(
@@ -855,35 +983,46 @@ class MainWindowPDPB(QMainWindow):
         )
         if fn:
             if fn.lower().endswith(('.pdpb', '.json')):
-                self.load_snapshot_file(fn)
+                self._load_snapshot_file(fn)
             else:
-                self.load_sidalih_file(fn)
+                self._load_sidalih_file(fn)
 
-    def load_snapshot_file(self, fn):
-        """Memuat berkas snapshot revisi (.pdpb / .json) ke dalam aplikasi."""
+    def _load_sidalih_file(self, file_path):
+        """Memuat berkas MHTML Sidalih menggunakan core engine."""
+        try:
+            self.current_file = file_path
+            self.txt_file.setText(os.path.basename(file_path))
+            meta, tables_raw = core.parse_sidalih_file(file_path)
+            self.parsed_metadata = meta
+            # Use core's extract function — returns {'aktif':..., 'tms':..., 'baru_ubah':..., 'disabilitas':...}
+            self.extracted_data = core.extract_sidalih_tables(tables_raw)
+            self._recalculate_and_refresh()
+            self.statusBar().showMessage(f"Berhasil memuat: {os.path.basename(file_path)}", 6000)
+        except Exception as e:
+            QMessageBox.critical(self, "Error Membaca Berkas", f"Gagal membaca berkas Sidalih:\n{e}")
+
+    def _load_snapshot_file(self, fn):
+        """Memuat berkas snapshot revisi (.pdpb / .json)."""
         try:
             with open(fn, 'r', encoding='utf-8') as f:
-                snapshot = json.load(f)
+                snap = json.load(f)
 
             self.current_file = fn
             self.txt_file.setText(os.path.basename(fn))
-            self.extracted_data = snapshot.get('extracted_data', {})
-            self.pemilih_awal_dict = snapshot.get('pemilih_awal_dict', {kec: val for kec, val in core.DEFAULT_KECAMATAN})
-            periode = snapshot.get('periode', '')
+            self.extracted_data    = snap.get('extracted_data', {})
+            self.pemilih_awal_dict = snap.get('pemilih_awal_dict', {kec: val for kec, val in core.DEFAULT_KECAMATAN})
+            periode = snap.get('periode', '')
             if periode:
                 self.txt_periode.setText(periode)
 
-            self.recalculate_all_and_refresh()
-            self.statusBar().showMessage(f"Berhasil memuat Snapshot: {os.path.basename(fn)}", 5000)
-            QMessageBox.information(
-                self, "Sukses",
-                f"Snapshot berhasil dimuat:\n{os.path.basename(fn)}\nTotal data: {len(self.extracted_data.get('aktif', {}))} Kecamatan."
-            )
+            self._recalculate_and_refresh()
+            self.statusBar().showMessage(f"Berhasil memuat Snapshot: {os.path.basename(fn)}", 6000)
+            QMessageBox.information(self, "Snapshot Dimuat",
+                f"Snapshot berhasil dimuat:\n{os.path.basename(fn)}\nData: {len(self.extracted_data.get('aktif', {}))} Kecamatan.")
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Gagal membaca berkas snapshot PDPB:\n{e}")
 
     def save_snapshot_action(self):
-        """Menyimpan data saat ini ke berkas snapshot mandiri (.pdpb)."""
         if not self.extracted_data:
             QMessageBox.warning(self, "Peringatan", "Belum ada data untuk disimpan sebagai snapshot!")
             return
@@ -892,16 +1031,13 @@ class MainWindowPDPB(QMainWindow):
         safe_p = "".join(c if c.isalnum() else "_" for c in periode_str.split('(')[0].strip())
         default_name = f"PDPB_Snapshot_{safe_p}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdpb"
 
-        fn, _ = QFileDialog.getSaveFileName(
-            self, "Simpan Snapshot Berkas Revisi PDPB", default_name,
-            "Snapshot PDPB Bawaslu (*.pdpb);;File JSON (*.json);;Semua File (*.*)"
-        )
+        fn, _ = QFileDialog.getSaveFileName(self, "Simpan Snapshot PDPB", default_name,
+            "Snapshot PDPB (*.pdpb);;JSON (*.json);;Semua File (*.*)")
         if not fn:
             return
 
-        snapshot = {
-            "version": "2.0",
-            "type": "PDPB_REVISION_SNAPSHOT",
+        snap = {
+            "version": "2.0", "type": "PDPB_REVISION_SNAPSHOT",
             "timestamp": datetime.now().isoformat(),
             "periode": periode_str,
             "label": f"Snapshot Pengawasan PDPB {periode_str.split('(')[0].strip()}",
@@ -909,581 +1045,545 @@ class MainWindowPDPB(QMainWindow):
             "pemilih_awal_dict": self.pemilih_awal_dict,
             "extracted_data": self.extracted_data,
             "correction_history": [],
-            "audit_note": f"Snapshot PDPB diekspor melalui Aplikasi PySide6 pada {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}"
+            "audit_note": f"Diekspor via PySide6 App pada {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}"
         }
         try:
             with open(fn, 'w', encoding='utf-8') as f:
-                json.dump(snapshot, f, indent=2, ensure_ascii=False)
-
-            QMessageBox.information(
-                self, "Sukses",
-                f"Snapshot berkas PDPB berhasil disimpan ke:\n{fn}\n\nBerkas ini dapat dibuka kembali kapan saja secara mandiri tanpa memerlukan akses portal web Sidalih."
-            )
-            self.statusBar().showMessage(f"Snapshot tersimpan: {os.path.basename(fn)}", 5000)
+                json.dump(snap, f, indent=2, ensure_ascii=False)
+            QMessageBox.information(self, "Sukses",
+                f"Snapshot berhasil disimpan:\n{fn}\n\nBerkas ini dapat dibuka kembali secara mandiri tanpa Sidalih.")
+            self.statusBar().showMessage(f"Snapshot tersimpan: {os.path.basename(fn)}", 6000)
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Gagal menyimpan berkas snapshot:\n{e}")
+            QMessageBox.critical(self, "Error", f"Gagal menyimpan snapshot:\n{e}")
 
+    # ──────────────────────────────────────────────────────────────────────────
+    # DIALOGS
+    # ──────────────────────────────────────────────────────────────────────────
     def open_baseline_dialog(self):
-        """Membuka dialog pengaturan Pemilih Awal (TW2 / C3)."""
         dlg = BaselineEditorDialog(self.pemilih_awal_dict, self)
         if dlg.exec():
             self.pemilih_awal_dict = dlg.updated_dict
-            self.recalculate_all_and_refresh()
-            self.statusBar().showMessage("Angka Pemilih Awal diperbarui & direkonsiliasi ulang.", 5000)
-            QMessageBox.information(
-                self, "Berhasil",
-                "Angka baseline Pemilih Awal berhasil diperbarui!\nSeluruh kartu metrik, rekonsiliasi Form A, dan laporan telah dihitung ulang."
-            )
+            self._recalculate_and_refresh()
+            self.statusBar().showMessage("Angka Pemilih Awal diperbarui & direkonsiliasi ulang.", 6000)
 
     def show_volatility_guidance_dialog(self):
-        """Menampilkan dialog modal panduan instrumen volatilitas dan 4-kuadran."""
         dlg = VolatilityGuidanceDialog(self)
         dlg.exec()
 
-    def load_sidalih_file(self, file_path):
-        try:
-            self.current_file = file_path
-            self.txt_file.setText(os.path.basename(file_path))
-            meta, tables = core.parse_sidalih_file(file_path)
-            self.parsed_metadata = meta
+    def is_non_tahapan_mode(self):
+        if hasattr(self, 'combo_mode_tahapan'):
+            return "Non-Tahapan" in self.combo_mode_tahapan.currentText()
+        return True
 
-            # Extract per kec
-            tbl_wil, tbl_tms, tbl_baru, tbl_dis = tables
-            extracted = {'aktif': {}, 'tms': {}, 'baru': {}, 'disabilitas': {}}
-
-            for r in tbl_wil[1:-1]:
-                extracted['aktif'][r[0]] = {'tps': int(r[1]), 'lk': int(r[2]), 'pr': int(r[3]), 'total': int(r[4])}
-            for r in tbl_tms[1:]:
-                extracted['tms'][r[0]] = [int(x) for x in r[1:]]
-            for r in tbl_baru[1:]:
-                extracted['baru'][r[0]] = [int(x) for x in r[1:]]
-            for r in tbl_dis[1:]:
-                extracted['disabilitas'][r[0]] = [int(x) for x in r[1:]]
-
-            self.extracted_data = extracted
-            self.recalculate_all_and_refresh()
-            self.statusBar().showMessage(f"Berhasil memuat berkas: {os.path.basename(file_path)}", 5000)
-
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Gagal membaca berkas Sidalih:\n{e}")
-
-    def recalculate_all_and_refresh(self):
-        """Menjalankan kalkulasi rekonsiliasi dan merender seluruh kartu KPI, tabel, grafik, dan laporan."""
+    # ──────────────────────────────────────────────────────────────────────────
+    # CORE: RECALCULATE & REFRESH
+    # ──────────────────────────────────────────────────────────────────────────
+    def _recalculate_and_refresh(self):
+        """Rebuild summary_stats yang kompatibel dengan core engine draw methods."""
         ext = self.extracted_data
         if not ext:
             return
 
-        tot_c3 = sum(self.pemilih_awal_dict.values())
-        tot_kpu = sum(d.get('total', 0) for d in ext['aktif'].values())
-        tot_lk = sum(d.get('lk', 0) for d in ext['aktif'].values())
-        tot_pr = sum(d.get('pr', 0) for d in ext['aktif'].values())
-        tot_tps = sum(d.get('tps', 0) for d in ext['aktif'].values())
+        aktif      = ext.get('aktif', {})
+        tms_data   = ext.get('tms', {})
+        baru_data  = ext.get('baru_ubah', {}) or ext.get('baru', {})
+        dis_data   = ext.get('disabilitas', {})
 
-        tot_tms = sum(v[8] for v in ext['tms'].values()) if ext.get('tms') else 0
-        tot_baru = sum(v[4] for v in ext['baru'].values()) if ext.get('baru') else 0
-        tot_ubah = sum(v[5] for v in ext['baru'].values()) if ext.get('baru') else 0
+        tot_kpu = sum(d.get('total', 0) for d in aktif.values())
+        tot_lk  = sum(d.get('lk', 0)    for d in aktif.values())
+        tot_pr  = sum(d.get('pr', 0)    for d in aktif.values())
+        tot_tps = sum(d.get('tps', 0)   for d in aktif.values())
+        tot_c3  = sum(self.pemilih_awal_dict.values())
+
+        # TMS totals
+        tot_tms      = 0
+        tot_meninggal = 0
+        tot_ganda     = 0
+        tot_pindah    = 0
+        tot_tms_cats  = [0] * 9
+
+        for v in tms_data.values():
+            row = v if isinstance(v, list) else []
+            while len(row) < 9:
+                row.append(0)
+            tot_meninggal += row[0]; tot_ganda += row[1]; tot_pindah += row[3]
+            tot_tms_sum = sum(row[:8])
+            tot_tms += tot_tms_sum
+            for i in range(9):
+                tot_tms_cats[i] += row[i]
+
+        # Baru & Ubah
+        tot_baru    = 0; tot_baru_lk = 0; tot_baru_pr = 0
+        tot_ubah    = 0; tot_ubah_lk = 0; tot_ubah_pr = 0
+
+        def _get_baru_row(row):
+            """Normalize baru row — both dict-based (baru_ubah) and list-based (baru)."""
+            if isinstance(row, dict):
+                return (row.get('baru_lk', 0), row.get('baru_pr', 0),
+                        row.get('ubah_lk', 0), row.get('ubah_pr', 0),
+                        row.get('total_baru', 0), row.get('total_ubah', 0))
+            elif isinstance(row, list):
+                while len(row) < 6: row.append(0)
+                return row[0], row[1], row[2], row[3], row[4], row[5]
+            return 0, 0, 0, 0, 0, 0
+
+        for v in baru_data.values():
+            blk, bpr, ulk, upr, tb, tu = _get_baru_row(v)
+            tot_baru_lk += blk; tot_baru_pr += bpr
+            tot_ubah_lk += ulk; tot_ubah_pr += upr
+            tot_baru += tb; tot_ubah += tu
 
         tot_hasil = tot_c3 - tot_tms + tot_baru
-        tot_diff = tot_kpu - tot_hasil
+        tot_diff  = tot_kpu - tot_hasil
 
-        tot_meninggal = sum(v[0] for v in ext['tms'].values()) if ext.get('tms') else 0
-        tot_ganda = sum(v[1] for v in ext['tms'].values()) if ext.get('tms') else 0
-        tot_pindah = sum(v[3] for v in ext['tms'].values()) if ext.get('tms') else 0
-
+        # Disabilitas
         tot_dis_cats = [0] * 7
-        for v in ext['disabilitas'].values():
-            for i in range(min(6, len(v))):
-                tot_dis_cats[i] += v[i]
-        tot_disabilitas = sum(tot_dis_cats[:6])
-        tot_dis_cats[6] = tot_disabilitas
+        for v in dis_data.values():
+            row = v if isinstance(v, list) else []
+            for i in range(min(6, len(row))):
+                tot_dis_cats[i] += row[i]
+        tot_dis_cats[6] = sum(tot_dis_cats[:6])
+        tot_disabilitas = tot_dis_cats[6]
 
-        # Per Kec summary
-        per_kec = {}
+        # Per-kec (kompatibel dengan core draw_view_* yang menggunakan net_growth, tms_list, dsb)
+        kec_names   = []
+        per_kec     = {}
         discrepancies = []
-        for kec, _ in core.DEFAULT_KECAMATAN:
-            c3 = self.pemilih_awal_dict.get(kec, 0)
-            a = ext['aktif'].get(kec, {})
-            kpu = a.get('total', 0)
-            t_row = ext['tms'].get(kec, [0]*9)
-            b_row = ext['baru'].get(kec, [0]*6)
-            d_row = ext['disabilitas'].get(kec, [0]*6)
 
-            tms_sum = t_row[8] if len(t_row) > 8 else sum(t_row[:8])
-            baru = b_row[4] if len(b_row) > 4 else sum(b_row[:2])
-            ubah = b_row[5] if len(b_row) > 5 else sum(b_row[2:4])
-            diff = kpu - (c3 - tms_sum + baru)
+        for kec, _ in core.DEFAULT_KECAMATAN:
+            kec_names.append(kec)
+            c3  = self.pemilih_awal_dict.get(kec, 0)
+            a   = aktif.get(kec, {})
+            kpu = a.get('total', 0)
+
+            # TMS
+            t_row = tms_data.get(kec, [])
+            if isinstance(t_row, list):
+                while len(t_row) < 9: t_row.append(0)
+                tms_sum = sum(t_row[:8])
+            else:
+                t_row = [0]*9; tms_sum = 0
+
+            # Baru
+            b_raw = baru_data.get(kec, {})
+            blk, bpr, ulk, upr, baru_val, ubah_val = _get_baru_row(b_raw)
+
+            # Disabilitas
+            d_row = dis_data.get(kec, [])
+            if not isinstance(d_row, list): d_row = []
+            while len(d_row) < 7: d_row.append(0)
+            if len(d_row) == 6: d_row.append(sum(d_row[:6]))
+
+            hasil_form_a = c3 - tms_sum + baru_val
+            diff = kpu - hasil_form_a
 
             per_kec[kec] = {
-                'c3': c3, 'total_kpu': kpu, 'tms_sum': tms_sum, 'total_baru': baru,
-                'total_ubah': ubah, 'diff': diff, 'tps': a.get('tps', 0),
-                'lk': a.get('lk', 0), 'pr': a.get('pr', 0), 'dis_list': d_row + [sum(d_row)]
+                'c3': c3, 'tms_list': t_row, 'tms_sum': tms_sum,
+                'baru_lk': blk, 'baru_pr': bpr, 'total_baru': baru_val,
+                'ubah_lk': ulk, 'ubah_pr': upr, 'total_ubah': ubah_val,
+                'hasil_form_a': hasil_form_a,
+                'total_kpu': kpu, 'tps': a.get('tps', 0),
+                'lk': a.get('lk', 0), 'pr': a.get('pr', 0),
+                'diff': diff, 'dis_list': d_row,
+                'net_growth': baru_val - tms_sum,
             }
             if diff != 0:
-                discrepancies.append((kec, diff, c3, kpu, tms_sum, baru))
+                discrepancies.append((kec, diff, c3, kpu, tms_sum, baru_val))
 
         self.summary_stats = {
             'tot_c3': tot_c3, 'tot_kpu': tot_kpu, 'tot_lk': tot_lk, 'tot_pr': tot_pr,
-            'tot_tms': tot_tms, 'tot_baru': tot_baru, 'tot_ubah': tot_ubah,
+            'tot_tms': tot_tms, 'tot_baru': tot_baru, 'tot_baru_lk': tot_baru_lk, 'tot_baru_pr': tot_baru_pr,
+            'tot_ubah': tot_ubah, 'tot_ubah_lk': tot_ubah_lk, 'tot_ubah_pr': tot_ubah_pr,
             'tot_hasil': tot_hasil, 'tot_diff': tot_diff, 'tot_tps': tot_tps,
             'tot_meninggal': tot_meninggal, 'tot_ganda': tot_ganda, 'tot_pindah': tot_pindah,
-            'tot_dis_cats': tot_dis_cats, 'discrepancies': discrepancies,
-            'per_kec': per_kec, 'kec_names': [k for k, _ in core.DEFAULT_KECAMATAN]
+            'tot_tms_cats': tot_tms_cats, 'tot_dis_cats': tot_dis_cats,
+            'discrepancies': discrepancies,
+            'per_kec': per_kec, 'kec_names': kec_names,
         }
 
-        # Update Badges & Cards
+        # Update badge
         if tot_diff == 0:
-            self.lbl_audit_badge.setText("SINKRON 100% (KLOP)")
-            self.lbl_audit_badge.setStyleSheet("""
-                background-color: #107C41; color: #FFFFFF; font-weight: bold;
-                font-size: 11px; padding: 6px 14px; border-radius: 12px;
-            """)
+            self.lbl_audit_badge.setText("SINKRON 100% ✓")
+            self.lbl_audit_badge.setObjectName("badgeSuccess")
         else:
-            self.lbl_audit_badge.setText(f"SELISIH {tot_diff:+d} PEMILIH")
-            self.lbl_audit_badge.setStyleSheet("""
-                background-color: #C62828; color: #FFFFFF; font-weight: bold;
-                font-size: 11px; padding: 6px 14px; border-radius: 12px;
-            """)
+            self.lbl_audit_badge.setText(f"SELISIH {tot_diff:+d}")
+            self.lbl_audit_badge.setObjectName("badgeDanger")
+        self.lbl_audit_badge.style().unpolish(self.lbl_audit_badge)
+        self.lbl_audit_badge.style().polish(self.lbl_audit_badge)
 
-        self.kpi_aktif.update_metrics(f"{tot_kpu:,}", f"Lk: {tot_lk:,} | Pr: {tot_pr:,} ({tot_tps:,} TPS)")
-        self.kpi_baru.update_metrics(f"{tot_baru:,}", f"Perubahan Bersih: {tot_baru - tot_tms:+d}")
+        # Update KPI cards
+        self.kpi_aktif.update_metrics(f"{tot_kpu:,}", f"Lk: {tot_lk:,} | Pr: {tot_pr:,} | {tot_tps:,} TPS")
+        self.kpi_baru.update_metrics(f"{tot_baru:,}", f"Bersih: {tot_baru - tot_tms:+,d}")
         self.kpi_tms.update_metrics(f"{tot_tms:,}", f"Meninggal: {tot_meninggal:,} | Pindah: {tot_pindah:,}")
         self.kpi_ubah.update_metrics(f"{tot_ubah:,}", "Elemen Data Termutakhirkan")
         audit_str = "SINKRON 100%" if tot_diff == 0 else f"{tot_diff:+d} Pemilih"
-        self.kpi_audit.update_metrics(audit_str, f"BA: {tot_hasil:,} vs Sidalih: {tot_kpu:,}")
-        dis_prev = (tot_disabilitas / max(1, tot_kpu)) * 100
-        self.kpi_dis.update_metrics(f"{tot_disabilitas:,}", f"Prevalensi: {dis_prev:.2f}% Total Pemilih")
+        self.kpi_audit.update_metrics(audit_str, f"BA: {tot_hasil:,} vs KPU: {tot_kpu:,}")
+        dis_pct = (tot_disabilitas / max(1, tot_kpu)) * 100
+        self.kpi_dis.update_metrics(f"{tot_disabilitas:,}", f"Prevalensi: {dis_pct:.2f}%")
 
-        # Populate Tables & Views
-        self.populate_tables()
-        self.render_dashboard_charts()
-        self.render_narasi_saran()
-        self.render_laporan_eksekutif()
+        # Refresh views
+        self._populate_tables()
+        self._render_dashboard_charts()
+        self._render_narasi_saran()
+        self._render_laporan_eksekutif()
 
-    def populate_tables(self):
-        """Mengisi data ke dalam seluruh QTableWidget."""
+    # ──────────────────────────────────────────────────────────────────────────
+    # TABLES
+    # ──────────────────────────────────────────────────────────────────────────
+    def _populate_tables(self):
+        pk  = self.summary_stats['per_kec']
         ext = self.extracted_data
-        pk = self.summary_stats['per_kec']
+        baru_data = ext.get('baru_ubah', {}) or ext.get('baru', {})
+        tms_data  = ext.get('tms', {})
+        dis_data  = ext.get('disabilitas', {})
+
+        def _cell(txt, align=Qt.AlignRight | Qt.AlignVCenter):
+            item = QTableWidgetItem(str(txt))
+            item.setTextAlignment(align)
+            item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+            return item
 
         # 1. Form A
         self.table_forma.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for r_i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-            kd = pk[kec]
+        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            d = pk[kec]
             vals = [
-                str(r_i + 1), kec, f"{kd['c3']:,}", f"{kd['tms_sum']:,}", f"{kd['total_baru']:,}",
-                f"{kd['c3'] - kd['tms_sum'] + kd['total_baru']:,}", f"{kd['total_kpu']:,}",
-                f"{kd['diff']:+d}" if kd['diff'] != 0 else "0", str(kd['tps']), f"{kd['dis_list'][6]:,}"
+                str(ri + 1), kec,
+                f"{d['c3']:,}", f"{d['tms_sum']:,}", f"{d['total_baru']:,}",
+                f"{d['hasil_form_a']:,}", f"{d['total_kpu']:,}",
+                f"{d['diff']:+d}" if d['diff'] != 0 else "0",
+                str(d['tps']), f"{d['dis_list'][6]:,}" if len(d['dis_list']) > 6 else "0"
             ]
-            for c_i, v in enumerate(vals):
-                item = QTableWidgetItem(v)
-                if c_i in [0, 8]:
-                    item.setTextAlignment(Qt.AlignCenter)
-                elif c_i == 1:
-                    item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-                else:
-                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            aligns = [Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter] + [Qt.AlignRight | Qt.AlignVCenter]*8
+            for ci, (v, al) in enumerate(zip(vals, aligns)):
+                item = _cell(v, al)
+                if ci == 7 and d['diff'] != 0:
+                    item.setBackground(QColor('#FFF3F2'))
+                    item.setForeground(QColor('#FF3B30'))
+                    fnt = item.font(); fnt.setBold(True); item.setFont(fnt)
+                self.table_forma.setItem(ri, ci, item)
+        self.table_forma.resizeColumnsToContents()
+        self.table_forma.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
 
-                if c_i == 7 and kd['diff'] != 0:
-                    item.setBackground(QColor('#FFEBEE'))
-                    item.setForeground(QColor('#C62828'))
-                    font = item.font()
-                    font.setBold(True)
-                    item.setFont(font)
-                self.table_forma.setItem(r_i, c_i, item)
-
-        # 2. TMS Table
+        # 2. TMS
         self.table_tms.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for r_i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-            t_row = ext['tms'].get(kec, [0]*9)
-            vals = [str(r_i + 1), kec] + [f"{x:,}" for x in t_row]
-            for c_i, v in enumerate(vals):
-                item = QTableWidgetItem(v)
-                item.setTextAlignment(Qt.AlignCenter if c_i == 0 else (Qt.AlignLeft | Qt.AlignVCenter if c_i == 1 else Qt.AlignRight | Qt.AlignVCenter))
-                self.table_tms.setItem(r_i, c_i, item)
+        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            t_row = tms_data.get(kec, [0]*9)
+            if not isinstance(t_row, list): t_row = [0]*9
+            while len(t_row) < 9: t_row.append(0)
+            vals = [str(ri+1), kec] + [f"{x:,}" for x in t_row]
+            aligns = [Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter] + [Qt.AlignRight | Qt.AlignVCenter]*9
+            for ci, (v, al) in enumerate(zip(vals, aligns)):
+                self.table_tms.setItem(ri, ci, _cell(v, al))
 
-        # 3. Baru & Ubah Table
+        # 3. Baru & Ubah
         self.table_baru.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for r_i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-            b_row = ext['baru'].get(kec, [0]*6)
-            vals = [str(r_i + 1), kec] + [f"{x:,}" for x in b_row]
-            for c_i, v in enumerate(vals):
-                item = QTableWidgetItem(v)
-                item.setTextAlignment(Qt.AlignCenter if c_i == 0 else (Qt.AlignLeft | Qt.AlignVCenter if c_i == 1 else Qt.AlignRight | Qt.AlignVCenter))
-                self.table_baru.setItem(r_i, c_i, item)
+        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            b = baru_data.get(kec, {})
+            if isinstance(b, dict):
+                row = [b.get('baru_lk',0), b.get('baru_pr',0), b.get('total_baru',0),
+                       b.get('ubah_lk',0), b.get('ubah_pr',0), b.get('total_ubah',0)]
+            elif isinstance(b, list):
+                while len(b) < 6: b.append(0)
+                row = b[:6]
+            else:
+                row = [0]*6
+            vals = [str(ri+1), kec] + [f"{x:,}" for x in row]
+            aligns = [Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter] + [Qt.AlignRight | Qt.AlignVCenter]*6
+            for ci, (v, al) in enumerate(zip(vals, aligns)):
+                self.table_baru.setItem(ri, ci, _cell(v, al))
 
-        # 4. Disabilitas Table
+        # 4. Disabilitas
         self.table_dis.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for r_i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
-            d_row = ext['disabilitas'].get(kec, [0]*6)
-            vals = [str(r_i + 1), kec] + [f"{x:,}" for x in d_row] + [f"{sum(d_row):,}"]
-            for c_i, v in enumerate(vals):
-                item = QTableWidgetItem(v)
-                item.setTextAlignment(Qt.AlignCenter if c_i == 0 else (Qt.AlignLeft | Qt.AlignVCenter if c_i == 1 else Qt.AlignRight | Qt.AlignVCenter))
-                self.table_dis.setItem(r_i, c_i, item)
+        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            d_row = dis_data.get(kec, [])
+            if not isinstance(d_row, list): d_row = []
+            while len(d_row) < 6: d_row.append(0)
+            vals = [str(ri+1), kec] + [f"{x:,}" for x in d_row[:6]] + [f"{sum(d_row[:6]):,}"]
+            aligns = [Qt.AlignCenter, Qt.AlignLeft | Qt.AlignVCenter] + [Qt.AlignRight | Qt.AlignVCenter]*7
+            for ci, (v, al) in enumerate(zip(vals, aligns)):
+                self.table_dis.setItem(ri, ci, _cell(v, al))
 
-    def on_dashboard_param_changed(self):
-        self.render_dashboard_charts()
-
-    def render_dashboard_charts(self):
-        """Merender grafik Matplotlib pada backend FigureCanvasQTAgg berdasarkan slicer dan sudut pandang."""
-        if not self.summary_stats or not self.summary_stats.get('per_kec'):
+    # ──────────────────────────────────────────────────────────────────────────
+    # DASHBOARD CHARTS — delegate to core draw_view_* methods
+    # ──────────────────────────────────────────────────────────────────────────
+    def _render_dashboard_charts(self):
+        if not self.summary_stats.get('per_kec'):
             return
 
         for ax in self.axes.flat:
             ax.clear()
 
+        # Build a proxy object so core draw_view_* methods can call self.*
+        proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+        proxy.summary_stats     = self.summary_stats
+        proxy.timeline_datasets = self.timeline_datasets
+        proxy.axes              = self.axes
+        proxy.fig               = self.fig
+
+        # Provide get_active_timeline_slice — needed by views 4 & 5
+        proxy.get_active_timeline_slice = lambda: self.timeline_datasets
+
         view_idx = self.combo_view.currentIndex()
-        sel_kec = self.combo_slicer.currentText()
-        is_kab = (sel_kec == "SEMUA KECAMATAN (KABUPATEN)")
+        selected_kec = self.combo_slicer.currentText()
+        if selected_kec == "Semua Kecamatan (Kabupaten)":
+            selected_kec = None
 
-        pk = self.summary_stats['per_kec']
+        try:
+            if view_idx == 0:
+                proxy.draw_view_audit_mutasi()
+            elif view_idx == 1:
+                proxy.draw_view_disabilitas_tps()
+            elif view_idx == 2:
+                proxy.draw_view_pemutakhiran_demografi()
+            elif view_idx == 3:
+                proxy.draw_view_prediksi_tren(selected_kec)
+            elif view_idx == 4:
+                proxy.draw_view_volatilitas_dinamika(selected_kec)
+        except Exception as e:
+            ax = self.axes[0, 0]
+            ax.text(0.5, 0.5, f"Gagal merender tampilan ini:\n{e}",
+                    ha='center', va='center', fontsize=9, color='#FF3B30',
+                    transform=ax.transAxes, wrap=True)
 
-        if view_idx == 4:
-            # === SUDUT PANDANG 5: VOLATILITAS & KUADRAN DINAMIKA ===
-            # Menggunakan engine volatilitas core
-            dummy_obj = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-            dummy_obj.summary_stats = self.summary_stats
-            dummy_obj.timeline_datasets = []
-            vol_data = dummy_obj.calculate_volatility_dataset()
+        # Apple-style figure bg
+        self.fig.patch.set_facecolor('#FFFFFF')
+        for ax in self.axes.flat:
+            ax.set_facecolor('#FFFFFF')
 
-            sorted_vol = sorted(vol_data.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+        try:
+            self.fig.tight_layout(pad=1.5)
+        except Exception:
+            pass
 
-            ax1 = self.axes[0, 0]
-            k_names = [k for k, _ in sorted_vol]
-            c_rates = [d['churn_rate'] for _, d in sorted_vol]
-            colors = [d['color'] for _, d in sorted_vol]
-
-            bars = ax1.barh(k_names[::-1], c_rates[::-1], color=colors[::-1], height=0.65, edgecolor='#475569', linewidth=0.5)
-            ax1.set_title("Peringkat Laju Volatilitas Mutasi Pemilih (% Gross Churn)", fontsize=9, fontweight='bold', color='#0F2C59')
-            ax1.set_xlabel("% Perputaran Pemilih terhadap Total Aktif", fontsize=8)
-            ax1.tick_params(axis='both', labelsize=7.5)
-            ax1.grid(True, linestyle='--', alpha=0.4, axis='x')
-
-            # Scatter 4-Kuadran
-            ax2 = self.axes[0, 1]
-            net_gs = [d['net_growth_pct'] for _, d in sorted_vol]
-            median_churn = sorted(c_rates)[len(c_rates)//2]
-
-            ax2.axvline(0, color='#64748B', linestyle='--', linewidth=1)
-            ax2.axhline(median_churn, color='#64748B', linestyle='--', linewidth=1)
-
-            for k, d in sorted_vol:
-                ax2.scatter(d['net_growth_pct'], d['churn_rate'], color=d['color'], s=60, edgecolors='black', linewidth=0.5, zorder=4)
-                ax2.annotate(k, (d['net_growth_pct'], d['churn_rate']), fontsize=7, xytext=(4, 2), textcoords='offset points')
-
-            ax2.set_title(f"Matriks Tipologi Dinamika Pemilih (Median: {median_churn:.2f}%)", fontsize=9, fontweight='bold', color='#0F2C59')
-            ax2.set_xlabel("Pertumbuhan Bersih (% Net Growth)", fontsize=8)
-            ax2.set_ylabel("Laju Volatilitas (% Churn)", fontsize=8)
-            ax2.tick_params(axis='both', labelsize=7.5)
-            ax2.grid(True, linestyle='--', alpha=0.3)
-
-            # Ax3: Beban Aktivitas Mutasi
-            ax3 = self.axes[1, 0]
-            baru_v = [d['baru'] for _, d in sorted_vol]
-            tms_v = [d['tms'] for _, d in sorted_vol]
-            x_pos = np.arange(len(k_names))
-            w_bar = 0.4
-            ax3.bar(x_pos - w_bar/2, baru_v, width=w_bar, label='Baru', color='#107C41')
-            ax3.bar(x_pos + w_bar/2, tms_v, width=w_bar, label='TMS', color='#C62828')
-            ax3.set_xticks(x_pos)
-            ax3.set_xticklabels(k_names, rotation=35, ha='right', fontsize=7)
-            ax3.set_title("Komposisi Mutasi Masuk (Baru) vs Keluar (TMS)", fontsize=9, fontweight='bold', color='#0F2C59')
-            ax3.legend(fontsize=7.5)
-            ax3.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-            # Ax4: Summary Box
-            ax4 = self.axes[1, 1]
-            ax4.axis('off')
-            top1_k, top1_d = sorted_vol[0]
-            summary_txt = f"""RINGKASAN VOLATILITAS MUTASI:
-• Wilayah Paling Dinamis : Kec. {top1_k} ({top1_d['churn_rate']:.2f}%)
-• Median Volatilitas    : {median_churn:.2f}%
-• Kuadran 1 (Ekspansif) : Pemilih Baru Tinggi (Prioritas Uji Petik Baru)
-• Kuadran 2 (Pembersihan): TMS Tinggi Menyusut (Audit Bukti Kematian)
-• Kuadran 3 (Erosi)     : Depopulasi Lambat
-• Kuadran 4 (Konsolidasi): Pertumbuhan Stabil Terkendali"""
-            ax4.text(0.05, 0.5, summary_txt, fontsize=8.5, va='center', family='monospace',
-                     bbox=dict(boxstyle='round,pad=0.8', facecolor='#F8FAFC', edgecolor='#CBD5E1'))
-
-        else:
-            # === DEFAULT VIEW 1: AUDIT REKONSILIASI & MUTASI ===
-            ax1 = self.axes[0, 0]
-            kecs = [k for k, _ in core.DEFAULT_KECAMATAN]
-            kpu_v = [pk[k]['total_kpu'] for k in kecs]
-            ba_v = [pk[k]['c3'] - pk[k]['tms_sum'] + pk[k]['total_baru'] for k in kecs]
-
-            x = np.arange(len(kecs))
-            w = 0.38
-            ax1.bar(x - w/2, ba_v, width=w, label='BA Form A', color='#0F2C59')
-            ax1.bar(x + w/2, kpu_v, width=w, label='Sidalih KPU', color='#107C41')
-            ax1.set_xticks(x)
-            ax1.set_xticklabels(kecs, rotation=35, ha='right', fontsize=7)
-            ax1.set_title("Perbandingan Rekonsiliasi BA vs Sidalih", fontsize=9, fontweight='bold', color='#0F2C59')
-            ax1.legend(fontsize=7.5)
-            ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-            ax2 = self.axes[0, 1]
-            tot_lk = self.summary_stats['tot_lk']
-            tot_pr = self.summary_stats['tot_pr']
-            ax2.pie([tot_lk, tot_pr], labels=['Laki-laki', 'Perempuan'], autopct='%1.1f%%',
-                    colors=['#1F497D', '#E91E63'], startangle=90, textprops={'fontsize': 8})
-            ax2.set_title("Proporsi Gender Pemilih Kabupaten", fontsize=9, fontweight='bold', color='#0F2C59')
-
-            ax3 = self.axes[1, 0]
-            diffs = [pk[k]['diff'] for k in kecs]
-            diff_cols = ['#C62828' if d != 0 else '#107C41' for d in diffs]
-            x_k = np.arange(len(kecs))
-            ax3.bar(x_k, diffs, color=diff_cols)
-            ax3.set_xticks(x_k)
-            ax3.set_xticklabels(kecs, rotation=35, ha='right', fontsize=7)
-            ax3.axhline(0, color='black', linewidth=0.8)
-            ax3.set_title("Sebaran Selisih Pemilih per Kecamatan", fontsize=9, fontweight='bold', color='#0F2C59')
-            ax3.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-            ax4 = self.axes[1, 1]
-            tot_men = self.summary_stats['tot_meninggal']
-            tot_gan = self.summary_stats['tot_ganda']
-            tot_pin = self.summary_stats['tot_pindah']
-            tot_lain = max(0, self.summary_stats['tot_tms'] - (tot_men + tot_gan + tot_pin))
-            ax4.bar(['Meninggal', 'Pindah', 'Ganda', 'Lainnya'], [tot_men, tot_pin, tot_gan, tot_lain],
-                    color=['#C62828', '#ED6C02', '#F57C00', '#757575'])
-            ax4.set_title("Kategori Utama Pemilih TMS", fontsize=9, fontweight='bold', color='#0F2C59')
-            ax4.tick_params(axis='both', labelsize=7.5)
-            ax4.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-        self.fig.tight_layout()
         self.canvas_dash.draw()
 
-    def render_narasi_saran(self):
-        """Menghasilkan narasi saran perbaikan."""
-        tot_diff = self.summary_stats.get('tot_diff', 0)
-        tot_hasil = self.summary_stats.get('tot_hasil', 0)
-        tot_kpu = self.summary_stats.get('tot_kpu', 0)
-        discrepancies = self.summary_stats.get('discrepancies', [])
+    # ──────────────────────────────────────────────────────────────────────────
+    # NARASI & LAPORAN
+    # ──────────────────────────────────────────────────────────────────────────
+    def _render_narasi_saran(self):
+        st = self.summary_stats
+        tot_diff  = st.get('tot_diff', 0)
+        tot_hasil = st.get('tot_hasil', 0)
+        tot_kpu   = st.get('tot_kpu', 0)
+        discreps  = st.get('discrepancies', [])
+        tgl       = core.format_tanggal_indonesia(include_time=True)
+        mode      = self.combo_mode_tahapan.currentText()
 
         lines = [
-            "=" * 90,
+            "=" * 88,
             "      SARAN PERBAIKAN & REKOMENDASI PENGAWASAN BAWASLU KABUPATEN TOJO UNA-UNA",
-            "=" * 90,
-            f"Waktu Penarikan Data : {core.format_tanggal_indonesia(include_time=True)}",
-            f"Konteks Pengawasan   : {self.combo_mode_tahapan.currentText()}",
-            "-" * 90
+            "=" * 88,
+            f"Waktu Penarikan Data : {tgl}",
+            f"Konteks Pengawasan   : {mode}",
+            "-" * 88,
         ]
 
         if tot_diff == 0:
-            lines.append("1. KESIMPULAN REKONSILIASI: [STATUS SINKRON / KLOP 100%]")
-            lines.append("   Seluruh angka pergerakan pemilih pada Sidalih KPU telah memenuhi prinsip pembukuan")
-            lines.append("   dan matematika pemutakhiran data secara akurat dan akuntabel.")
+            lines += [
+                "1. KESIMPULAN REKONSILIASI: [STATUS SINKRON / KLOP 100%]",
+                "   Seluruh angka pergerakan pemilih pada Sidalih KPU telah memenuhi prinsip",
+                "   pembukuan dan matematika pemutakhiran data secara akurat dan akuntabel.",
+            ]
         else:
-            lines.append(f"1. TEMUAN KETIDAKSESUAIAN (SELISIH {tot_diff:+d} PEMILIH):")
-            lines.append(f"   Ditemukan selisih sebanyak {abs(tot_diff)} pemilih antara hasil pembukuan Berita Acara ({tot_hasil:,})")
-            lines.append(f"   dengan angka pemilih aktif yang ditampilkan pada sistem Sidalih KPU ({tot_kpu:,}).\n")
-            lines.append("   Rincian sebaran kecamatan:")
-            for kec, diff, c3, kpu, tms, baru in discrepancies:
-                lines.append(f"   - Kecamatan {kec:<18}: BA Seharusnya {c3-tms+baru:,} | Tercatat KPU {kpu:,} | Selisih {diff:+d}")
+            lines += [
+                f"1. TEMUAN KETIDAKSESUAIAN (SELISIH {tot_diff:+d} PEMILIH):",
+                f"   Ditemukan selisih sebanyak {abs(tot_diff)} pemilih antara hasil BA ({tot_hasil:,})",
+                f"   dengan angka pemilih aktif Sidalih KPU ({tot_kpu:,}).\n",
+                "   Rincian kecamatan:",
+            ]
+            for kec, diff, c3, kpu, tms, baru in discreps:
+                lines.append(f"   - {kec:<20}: BA Seharusnya {c3-tms+baru:,} | Sidalih {kpu:,} | Selisih {diff:+d}")
 
-            lines.append("\n2. SARAN PERBAIKAN KEPADA KPU KABUPATEN TOJO UNA-UNA:")
-            lines.append("   a. Melakukan audit by name by address terhadap pemilih yang menjadi selisih di atas.")
-            lines.append("   b. Memberikan penjelasan tertulis mengenai status data tersebut dalam Berita Acara Pleno.")
-            lines.append("   c. Memastikan data telah disinkronkan sebelum penetapan resmi.")
+            lines += [
+                "\n2. SARAN PERBAIKAN KEPADA KPU KABUPATEN TOJO UNA-UNA:",
+                "   a. Audit by name by address terhadap pemilih yang menjadi sumber selisih.",
+                "   b. Penjelasan tertulis dalam Berita Acara Pleno.",
+                "   c. Sinkronisasi data sebelum penetapan resmi.",
+            ]
 
         self.txt_narasi.setPlainText("\n".join(lines))
 
-    def render_laporan_eksekutif(self):
-        """Merender teks Laporan Analisis Eksekutif."""
+    def _render_laporan_eksekutif(self):
         if not self.summary_stats:
             return
 
-        dummy_obj = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-        dummy_obj.summary_stats = self.summary_stats
-        dummy_obj.timeline_datasets = []
+        proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+        proxy.summary_stats     = self.summary_stats
+        proxy.timeline_datasets = self.timeline_datasets
 
-        class DummyEntry:
+        class _Entry:
             def __init__(self, txt): self.txt = txt
             def get(self): return self.txt
 
-        dummy_obj.periode_entry = DummyEntry(self.txt_periode.text().strip())
-
-        class DummyCombo:
+        class _Combo:
             def __init__(self, txt): self.txt = txt
             def get(self): return self.txt
 
-        dummy_obj.combo_mode_tahapan = DummyCombo(self.combo_mode_tahapan.currentText())
-
-        class DummyTxt:
+        class _Txt:
             def __init__(self): self.t = ""
             def delete(self, *a): self.t = ""
             def insert(self, _, text): self.t = text
 
-        dummy_obj.txt_laporan = DummyTxt()
-        dummy_obj.generate_laporan_eksekutif()
+        proxy.periode_entry      = _Entry(self.txt_periode.text().strip())
+        proxy.combo_mode_tahapan = _Combo(self.combo_mode_tahapan.currentText())
+        proxy.txt_laporan        = _Txt()
+        proxy.generate_laporan_eksekutif()
 
-        self.txt_laporan.setPlainText(dummy_obj.txt_laporan.t)
+        self.txt_laporan.setPlainText(proxy.txt_laporan.t)
 
-    # --------------------------------------------------------------------------
-    # ACTION SLOTS (EXPORTS & CLIPBOARD)
-    # --------------------------------------------------------------------------
+    # ──────────────────────────────────────────────────────────────────────────
+    # ACTION SLOTS
+    # ──────────────────────────────────────────────────────────────────────────
     def copy_narasi_action(self):
         txt = self.txt_narasi.toPlainText()
         if txt:
             QApplication.clipboard().setText(txt)
-            QMessageBox.information(self, "Sukses", "Narasi saran perbaikan berhasil disalin ke Clipboard!")
+            self.statusBar().showMessage("Narasi saran perbaikan disalin ke clipboard.", 3000)
 
     def copy_laporan_action(self):
         txt = self.txt_laporan.toPlainText()
         if txt:
             QApplication.clipboard().setText(txt)
-            QMessageBox.information(self, "Sukses", "Teks Laporan Eksekutif berhasil disalin ke Clipboard!")
+            self.statusBar().showMessage("Laporan Eksekutif disalin ke clipboard.", 3000)
 
     def export_dashboard_png(self):
-        fn, _ = QFileDialog.getSaveFileName(self, "Simpan Gambar Dashboard", "Dashboard_Analisis_PDPB.png", "PNG Image (*.png)")
+        fn, _ = QFileDialog.getSaveFileName(self, "Simpan Gambar Dashboard", "Dashboard_Analisis_PDPB.png", "PNG (*.png)")
         if fn:
-            self.fig.savefig(fn, dpi=300, bbox_inches='tight')
-            QMessageBox.information(self, "Sukses", f"Gambar dashboard berhasil disimpan:\n{fn}")
+            self.fig.savefig(fn, dpi=300, bbox_inches='tight', facecolor='#FFFFFF')
+            QMessageBox.information(self, "Sukses", f"Gambar dashboard disimpan:\n{fn}")
 
     def export_pdf_action(self):
         if not self.summary_stats:
             return
         p_txt = self.txt_periode.text().strip().replace(' ', '_').replace('(', '').replace(')', '')
-        fn, _ = QFileDialog.getSaveFileName(
-            self, "Simpan Laporan Eksekutif PDF", f"Laporan_Analisis_Eksekutif_PDPB_{p_txt}.pdf", "Dokumen PDF (*.pdf)"
-        )
+        fn, _ = QFileDialog.getSaveFileName(self, "Simpan Laporan PDF",
+            f"Laporan_Analisis_Eksekutif_PDPB_{p_txt}.pdf", "PDF (*.pdf)")
         if not fn:
             return
 
         temp_dir = tempfile.mkdtemp()
         try:
-            dummy_obj = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-            dummy_obj.summary_stats = self.summary_stats
-            dummy_obj.timeline_datasets = []
-            dummy_obj.combo_mode_tahapan = self.combo_mode_tahapan
+            proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+            proxy.summary_stats     = self.summary_stats
+            proxy.timeline_datasets = self.timeline_datasets
+            proxy.combo_mode_tahapan = self.combo_mode_tahapan
 
-            class DummyEntry:
+            class _Entry:
                 def __init__(self, txt): self.txt = txt
                 def get(self): return self.txt
-            dummy_obj.periode_entry = DummyEntry(self.txt_periode.text().strip())
+            proxy.periode_entry = _Entry(self.txt_periode.text().strip())
 
-            chart_paths, proj_metrics = dummy_obj.generate_report_diagrams(temp_dir)
-            dummy_obj._build_reportlab_pdf(fn, chart_paths, proj_metrics, self.txt_periode.text().strip())
+            chart_paths, proj_metrics = proxy.generate_report_diagrams(temp_dir)
+            proxy._build_reportlab_pdf(fn, chart_paths, proj_metrics, self.txt_periode.text().strip())
 
-            reply = QMessageBox.question(
-                self, "Sukses",
-                f"Laporan PDF Eksekutif berhasil diekspor!\n{fn}\n\nApakah Anda ingin membuka berkas sekarang?",
-                QMessageBox.Yes | QMessageBox.No
-            )
+            reply = QMessageBox.question(self, "Sukses",
+                f"Laporan PDF berhasil diekspor!\n{fn}\n\nBuka sekarang?",
+                QMessageBox.Yes | QMessageBox.No)
             if reply == QMessageBox.Yes:
                 os.startfile(fn)
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Gagal mengekspor PDF:\n{e}")
+            QMessageBox.critical(self, "Error", f"Gagal ekspor PDF:\n{e}")
         finally:
-            try:
-                import shutil
-                shutil.rmtree(temp_dir, ignore_errors=True)
-            except Exception:
-                pass
+            import shutil
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     def export_docx_action(self):
         if not self.summary_stats:
             return
         p_txt = self.txt_periode.text().strip().replace(' ', '_').replace('(', '').replace(')', '')
-        fn, _ = QFileDialog.getSaveFileName(
-            self, "Simpan Laporan Eksekutif Word (.docx)", f"Laporan_Analisis_Eksekutif_PDPB_{p_txt}.docx", "Dokumen Word (*.docx)"
-        )
+        fn, _ = QFileDialog.getSaveFileName(self, "Simpan Laporan Word",
+            f"Laporan_Analisis_Eksekutif_PDPB_{p_txt}.docx", "Word Document (*.docx)")
         if not fn:
             return
 
         temp_dir = tempfile.mkdtemp()
         try:
-            dummy_obj = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-            dummy_obj.summary_stats = self.summary_stats
-            dummy_obj.timeline_datasets = []
-            dummy_obj.combo_mode_tahapan = self.combo_mode_tahapan
+            proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+            proxy.summary_stats     = self.summary_stats
+            proxy.timeline_datasets = self.timeline_datasets
+            proxy.combo_mode_tahapan = self.combo_mode_tahapan
 
-            class DummyEntry:
+            class _Entry:
                 def __init__(self, txt): self.txt = txt
                 def get(self): return self.txt
-            dummy_obj.periode_entry = DummyEntry(self.txt_periode.text().strip())
+            proxy.periode_entry = _Entry(self.txt_periode.text().strip())
 
-            chart_paths, proj_metrics = dummy_obj.generate_report_diagrams(temp_dir)
-            dummy_obj._build_python_docx(fn, chart_paths, proj_metrics, self.txt_periode.text().strip())
+            chart_paths, proj_metrics = proxy.generate_report_diagrams(temp_dir)
+            proxy._build_python_docx(fn, chart_paths, proj_metrics, self.txt_periode.text().strip())
 
-            reply = QMessageBox.question(
-                self, "Sukses",
-                f"Laporan Word (.docx) berhasil diekspor!\n{fn}\n\nApakah Anda ingin membuka berkas sekarang?",
-                QMessageBox.Yes | QMessageBox.No
-            )
+            reply = QMessageBox.question(self, "Sukses",
+                f"Laporan Word berhasil diekspor!\n{fn}\n\nBuka sekarang?",
+                QMessageBox.Yes | QMessageBox.No)
             if reply == QMessageBox.Yes:
                 os.startfile(fn)
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Gagal mengekspor Word:\n{e}")
+            QMessageBox.critical(self, "Error", f"Gagal ekspor Word:\n{e}")
         finally:
-            try:
-                import shutil
-                shutil.rmtree(temp_dir, ignore_errors=True)
-            except Exception:
-                pass
+            import shutil
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     def export_excel_action(self):
         if not self.extracted_data:
             return
         p_txt = self.txt_periode.text().strip().replace(' ', '_').replace('(', '').replace(')', '')
-        fn, _ = QFileDialog.getSaveFileName(
-            self, "Simpan Rekapitulasi Lengkap Excel", f"Form_A.DPB3_Lengkap_{p_txt}.xlsx", "Excel Workbook (*.xlsx)"
-        )
+        fn, _ = QFileDialog.getSaveFileName(self, "Simpan Excel Lengkap",
+            f"Form_A.DPB3_Lengkap_{p_txt}.xlsx", "Excel Workbook (*.xlsx)")
         if not fn:
             return
 
         try:
-            dummy_obj = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-            dummy_obj.summary_stats = self.summary_stats
-            dummy_obj.extracted_data = self.extracted_data
-            dummy_obj.pemilih_awal_dict = self.pemilih_awal_dict
-            dummy_obj.current_file = self.current_file
+            proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+            proxy.summary_stats     = self.summary_stats
+            proxy.extracted_data    = self.extracted_data
+            proxy.pemilih_awal_dict = self.pemilih_awal_dict
+            proxy.current_file      = self.current_file
 
-            class DummyEntry:
-                def __init__(self, txt): self.txt = txt
-                def get(self): return self.txt
-            dummy_obj.periode_entry = DummyEntry(self.txt_periode.text().strip())
+            class _Entry:
+                def __init__(self, t): self.t = t
+                def get(self): return self.t
+            proxy.periode_entry = _Entry(self.txt_periode.text().strip())
 
-            class DummyCheck:
+            class _Check:
                 def get(self): return False
-            dummy_obj.auto_open_var = DummyCheck()
+            proxy.auto_open_var = _Check()
 
-            class DummyLbl:
+            class _Lbl:
                 def config(self, *a, **kw): pass
-            dummy_obj.status_lbl = DummyLbl()
+            proxy.status_lbl = _Lbl()
 
-            # Jalankan export_to_excel dengan path terpilih
-            # Kita monkey-patch askfilename agar langsung mengembalikan fn
             orig_ask = core.filedialog.asksaveasfilename
             core.filedialog.asksaveasfilename = lambda **kw: fn
             try:
-                dummy_obj.export_to_excel()
+                proxy.export_to_excel()
             finally:
                 core.filedialog.asksaveasfilename = orig_ask
 
-            reply = QMessageBox.question(
-                self, "Sukses",
-                f"File Excel Lengkap berhasil diekspor!\n{fn}\n\nBuka berkas sekarang?",
-                QMessageBox.Yes | QMessageBox.No
-            )
+            reply = QMessageBox.question(self, "Sukses",
+                f"File Excel berhasil diekspor!\n{fn}\n\nBuka sekarang?",
+                QMessageBox.Yes | QMessageBox.No)
             if reply == QMessageBox.Yes:
                 os.startfile(fn)
         except Exception as e:
-            QMessageBox.critical(self, "Error", f"Gagal mengekspor Excel:\n{e}")
+            QMessageBox.critical(self, "Error", f"Gagal ekspor Excel:\n{e}")
 
 
 # ==============================================================================
-# MAIN APPLICATION LAUNCHER
+# LAUNCHER
 # ==============================================================================
 def main():
-    # High-DPI Scaling Policy
+    configure_matplotlib_apple_style()
+
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
-    app.setStyleSheet(MODERN_QSS)
+    app.setStyleSheet(APPLE_QSS)
+
+    # Set app-wide font
+    font = QFont("Segoe UI", 10)
+    app.setFont(font)
 
     window = MainWindowPDPB()
     window.show()
-
     sys.exit(app.exec())
 
 

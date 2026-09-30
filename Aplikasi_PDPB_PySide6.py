@@ -12,6 +12,7 @@ import sys
 import os
 import glob
 import tempfile
+import json
 from datetime import datetime
 
 # PySide6 Imports
@@ -309,6 +310,176 @@ class ModernKPICardQt(QFrame):
 
 
 # ==============================================================================
+# MODAL DIALOGS: PANDUAN VOLATILITAS & BASELINE EDITOR
+# ==============================================================================
+class VolatilityGuidanceDialog(QDialog):
+    """Dialog modal panduan lengkap instrumen volatilitas, formula, tipologi kuadran, dan dasar hukum."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Panduan Resmi Instrumen Volatilitas & Tipologi Kerawanan Pemilih - Bawaslu Tona")
+        self.resize(860, 640)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+
+        hdr = QFrame()
+        hdr.setObjectName("headerFrame")
+        h_layout = QVBoxLayout(hdr)
+        h_layout.setContentsMargins(14, 10, 14, 10)
+        lbl1 = QLabel("PANDUAN INSTRUMEN PENGAWASAN INDEKS VOLATILITAS PEMILIH")
+        lbl1.setObjectName("headerTitle")
+        lbl2 = QLabel("Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una | Divisi Pencegahan, Parmas & Humas")
+        lbl2.setObjectName("headerSubtitle")
+        h_layout.addWidget(lbl1)
+        h_layout.addWidget(lbl2)
+        layout.addWidget(hdr)
+
+        txt_info = QTextEdit()
+        txt_info.setReadOnly(True)
+        txt_info.setFont(QFont("Consolas", 10))
+
+        guidance_content = """1. LATAR BELAKANG & URGENSI INSTRUMEN VOLATILITAS
+----------------------------------------------------------------------------------------------------
+Dalam pengawasan pemutakhiran data pemilih, indikator konvensional 'Pertumbuhan Bersih' (Net Growth = Baru - TMS) sering kali menyamarkan dinamika nyata di lapangan.
+Contoh: Suatu kecamatan dengan +400 pemilih baru dan -398 pemilih TMS memiliki pertumbuhan bersih hanya +2 pemilih (tampak stagnan di permukaan). Padahal, di wilayah tersebut terjadi perputaran kotor (Gross Churn) sebesar 798 mutasi pemilih yang membawa kerawanan data ganda, pemilih di bawah umur, atau kesalahan pencoretan hak pilih.
+Oleh karena itu, instrumen Indeks Volatilitas (Gross Churn Rate) digunakan Bawaslu untuk mendeteksi 'gejolak kependudukan terselubung' yang wajib diprioritaskan dalam uji petik faktual.
+
+2. FORMULA MATEMATIS & INSTRUMEN PENGUKURAN
+----------------------------------------------------------------------------------------------------
+A. Tingkat Volatilitas Mutasi (Gross Churn Rate %):
+   Rumus = [(Pemilih Baru + Pemilih TMS) / Total Pemilih Aktif] x 100%
+   Fungsi: Mengukur intensitas perputaran kotor pemilih terhadap total pemilih aktif di wilayah tersebut.
+
+B. Indeks Aktivitas Pemutakhiran (%):
+   Rumus = [(Pemilih Baru + Pemilih TMS + Pemilih Ubah Data) / Total Pemilih Aktif] x 100%
+   Fungsi: Mengukur beban kerja administratif penyelenggara pemilu (KPU/PPK/PPS) dalam memelihara elemen data kependudukan.
+
+C. Rasio Mutasi (Turnover Inflow/Outflow):
+   Rumus = Pemilih Baru / Pemilih TMS
+   Fungsi: Jika > 1.0 berarti wilayah bersifat ekspansif (arus masuk lebih besar); jika < 1.0 berarti wilayah menyusut (arus keluar/kematian lebih besar).
+
+3. MATRIKS 4-KUADRAN TIPOLOGI KERAWANAN WILAYAH & VERDICT PENGAWASAN
+----------------------------------------------------------------------------------------------------
+Metode ini membagi kecamatan berdasarkan Sumbu X (Pertumbuhan Bersih %) dan Sumbu Y (Laju Volatilitas % berbanding median wilayah):
+
+KUADRAN 1 (Q1) - EKSPANSIF DINAMIS (Volatilitas Tinggi, Pertumbuhan Positif)
+- Karakteristik: Pertumbuhan pemilih baru jauh lebih deras dibanding TMS.
+- Potensi Kerawanan: Pencatatan pemilih ganda, pemilih pemula belum cukup umur (kurang dari 17 tahun dan belum menikah), atau reaktivasi data anomali.
+- VERDICT BAWASLU: Lokus utama uji petik faktual door-to-door untuk memverifikasi dokumen KTP-el / KK pemilih baru.
+
+KUADRAN 2 (Q2) - PEMBERSIHAN AGRESIF (Volatilitas Tinggi, Pertumbuhan Negatif)
+- Karakteristik: Terjadi pencoretan TMS dalam jumlah sangat masif melebihi pemilih baru.
+- Potensi Kerawanan: Risiko hilangnya hak pilih (disenfranchisement) akibat pencoretan TMS meninggal atau pindah keluar tanpa dokumen pendukung autentik.
+- VERDICT BAWASLU: Audit investigatif terhadap Berita Acara dan dokumen pendukung TMS guna memastikan pencoretan memiliki dasar hukum yang sah.
+
+KUADRAN 3 (Q3) - EROSI PASIF (Volatilitas Rendah, Pertumbuhan Negatif)
+- Karakteristik: Pergerakan mutasi rendah namun data terus menyusut perlahan.
+- Potensi Kerawanan: Depopulasi, urbanisasi musiman, atau keengganan warga melaporkan kematian/pindah.
+- VERDICT BAWASLU: Pengawasan monitoring dan koordinasi bersama aparat desa/kelurahan untuk pembaruan data kematian yang belum terlaporkan.
+
+KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
+- Karakteristik: Dinamika kependudukan stabil dengan pertumbuhan alami terkendali.
+- Potensi Kerawanan: Rendah / Minim potensi sengketa.
+- VERDICT BAWASLU: Pengawasan berkala / reguler sesuai jadwal tahapan standar.
+
+4. DASAR HUKUM REGULASI
+----------------------------------------------------------------------------------------------------
+1. UU No. 7 Tahun 2017 tentang Pemilihan Umum jo. UU No. 7 Tahun 2023:
+   - Pasal 101 huruf a angka 1: Tugas Bawaslu Kabupaten/Kota mengawasi pemutakhiran data pemilih.
+   - Pasal 103 huruf b: Wewenang Bawaslu menyampaikan saran perbaikan kepada KPU.
+2. Peraturan KPU (PKPU) No. 1 Tahun 2025 tentang Pemutakhiran Data Pemilih Berkelanjutan:
+   - Mengatur kewajiban pemutakhiran berkala dan pemeliharaan Sidalih secara akuntabel.
+3. Peraturan Bawaslu (Perbawaslu) No. 1 Tahun 2025 tentang Pengawasan Pemutakhiran Data Pemilih Berkelanjutan:
+   - Dasar pelaksanaan uji petik, analisis komparasi, dan penerbitan rekomendasi tertulis kepada KPU.
+"""
+        txt_info.setPlainText(guidance_content)
+        layout.addWidget(txt_info, 1)
+
+        btn_box = QHBoxLayout()
+        btn_box.addStretch()
+        btn_close = QPushButton("Tutup Panduan")
+        btn_close.setObjectName("btnPrimary")
+        btn_close.clicked.connect(self.accept)
+        btn_box.addWidget(btn_close)
+        layout.addLayout(btn_box)
+
+
+class BaselineEditorDialog(QDialog):
+    """Dialog modal untuk mengatur atau mengedit angka Pemilih Awal (TW2 / C3)."""
+    def __init__(self, baseline_dict, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Pengaturan Pemilih Awal (Baseline TW Sebelumnya)")
+        self.resize(540, 560)
+        self.baseline_dict = dict(baseline_dict)
+        self.updated_dict = dict(baseline_dict)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(10)
+
+        lbl_desc = QLabel("<b>Sesuaikan Angka Pemilih Awal (Kolom 3 Form A.DPB3):</b><br/>Default berpedoman pada Berita Acara Rekapitulasi Triwulan II Tahun 2026 (Total: 126.323 pemilih).")
+        lbl_desc.setWordWrap(True)
+        layout.addWidget(lbl_desc)
+
+        self.table = QTableWidget(len(core.DEFAULT_KECAMATAN), 3)
+        self.table.setHorizontalHeaderLabels(["No", "Nama Kecamatan", "Pemilih Awal (C3)"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.table.setAlternatingRowColors(True)
+
+        for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            item_no = QTableWidgetItem(str(i + 1))
+            item_no.setFlags(item_no.flags() & ~Qt.ItemIsEditable)
+            item_no.setTextAlignment(Qt.AlignCenter)
+
+            item_kec = QTableWidgetItem(kec)
+            item_kec.setFlags(item_kec.flags() & ~Qt.ItemIsEditable)
+
+            val = self.baseline_dict.get(kec, 0)
+            item_val = QTableWidgetItem(str(val))
+            item_val.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+            self.table.setItem(i, 0, item_no)
+            self.table.setItem(i, 1, item_kec)
+            self.table.setItem(i, 2, item_val)
+
+        layout.addWidget(self.table, 1)
+
+        btn_layout = QHBoxLayout()
+        btn_reset = QPushButton("🔄 Reset ke Standar TW2")
+        btn_reset.clicked.connect(self.reset_to_default)
+        btn_layout.addWidget(btn_reset)
+
+        btn_layout.addStretch()
+
+        btn_cancel = QPushButton("Batal")
+        btn_cancel.clicked.connect(self.reject)
+        btn_layout.addWidget(btn_cancel)
+
+        btn_save = QPushButton("💾 Terapkan & Hitung Ulang")
+        btn_save.setObjectName("btnPrimary")
+        btn_save.clicked.connect(self.save_and_apply)
+        btn_layout.addWidget(btn_save)
+
+        layout.addLayout(btn_layout)
+
+    def reset_to_default(self):
+        for i, (kec, def_val) in enumerate(core.DEFAULT_KECAMATAN):
+            self.table.item(i, 2).setText(str(def_val))
+
+    def save_and_apply(self):
+        try:
+            for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+                txt_v = self.table.item(i, 2).text().replace(',', '').strip()
+                self.updated_dict[kec] = int(txt_v)
+            self.accept()
+        except ValueError:
+            QMessageBox.warning(self, "Peringatan", "Harap masukkan angka bulat yang valid pada seluruh kecamatan!")
+
+
+# ==============================================================================
 # JENDELA UTAMA APLIKASI PDPB PYSIDE6
 # ==============================================================================
 class MainWindowPDPB(QMainWindow):
@@ -334,6 +505,7 @@ class MainWindowPDPB(QMainWindow):
         base_item = core.synthesize_baseline_summary(self.pemilih_awal_dict, label="Baseline TW II (Juni 2026)")
         self.timeline_datasets.append(base_item)
 
+        self.setAcceptDrops(True)
         self.init_ui()
         self.autoload_initial_file()
 
@@ -396,6 +568,14 @@ class MainWindowPDPB(QMainWindow):
         ctrl_layout.addWidget(QLabel("<b>Periode:</b>"))
         self.txt_periode = QLineEdit("Triwulan III Tahun 2026 (Bulan September 2026)")
         ctrl_layout.addWidget(self.txt_periode, 3)
+
+        btn_baseline = QPushButton("⚙️ Pemilih Awal...")
+        btn_baseline.clicked.connect(self.open_baseline_dialog)
+        ctrl_layout.addWidget(btn_baseline)
+
+        btn_snapshot = QPushButton("💾 Snapshot (.pdpb)...")
+        btn_snapshot.clicked.connect(self.save_snapshot_action)
+        ctrl_layout.addWidget(btn_snapshot)
 
         btn_excel_export = QPushButton("📊 Ekspor Excel Lengkap")
         btn_excel_export.setObjectName("btnSuccess")
@@ -473,6 +653,10 @@ class MainWindowPDPB(QMainWindow):
         ])
         self.combo_view.currentIndexChanged.connect(self.on_dashboard_param_changed)
         tb_layout.addWidget(self.combo_view, 3)
+
+        btn_guidance = QPushButton("📘 Panduan Volatilitas")
+        btn_guidance.clicked.connect(self.show_volatility_guidance_dialog)
+        tb_layout.addWidget(btn_guidance)
 
         btn_save_png = QPushButton("📷 Simpan Gambar (.png)")
         btn_save_png.clicked.connect(self.export_dashboard_png)
@@ -635,22 +819,126 @@ class MainWindowPDPB(QMainWindow):
         self.tabs.addTab(w, "🏛️ Laporan Analisis Eksekutif")
 
     # --------------------------------------------------------------------------
-    # CORE DATA LOADING & LOGIC INTEGRATION
+    # DRAG & DROP & FILE HANDLING
     # --------------------------------------------------------------------------
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            urls = event.mimeData().urls()
+            if any(u.toLocalFile().lower().endswith(('.mhtml', '.html', '.pdpb', '.json')) for u in urls):
+                event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        for url in event.mimeData().urls():
+            fn = url.toLocalFile()
+            if fn.lower().endswith(('.mhtml', '.html', '.pdpb', '.json')):
+                if fn.lower().endswith(('.pdpb', '.json')):
+                    self.load_snapshot_file(fn)
+                else:
+                    self.load_sidalih_file(fn)
+                break
+
     def autoload_initial_file(self):
         """Mendeteksi dan memuat otomatis berkas MHTML / Snapshot di folder kerja."""
-        mhtml_files = [f for f in os.listdir('.') if f.lower().endswith(('.mhtml', '.html'))]
-        if mhtml_files:
-            mhtml_files.sort(key=lambda x: os.path.getmtime(x), reverse=True)
-            self.load_sidalih_file(os.path.abspath(mhtml_files[0]))
+        files = [f for f in os.listdir('.') if f.lower().endswith(('.mhtml', '.html', '.pdpb'))]
+        if files:
+            files.sort(key=lambda x: os.path.getmtime(x), reverse=True)
+            chosen = os.path.abspath(files[0])
+            if chosen.lower().endswith('.pdpb'):
+                self.load_snapshot_file(chosen)
+            else:
+                self.load_sidalih_file(chosen)
 
     def browse_file(self):
         fn, _ = QFileDialog.getOpenFileName(
             self, "Pilih Berkas Sidalih atau Snapshot PDPB", "",
-            "Sidalih & Snapshot (*.mhtml *.html *.pdpb);;Berkas MHTML (*.mhtml);;Semua Berkas (*.*)"
+            "Semua Berkas Terkait (*.mhtml *.html *.pdpb *.json);;Berkas MHTML Sidalih (*.mhtml *.html);;Snapshot PDPB (*.pdpb *.json);;Semua Berkas (*.*)"
         )
         if fn:
-            self.load_sidalih_file(fn)
+            if fn.lower().endswith(('.pdpb', '.json')):
+                self.load_snapshot_file(fn)
+            else:
+                self.load_sidalih_file(fn)
+
+    def load_snapshot_file(self, fn):
+        """Memuat berkas snapshot revisi (.pdpb / .json) ke dalam aplikasi."""
+        try:
+            with open(fn, 'r', encoding='utf-8') as f:
+                snapshot = json.load(f)
+
+            self.current_file = fn
+            self.txt_file.setText(os.path.basename(fn))
+            self.extracted_data = snapshot.get('extracted_data', {})
+            self.pemilih_awal_dict = snapshot.get('pemilih_awal_dict', {kec: val for kec, val in core.DEFAULT_KECAMATAN})
+            periode = snapshot.get('periode', '')
+            if periode:
+                self.txt_periode.setText(periode)
+
+            self.recalculate_all_and_refresh()
+            self.statusBar().showMessage(f"Berhasil memuat Snapshot: {os.path.basename(fn)}", 5000)
+            QMessageBox.information(
+                self, "Sukses",
+                f"Snapshot berhasil dimuat:\n{os.path.basename(fn)}\nTotal data: {len(self.extracted_data.get('aktif', {}))} Kecamatan."
+            )
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Gagal membaca berkas snapshot PDPB:\n{e}")
+
+    def save_snapshot_action(self):
+        """Menyimpan data saat ini ke berkas snapshot mandiri (.pdpb)."""
+        if not self.extracted_data:
+            QMessageBox.warning(self, "Peringatan", "Belum ada data untuk disimpan sebagai snapshot!")
+            return
+
+        periode_str = self.txt_periode.text().strip()
+        safe_p = "".join(c if c.isalnum() else "_" for c in periode_str.split('(')[0].strip())
+        default_name = f"PDPB_Snapshot_{safe_p}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdpb"
+
+        fn, _ = QFileDialog.getSaveFileName(
+            self, "Simpan Snapshot Berkas Revisi PDPB", default_name,
+            "Snapshot PDPB Bawaslu (*.pdpb);;File JSON (*.json);;Semua File (*.*)"
+        )
+        if not fn:
+            return
+
+        snapshot = {
+            "version": "2.0",
+            "type": "PDPB_REVISION_SNAPSHOT",
+            "timestamp": datetime.now().isoformat(),
+            "periode": periode_str,
+            "label": f"Snapshot Pengawasan PDPB {periode_str.split('(')[0].strip()}",
+            "is_data_revised": True,
+            "pemilih_awal_dict": self.pemilih_awal_dict,
+            "extracted_data": self.extracted_data,
+            "correction_history": [],
+            "audit_note": f"Snapshot PDPB diekspor melalui Aplikasi PySide6 pada {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}"
+        }
+        try:
+            with open(fn, 'w', encoding='utf-8') as f:
+                json.dump(snapshot, f, indent=2, ensure_ascii=False)
+
+            QMessageBox.information(
+                self, "Sukses",
+                f"Snapshot berkas PDPB berhasil disimpan ke:\n{fn}\n\nBerkas ini dapat dibuka kembali kapan saja secara mandiri tanpa memerlukan akses portal web Sidalih."
+            )
+            self.statusBar().showMessage(f"Snapshot tersimpan: {os.path.basename(fn)}", 5000)
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Gagal menyimpan berkas snapshot:\n{e}")
+
+    def open_baseline_dialog(self):
+        """Membuka dialog pengaturan Pemilih Awal (TW2 / C3)."""
+        dlg = BaselineEditorDialog(self.pemilih_awal_dict, self)
+        if dlg.exec():
+            self.pemilih_awal_dict = dlg.updated_dict
+            self.recalculate_all_and_refresh()
+            self.statusBar().showMessage("Angka Pemilih Awal diperbarui & direkonsiliasi ulang.", 5000)
+            QMessageBox.information(
+                self, "Berhasil",
+                "Angka baseline Pemilih Awal berhasil diperbarui!\nSeluruh kartu metrik, rekonsiliasi Form A, dan laporan telah dihitung ulang."
+            )
+
+    def show_volatility_guidance_dialog(self):
+        """Menampilkan dialog modal panduan instrumen volatilitas dan 4-kuadran."""
+        dlg = VolatilityGuidanceDialog(self)
+        dlg.exec()
 
     def load_sidalih_file(self, file_path):
         try:

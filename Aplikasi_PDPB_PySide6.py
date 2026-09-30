@@ -41,8 +41,17 @@ import Aplikasi_Rekap_PDPB_Bawaslu as core
 # ==============================================================================
 def configure_matplotlib_theme():
     """Konfigurasi tema Matplotlib agar selaras dengan tampilan modern solid."""
+    import logging
+    logging.getLogger('matplotlib.font_manager').setLevel(logging.ERROR)
+    font_path = os.path.join(os.path.dirname(__file__), 'fonts', 'Roboto-Variable.ttf')
+    if os.path.exists(font_path):
+        try:
+            import matplotlib.font_manager as fm
+            fm.fontManager.addfont(font_path)
+        except Exception:
+            pass
     plt.rcParams.update({
-        'font.family':      ['Segoe UI', 'Arial', 'DejaVu Sans'],
+        'font.family':      ['Roboto', 'DejaVu Sans'],
         'font.size':        9,
         'axes.facecolor':   '#FFFFFF',
         'figure.facecolor': '#FFFFFF',
@@ -88,7 +97,7 @@ QDialog {
 }
 
 QWidget {
-    font-family: 'Segoe UI', 'Segoe UI Emoji', Arial, sans-serif;
+    font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, 'Segoe UI', 'Segoe UI Emoji', Arial, sans-serif;
     font-size: 13px;
     color: #0F172A;
 }
@@ -700,6 +709,7 @@ class MainWindowPDPB(QMainWindow):
 
     def __init__(self):
         super().__init__()
+        setup_application_fonts()
         self.setWindowTitle("PDPB Bawaslu Tojo Una-Una — Dashboard Pengawasan & Studio Analisis")
         self.resize(1380, 880)
         self.setMinimumSize(1100, 720)
@@ -1814,14 +1824,28 @@ class MainWindowPDPB(QMainWindow):
             QMessageBox.critical(self, "Error", f"Gagal mengekspor Excel:\n{e}")
 
 
+def setup_application_fonts():
+    """Mendaftarkan font modern Roboto & Inter ke database font Qt."""
+    fonts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
+    if os.path.exists(fonts_dir):
+        for fn in ['Roboto-Variable.ttf', 'Inter-Variable.ttf']:
+            fp = os.path.join(fonts_dir, fn)
+            if os.path.exists(fp):
+                try:
+                    from PySide6.QtGui import QFontDatabase
+                    QFontDatabase.addApplicationFont(fp)
+                except Exception:
+                    pass
+
+
 # ==============================================================================
 # MAIN LAUNCHER
 # ==============================================================================
 def main():
-    configure_matplotlib_theme()
-
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
+    setup_application_fonts()
+    configure_matplotlib_theme()
     app.setStyleSheet(MODERN_SOLID_QSS)
 
     window = MainWindowPDPB()
@@ -1831,3 +1855,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

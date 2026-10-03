@@ -30,14 +30,14 @@ from datetime import datetime
 # PySide6
 from PySide6.QtCore import Qt, QSize, QPointF, QMargins
 from PySide6.QtGui import (
-    QFont, QIcon, QColor, QPainter, QPen, QLinearGradient, QBrush, QPixmap
+    QFont, QIcon, QColor, QPainter, QPen, QLinearGradient, QBrush, QPixmap, QCursor
 )
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QStackedWidget, QLabel, QPushButton, QComboBox, QLineEdit, QTextEdit,
     QTableWidget, QTableWidgetItem, QHeaderView, QFrame, QScrollArea,
     QFileDialog, QMessageBox, QGraphicsDropShadowEffect,
-    QDialog, QSizePolicy, QTabWidget, QSplitter
+    QDialog, QSizePolicy, QTabWidget, QSplitter, QToolTip
 )
 
 # QtCharts (Hardware-Accelerated Native Qt Engine)
@@ -614,6 +614,16 @@ QStatusBar {
     font-weight: 500;
     padding: 4px 16px;
 }
+
+/* === TOOLTIP === */
+QToolTip {
+    background-color: #1A1333;
+    color: #FFFFFF;
+    border: 1.5px solid #8B5CF6;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11px;
+}
 """
 
 
@@ -1047,6 +1057,16 @@ QStatusBar {
     font-weight: 500;
     padding: 4px 16px;
 }
+
+/* === TOOLTIP === */
+QToolTip {
+    background-color: #FFFFFF;
+    color: #0F2C59;
+    border: 1.5px solid #0284C7;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 11px;
+}
 """
 
 
@@ -1089,8 +1109,254 @@ if HAS_QTCHARTS:
         def resizeEvent(self, event):
             super().resizeEvent(event)
             self._reposition_center()
+
+
+    class TrendCalloutChartView(QChartView):
+        """QChartView interaktif khusus Tren Deret Waktu & Rentang Proyeksi.
+        Mendukung popup callout card dan tooltip dinamis saat titik diklik atau di-hover.
+        """
+
+        def __init__(self, chart, parent=None):
+            super().__init__(chart, parent)
+            self.setMouseTracking(True)
+            self.viewport().setMouseTracking(True)
+            self.point_lookup = {}
+            self.is_dark_mode = False
+            self.current_point = None
+
+            # Floating Callout Card
+            self.card = QFrame(self)
+            self.card.setObjectName("trendCalloutCard")
+            self.card.setMinimumWidth(310)
+            self.card.hide()
+
+            # Shadow Effect
+            shadow = QGraphicsDropShadowEffect(self.card)
+            shadow.setBlurRadius(22)
+            shadow.setColor(QColor(0, 0, 0, 140))
+            shadow.setOffset(0, 5)
+            self.card.setGraphicsEffect(shadow)
+
+            self.card_lay = QVBoxLayout(self.card)
+            self.card_lay.setContentsMargins(16, 12, 16, 12)
+            self.card_lay.setSpacing(8)
+
+            # Header row
+            hdr_row = QHBoxLayout()
+            self.lbl_title = QLabel("Detail Titik")
+            self.lbl_title.setStyleSheet("font-weight: 700; font-size: 13px; letter-spacing: 0px;")
+            hdr_row.addWidget(self.lbl_title)
+            hdr_row.addStretch()
+
+            self.btn_close = QPushButton("✕")
+            self.btn_close.setFixedSize(22, 22)
+            self.btn_close.setCursor(Qt.PointingHandCursor)
+            self.btn_close.clicked.connect(self.hide_callout)
+            hdr_row.addWidget(self.btn_close)
+            self.card_lay.addLayout(hdr_row)
+
+            self.lbl_body = QLabel()
+            self.lbl_body.setTextFormat(Qt.RichText)
+            self.card_lay.addWidget(self.lbl_body)
+
+        def set_point_lookup(self, lookup_dict, is_dark=False):
+            self.point_lookup = lookup_dict
+            self.is_dark_mode = is_dark
+            if self.card.isVisible() and self.current_point is not None:
+                self.show_point_info(self.current_point, is_click=False)
+
+        def update_style(self, is_dark):
+            self.is_dark_mode = is_dark
+            if is_dark:
+                self.card.setStyleSheet("""
+                    QFrame#trendCalloutCard {
+                        background-color: #1A1333;
+                        border: 1.5px solid #8B5CF6;
+                        border-radius: 10px;
+                    }
+                    QLabel { color: #FFFFFF; font-family: 'Segoe UI', Arial, sans-serif; }
+                    QPushButton {
+                        background: rgba(255, 255, 255, 15);
+                        color: #A59AC5;
+                        border: none;
+                        border-radius: 11px;
+                        font-size: 12px;
+                        font-weight: bold;
+                    }
+                    QPushButton:hover { background: #EF4444; color: #FFFFFF; }
+                """)
+            else:
+                self.card.setStyleSheet("""
+                    QFrame#trendCalloutCard {
+                        background-color: #FFFFFF;
+                        border: 1.5px solid #0284C7;
+                        border-radius: 10px;
+                    }
+                    QLabel { color: #0F2C59; font-family: 'Segoe UI', Arial, sans-serif; }
+                    QPushButton {
+                        background: rgba(0, 0, 0, 8);
+                        color: #64748B;
+                        border: none;
+                        border-radius: 11px;
+                        font-size: 12px;
+                        font-weight: bold;
+                    }
+                    QPushButton:hover { background: #EF4444; color: #FFFFFF; }
+                """)
+
+        def format_hover_tooltip(self, info):
+            if info.get('type') == 'projection':
+                u = info['upper']
+                m = info['mod']
+                l = info['lower']
+                tol = int(info['tolerance'])
+                c_u = '#10B981' if self.is_dark_mode else '#059669'
+                c_m = '#06B6D4' if self.is_dark_mode else '#0284C7'
+                c_l = '#F59E0B' if self.is_dark_mode else '#D97706'
+                return (
+                    f"<div style='font-family: sans-serif; font-size: 11px;'>"
+                    f"<b>{info['label']}</b><br>"
+                    f"<span style='color:{c_u}; font-size:13px;'>&#9679;</span> Batas Atas: <b>{u:,}</b><br>"
+                    f"<span style='color:{c_m}; font-size:13px;'>&#9679;</span> Moderat: <b>{m:,}</b><br>"
+                    f"<span style='color:{c_l}; font-size:13px;'>&#9679;</span> Batas Bawah: <b>{l:,}</b><br>"
+                    f"<i>Rentang: &plusmn;{tol:,} pemilih (Klik untuk detail)</i>"
+                    f"</div>"
+                )
+            else:
+                tot = info.get('total', 0)
+                diff = info.get('delta', 0)
+                diff_str = f"+{diff:,}" if diff >= 0 else f"{diff:,}"
+                pct = info.get('delta_pct', 0.0)
+                return (
+                    f"<div style='font-family: sans-serif; font-size: 11px;'>"
+                    f"<b>{info['label']}</b><br>"
+                    f"Realisasi: <b>{tot:,}</b> pemilih<br>"
+                    f"Pertumbuhan: <b>{diff_str}</b> ({pct:+.2f}%)<br>"
+                    f"<i>(Klik untuk detail)</i>"
+                    f"</div>"
+                )
+
+        def on_point_hovered(self, pt, state):
+            if state:
+                self.setCursor(Qt.PointingHandCursor)
+                x_idx = int(round(pt.x()))
+                info = self.point_lookup.get(x_idx)
+                if info:
+                    tooltip_html = self.format_hover_tooltip(info)
+                    QToolTip.showText(QCursor.pos(), tooltip_html, self)
+            else:
+                self.unsetCursor()
+
+        def show_point_info(self, pt, is_click=True):
+            self.current_point = pt
+            x_idx = int(round(pt.x()))
+            info = self.point_lookup.get(x_idx)
+            if not info:
+                return
+
+            self.update_style(self.is_dark_mode)
+            title = info.get('label', f'Periode #{x_idx}')
+            self.lbl_title.setText(title)
+
+            c_up  = '#10B981' if self.is_dark_mode else '#059669'
+            c_mod = '#06B6D4' if self.is_dark_mode else '#0284C7'
+            c_low = '#F59E0B' if self.is_dark_mode else '#D97706'
+            sub_c = '#A59AC5' if self.is_dark_mode else '#64748B'
+            fg_c  = '#FFFFFF' if self.is_dark_mode else '#0F2C59'
+
+            if info.get('type') == 'projection':
+                upper = info['upper']
+                mod   = info['mod']
+                lower = info['lower']
+                tol   = info['tolerance']
+                spread = info['spread']
+                up_d  = info.get('upper_delta', 0)
+                mod_d = info.get('mod_delta', 0)
+                low_d = info.get('lower_delta', 0)
+
+                html = f"""
+                <table cellpadding='3' style='font-size: 11px; width: 100%;'>
+                  <tr>
+                    <td><span style='color:{c_up}; font-size:13px;'>&#9679;</span> <b>Batas Atas (Agresif):</b></td>
+                    <td align='right' style='padding-left:14px;'><b style='color:{c_up}; font-size:12px;'>{upper:,}</b></td>
+                    <td style='color:{sub_c}; font-size:10px; padding-left:6px;'>(+{up_d:,})</td>
+                  </tr>
+                  <tr>
+                    <td><span style='color:{c_mod}; font-size:13px;'>&#9679;</span> <b>Proyeksi Moderat (OLS):</b></td>
+                    <td align='right' style='padding-left:14px;'><b style='color:{c_mod}; font-size:12px;'>{mod:,}</b></td>
+                    <td style='color:{sub_c}; font-size:10px; padding-left:6px;'>(+{mod_d:,})</td>
+                  </tr>
+                  <tr>
+                    <td><span style='color:{c_low}; font-size:13px;'>&#9679;</span> <b>Batas Bawah (Konservatif):</b></td>
+                    <td align='right' style='padding-left:14px;'><b style='color:{c_low}; font-size:12px;'>{lower:,}</b></td>
+                    <td style='color:{sub_c}; font-size:10px; padding-left:6px;'>(+{low_d:,})</td>
+                  </tr>
+                </table>
+                <div style='margin-top:8px; padding-top:6px; border-top: 1px dashed {sub_c}; font-size:10.5px; color:{sub_c};'>
+                  Rentang Deviasi: <b style='color:{fg_c};'>&plusmn;{int(tol):,} pemilih</b> &nbsp;&bull;&nbsp; Lebar Selang: <b style='color:{fg_c};'>{spread:,}</b>
+                </div>
+                """
+            else:
+                tot = info.get('total', 0)
+                diff = info.get('delta', 0)
+                diff_str = f"+{diff:,}" if diff >= 0 else f"{diff:,}"
+                pct = info.get('delta_pct', 0.0)
+                col_tot = '#8B5CF6' if self.is_dark_mode else '#1E40AF'
+
+                html = f"""
+                <div style='font-size: 11px; line-height: 1.5;'>
+                  Realisasi Resmi KPU: <b style='color:{col_tot}; font-size:13px;'>{tot:,}</b> pemilih<br>
+                  Pertumbuhan Bersih: <b style='color:{fg_c};'>{diff_str}</b> ({pct:+.2f}%)<br>
+                  <span style='color:{sub_c}; font-size:10px;'>Titik acuan riil pemutakhiran berkelanjutan</span>
+                </div>
+                """
+
+            self.lbl_body.setText(html)
+            self.card.adjustSize()
+
+            # Posisikan card di dekat titik koordinat
+            if self.chart():
+                pos = self.chart().mapToPosition(pt)
+                px, py = int(pos.x()), int(pos.y())
+                card_w = self.card.width()
+                card_h = self.card.height()
+
+                target_x = px + 14
+                if target_x + card_w > self.width() - 8:
+                    target_x = px - card_w - 14
+                target_x = max(8, min(target_x, self.width() - card_w - 8))
+
+                target_y = py - card_h // 2
+                target_y = max(8, min(target_y, self.height() - card_h - 8))
+
+                self.card.move(target_x, target_y)
+                self.card.show()
+                self.card.raise_()
+
+        def hide_callout(self):
+            self.card.hide()
+            self.current_point = None
+
+        def mousePressEvent(self, event):
+            super().mousePressEvent(event)
+            # Jika user klik di background chart luar card dan bukan di titik, tutup card
+            if self.card.isVisible() and not self.card.geometry().contains(event.pos()):
+                # Periksa apakah klik berada dekat salah satu titik series
+                if self.chart() and self.chart().series():
+                    pt_val = self.chart().mapToValue(event.position(), self.chart().series()[0])
+                    idx = int(round(pt_val.x()))
+                    if idx in self.point_lookup and abs(pt_val.x() - idx) < 0.25:
+                        self.show_point_info(QPointF(idx, pt_val.y()), is_click=True)
+                        return
+                self.hide_callout()
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            if self.card.isVisible() and self.current_point is not None:
+                self.show_point_info(self.current_point, is_click=False)
 else:
     DonutChartView = QWidget
+    TrendCalloutChartView = QWidget
 
 
 # ==============================================================================
@@ -1400,6 +1666,7 @@ class MainWindowPDPB(QMainWindow):
         self.current_time_start_idx = 0
         self.current_time_end_idx   = 0
         self.nav_buttons       = []
+        self.comp_point_lookup = {}
 
         # Native QtChart references
         self.chart_forma_bar   = None
@@ -2378,7 +2645,7 @@ class MainWindowPDPB(QMainWindow):
             self.view_comp_bar.setStyleSheet("border-radius: 8px;")
             cqc_lay.addWidget(self.view_comp_bar, 5)
 
-            self.view_comp_spline = QChartView(self.chart_comp_spline)
+            self.view_comp_spline = TrendCalloutChartView(self.chart_comp_spline)
             self.view_comp_spline.setRenderHint(QPainter.Antialiasing)
             self.view_comp_spline.setStyleSheet("border-radius: 8px;")
             cqc_lay.addWidget(self.view_comp_spline, 6)
@@ -2389,6 +2656,7 @@ class MainWindowPDPB(QMainWindow):
         self.fig_comp, self.axes_comp = plt.subplots(1, 2, figsize=(11.0, 4.6), dpi=95)
         self.canvas_comp = FigureCanvas(self.fig_comp)
         self.canvas_comp.setStyleSheet("border-radius: 8px;")
+        self.canvas_comp.mpl_connect('button_press_event', self._on_mpl_comp_click)
         self.comp_chart_stack.addWidget(self.canvas_comp)
 
         tgl.addWidget(self.comp_chart_stack, 1)
@@ -3147,6 +3415,24 @@ class MainWindowPDPB(QMainWindow):
     def _on_comp_engine_changed(self, idx):
         if hasattr(self, 'comp_chart_stack'):
             self.comp_chart_stack.setCurrentIndex(idx)
+
+    def _on_mpl_comp_click(self, event):
+        """Menampilkan tooltip angka persis saat titik pada grafik Matplotlib ax2 diklik."""
+        if not event.inaxes or not hasattr(self, 'axes_comp') or len(self.axes_comp) < 2 or event.inaxes != self.axes_comp[1]:
+            return
+        if not hasattr(self, 'comp_point_lookup') or not self.comp_point_lookup:
+            return
+        x_val = event.xdata
+        if x_val is None:
+            return
+        idx = int(round(x_val))
+        if abs(x_val - idx) <= 0.35 and idx in self.comp_point_lookup:
+            info = self.comp_point_lookup[idx]
+            if hasattr(self, 'view_comp_spline') and hasattr(self.view_comp_spline, 'format_hover_tooltip'):
+                html = self.view_comp_spline.format_hover_tooltip(info)
+            else:
+                html = f"<b>{info.get('label', '')}</b>"
+            QToolTip.showText(QCursor.pos(), html, self.canvas_comp)
 
     def _on_vol_engine_changed(self, idx):
         if hasattr(self, 'vol_chart_stack'):
@@ -4227,6 +4513,7 @@ class MainWindowPDPB(QMainWindow):
             hist_col = QColor("#8B5CF6" if self.is_dark_mode else "#1E40AF")
             spline_hist.setPen(QPen(hist_col, 3))
             spline_hist.setPointsVisible(True)
+            spline_hist.setMarkerSize(10.0)
 
             for i, d in enumerate(slice_data):
                 spline_hist.append(QPointF(i, d.get('total_kpu', 0)))
@@ -4251,6 +4538,7 @@ class MainWindowPDPB(QMainWindow):
             pen_upper = QPen(QColor("#10B981" if self.is_dark_mode else "#059669"), 1.8, Qt.DotLine)
             line_upper.setPen(pen_upper)
             line_upper.setPointsVisible(True)
+            line_upper.setMarkerSize(10.0)
             line_upper.append(QPointF(last_idx, last_val))
             line_upper.append(QPointF(N, proj_agr_1))
             line_upper.append(QPointF(N + 1, proj_agr_2))
@@ -4261,6 +4549,7 @@ class MainWindowPDPB(QMainWindow):
             pen_lower = QPen(QColor("#F59E0B" if self.is_dark_mode else "#D97706"), 1.8, Qt.DotLine)
             line_lower.setPen(pen_lower)
             line_lower.setPointsVisible(True)
+            line_lower.setMarkerSize(10.0)
             line_lower.append(QPointF(last_idx, last_val))
             line_lower.append(QPointF(N, proj_kons_1))
             line_lower.append(QPointF(N + 1, proj_kons_2))
@@ -4278,6 +4567,7 @@ class MainWindowPDPB(QMainWindow):
             pen_mod = QPen(QColor("#06B6D4" if self.is_dark_mode else "#0284C7"), 2.4, Qt.DashLine)
             line_mod.setPen(pen_mod)
             line_mod.setPointsVisible(True)
+            line_mod.setMarkerSize(10.0)
             line_mod.append(QPointF(last_idx, last_val))
             line_mod.append(QPointF(N, proj_mod_1))
             line_mod.append(QPointF(N + 1, proj_mod_2))
@@ -4327,6 +4617,58 @@ class MainWindowPDPB(QMainWindow):
             for m in self.chart_comp_spline.legend().markers():
                 if m.series() == area_hist:
                     m.setVisible(False)
+
+            # Data lookup untuk interaktivitas hover dan klik titik
+            point_lookup = {}
+            for i, d in enumerate(slice_data):
+                delta_prev = 0
+                pct_prev = 0.0
+                if i > 0:
+                    delta_prev = d.get('total_kpu', 0) - slice_data[i - 1].get('total_kpu', 0)
+                    pct_prev = (delta_prev / max(1, slice_data[i - 1].get('total_kpu', 0))) * 100
+                point_lookup[i] = {
+                    'type': 'historical',
+                    'label': d['label'],
+                    'total': d.get('total_kpu', 0),
+                    'delta': delta_prev,
+                    'delta_pct': pct_prev,
+                }
+
+            point_lookup[N] = {
+                'type': 'projection',
+                'label': 'Proyeksi Triwulan Berikutnya (T+1)',
+                'upper': proj_agr_1,
+                'upper_delta': proj_agr_1 - last_val,
+                'mod': proj_mod_1,
+                'mod_delta': proj_mod_1 - last_val,
+                'lower': proj_kons_1,
+                'lower_delta': proj_kons_1 - last_val,
+                'spread': proj_agr_1 - proj_kons_1,
+                'tolerance': (proj_agr_1 - proj_kons_1) / 2.0,
+                'r2': r2,
+            }
+
+            point_lookup[N + 1] = {
+                'type': 'projection',
+                'label': 'Proyeksi Jangka Menengah (T+2)',
+                'upper': proj_agr_2,
+                'upper_delta': proj_agr_2 - last_val,
+                'mod': proj_mod_2,
+                'mod_delta': proj_mod_2 - last_val,
+                'lower': proj_kons_2,
+                'lower_delta': proj_kons_2 - last_val,
+                'spread': proj_agr_2 - proj_kons_2,
+                'tolerance': (proj_agr_2 - proj_kons_2) / 2.0,
+                'r2': r2,
+            }
+
+            self.comp_point_lookup = point_lookup
+            if hasattr(self, 'view_comp_spline') and hasattr(self.view_comp_spline, 'set_point_lookup'):
+                self.view_comp_spline.set_point_lookup(point_lookup, self.is_dark_mode)
+
+            for s in [line_upper, line_lower, line_mod, spline_hist]:
+                s.clicked.connect(lambda pt: self.view_comp_spline.show_point_info(pt, is_click=True) if hasattr(self, 'view_comp_spline') and hasattr(self.view_comp_spline, 'show_point_info') else None)
+                s.hovered.connect(lambda pt, state: self.view_comp_spline.on_point_hovered(pt, state) if hasattr(self, 'view_comp_spline') and hasattr(self.view_comp_spline, 'on_point_hovered') else None)
 
     def render_comp_volatility(self, slice_data, deltas_kec, base, target):
         """Memperbarui tabel dan grafik pemeringkatan volatilitas."""

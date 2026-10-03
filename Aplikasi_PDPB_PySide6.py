@@ -4127,25 +4127,27 @@ class MainWindowPDPB(QMainWindow):
         p_agr = [hist_y[-1], proj_agr_1, proj_agr_2]
         p_kons = [hist_y[-1], proj_kons_1, proj_kons_2]
 
-        ax2.plot(px, p_mod, color='#06B6D4', linewidth=2.0, linestyle='--', marker='o', markersize=5, label=f'Moderat ({proj_mod_1:,})')
-        ax2.plot(px, p_agr, color='#10B981', linewidth=1.6, linestyle=':', marker='^', markersize=5, label=f'Agresif ({proj_agr_1:,})')
-        ax2.plot(px, p_kons, color='#F59E0B', linewidth=1.6, linestyle=':', marker='v', markersize=5, label=f'Konservatif ({proj_kons_1:,})')
-        ax2.fill_between(px, p_kons, p_agr, color='#06B6D4', alpha=0.15, label='Rentang Kepercayaan')
+        ax2.plot(px, p_mod, color='#06B6D4' if self.is_dark_mode else '#0284C7', linewidth=2.2, linestyle='--', marker='o', markersize=5, label=f'Moderat ({proj_mod_1:,})')
+        ax2.plot(px, p_agr, color='#10B981', linewidth=1.6, linestyle=':', marker='^', markersize=5, label=f'Batas Atas / Agresif ({proj_agr_1:,})')
+        ax2.plot(px, p_kons, color='#F59E0B', linewidth=1.6, linestyle=':', marker='v', markersize=5, label=f'Batas Bawah / Konservatif ({proj_kons_1:,})')
+        ax2.fill_between(px, p_kons, p_agr, color='#06B6D4' if self.is_dark_mode else '#0288D1', alpha=0.18, label='Rentang Kepercayaan')
 
         all_x = list(range(N + 2))
         all_lbls = short_labels + ['Proyeksi (T+1)', 'Proyeksi (T+2)']
         ax2.set_xticks(all_x)
         ax2.set_xticklabels(all_lbls, fontsize=7.2, rotation=20, ha='right', color=sub_text)
-        ax2.margins(x=0.08, y=0.20)
+        ax2.margins(x=0.08, y=0.22)
         ax2.grid(axis='both', linestyle='--', alpha=0.35, color=border_col)
-        ax2.set_title(f"Tren Deret Waktu & Proyeksi 3 Skenario (Model OLS R²: {r2:.2f})", fontsize=9, fontweight='bold', color=fg_text, pad=6)
+        ax2.set_title(f"Tren Deret Waktu & Rentang Proyeksi 3 Skenario (OLS R²: {r2:.2f})", fontsize=9, fontweight='bold', color=fg_text, pad=6)
 
         for i, val in enumerate(hist_y):
             ax2.annotate(f"{val:,}", (i, val), xytext=(0, 6), textcoords="offset points", ha='center', fontsize=7.2, fontweight='bold', color=line_col)
-        ax2.annotate(f"{proj_mod_1:,}", (N, proj_mod_1), xytext=(0, 6), textcoords="offset points", ha='center', fontsize=7.2, fontweight='bold', color='#06B6D4')
-        ax2.annotate(f"{proj_mod_2:,}", (N + 1, proj_mod_2), xytext=(0, 6), textcoords="offset points", ha='center', fontsize=7.2, fontweight='bold', color='#06B6D4')
+        ax2.annotate(f"{proj_mod_1:,}", (N, proj_mod_1), xytext=(0, 6), textcoords="offset points", ha='center', fontsize=7.2, fontweight='bold', color='#06B6D4' if self.is_dark_mode else '#0284C7')
+        ax2.annotate(f"↑ {proj_agr_1:,}", (N, proj_agr_1), xytext=(0, 6), textcoords="offset points", ha='center', fontsize=6.8, fontweight='bold', color='#10B981')
+        ax2.annotate(f"↓ {proj_kons_1:,}", (N, proj_kons_1), xytext=(0, -11), textcoords="offset points", ha='center', fontsize=6.8, fontweight='bold', color='#F59E0B')
+        ax2.annotate(f"{proj_mod_2:,}", (N + 1, proj_mod_2), xytext=(0, 6), textcoords="offset points", ha='center', fontsize=7.2, fontweight='bold', color='#06B6D4' if self.is_dark_mode else '#0284C7')
 
-        leg = ax2.legend(loc='upper left', fontsize=7.0, framealpha=0.88)
+        leg = ax2.legend(loc='upper left', fontsize=6.8, framealpha=0.90)
         if leg:
             leg.get_frame().set_facecolor('#181135' if self.is_dark_mode else '#FFFFFF')
             leg.get_frame().set_edgecolor(border_col)
@@ -4210,65 +4212,121 @@ class MainWindowPDPB(QMainWindow):
             for ax in list(self.chart_comp_spline.axes()):
                 self.chart_comp_spline.removeAxis(ax)
 
-            spline_hist = QSplineSeries()
-            spline_hist.setName("Realisasi Historis")
-            spline_hist.setPen(QPen(QColor("#8B5CF6"), 3))
-
-            for i, d in enumerate(slice_data):
-                spline_hist.append(QPointF(i, d.get('total_kpu', 0)))
-
-            area = QAreaSeries(spline_hist)
-            area.setName("Area Historis")
-            grad = QLinearGradient(QPointF(0, 0), QPointF(0, 1))
-            grad.setCoordinateMode(QLinearGradient.ObjectBoundingMode)
-            grad.setColorAt(0.0, QColor(139, 92, 246, 120))
-            grad.setColorAt(1.0, QColor(139, 92, 246, 0))
-            area.setBrush(QBrush(grad))
-            area.setPen(QPen(Qt.NoPen))
-
-            self.chart_comp_spline.addSeries(area)
-            self.chart_comp_spline.addSeries(spline_hist)
-
-            # Proyeksi Line
-            line_proj = QLineSeries()
-            line_proj.setName(f"Proyeksi T+1 ({proj_mod_1:,})")
-            pen_proj = QPen(QColor("#06B6D4"), 2, Qt.DashLine)
-            line_proj.setPen(pen_proj)
-            line_proj.append(QPointF(len(slice_data) - 1, slice_data[-1].get('total_kpu', 0)))
-            line_proj.append(QPointF(len(slice_data), proj_mod_1))
-            self.chart_comp_spline.addSeries(line_proj)
-
-            # Clean explicit axes for spline series
-            ax_x = QCategoryAxis()
-            for i, d in enumerate(slice_data):
-                lbl = d['label'].replace("Triwulan ", "TW ").replace(" (September 2026)", " (Sep)").replace(" (Juni 2026)", " (Jun)").replace(" (Desember 2026)", " (Des)").replace(" (Maret 2027)", " (Mar)")
-                ax_x.append(lbl, i)
-            ax_x.append("Proyeksi (T+1)", len(slice_data))
-            ax_x.setRange(0, len(slice_data))
-            self.chart_comp_spline.addAxis(ax_x, Qt.AlignBottom)
-            area.attachAxis(ax_x)
-            spline_hist.attachAxis(ax_x)
-            line_proj.attachAxis(ax_x)
-
-            all_y = [d.get('total_kpu', 0) for d in slice_data] + [proj_mod_1]
-            min_y = min(all_y)
-            max_y = max(all_y)
-            margin = max(50, int((max_y - min_y) * 0.25))
-
-            ax_y = QValueAxis()
-            ax_y.setRange(max(0, min_y - margin), max_y + margin)
-            ax_y.setLabelFormat("%d")
-            ax_y.setTickCount(5)
-            self.chart_comp_spline.addAxis(ax_y, Qt.AlignLeft)
-            area.attachAxis(ax_y)
-            spline_hist.attachAxis(ax_y)
-            line_proj.attachAxis(ax_y)
-
             bg_c = QColor("#201844" if self.is_dark_mode else "#FFFFFF")
             fg_c = QColor("#FFFFFF" if self.is_dark_mode else "#0F2C59")
             sub_c = QColor("#A59AC5" if self.is_dark_mode else "#64748B")
             grid_c = QColor("#2F225E" if self.is_dark_mode else "#E2E8F0")
-            self._apply_chart_theme(self.chart_comp_spline, f"Tren dan proyeksi berikutnya (R² {r2:.2f})", fg_c, bg_c, sub_c, grid_c)
+
+            N = len(slice_data)
+            last_idx = N - 1
+            last_val = slice_data[-1].get('total_kpu', 0)
+
+            # 1. Realisasi Historis (Kurva Halus & Penanda Titik)
+            spline_hist = QSplineSeries()
+            spline_hist.setName("Realisasi Historis")
+            hist_col = QColor("#8B5CF6" if self.is_dark_mode else "#1E40AF")
+            spline_hist.setPen(QPen(hist_col, 3))
+            spline_hist.setPointsVisible(True)
+
+            for i, d in enumerate(slice_data):
+                spline_hist.append(QPointF(i, d.get('total_kpu', 0)))
+
+            # Area gradien halus di bawah kurva historis
+            area_hist = QAreaSeries(spline_hist)
+            area_hist.setName("")
+            grad = QLinearGradient(QPointF(0, 0), QPointF(0, 1))
+            grad.setCoordinateMode(QLinearGradient.ObjectBoundingMode)
+            if self.is_dark_mode:
+                grad.setColorAt(0.0, QColor(139, 92, 246, 75))
+                grad.setColorAt(1.0, QColor(139, 92, 246, 0))
+            else:
+                grad.setColorAt(0.0, QColor(30, 64, 175, 35))
+                grad.setColorAt(1.0, QColor(30, 64, 175, 0))
+            area_hist.setBrush(QBrush(grad))
+            area_hist.setPen(QPen(Qt.NoPen))
+
+            # 2. Batas Atas / Skenario Agresif (Top Bound)
+            line_upper = QLineSeries()
+            line_upper.setName(f"Batas Atas / Agresif (T+1: {proj_agr_1:,})")
+            pen_upper = QPen(QColor("#10B981" if self.is_dark_mode else "#059669"), 1.8, Qt.DotLine)
+            line_upper.setPen(pen_upper)
+            line_upper.setPointsVisible(True)
+            line_upper.append(QPointF(last_idx, last_val))
+            line_upper.append(QPointF(N, proj_agr_1))
+            line_upper.append(QPointF(N + 1, proj_agr_2))
+
+            # 3. Batas Bawah / Skenario Konservatif (Bottom Bound)
+            line_lower = QLineSeries()
+            line_lower.setName(f"Batas Bawah / Konservatif (T+1: {proj_kons_1:,})")
+            pen_lower = QPen(QColor("#F59E0B" if self.is_dark_mode else "#D97706"), 1.8, Qt.DotLine)
+            line_lower.setPen(pen_lower)
+            line_lower.setPointsVisible(True)
+            line_lower.append(QPointF(last_idx, last_val))
+            line_lower.append(QPointF(N, proj_kons_1))
+            line_lower.append(QPointF(N + 1, proj_kons_2))
+
+            # 4. Rentang Kepercayaan Proyeksi (Area Diapit Batas Atas dan Bawah)
+            range_band = QAreaSeries(line_upper, line_lower)
+            range_band.setName("Rentang Proyeksi (Batas Atas–Bawah)")
+            band_brush_col = QColor(6, 182, 212, 45) if self.is_dark_mode else QColor(14, 165, 233, 40)
+            range_band.setBrush(QBrush(band_brush_col))
+            range_band.setPen(QPen(Qt.NoPen))
+
+            # 5. Skenario Moderat OLS (Garis Tengah Putus-Putus)
+            line_mod = QLineSeries()
+            line_mod.setName(f"Proyeksi Moderat (T+1: {proj_mod_1:,})")
+            pen_mod = QPen(QColor("#06B6D4" if self.is_dark_mode else "#0284C7"), 2.4, Qt.DashLine)
+            line_mod.setPen(pen_mod)
+            line_mod.setPointsVisible(True)
+            line_mod.append(QPointF(last_idx, last_val))
+            line_mod.append(QPointF(N, proj_mod_1))
+            line_mod.append(QPointF(N + 1, proj_mod_2))
+
+            # Tambahkan series dengan urutan layering yang rapi
+            self.chart_comp_spline.addSeries(area_hist)
+            self.chart_comp_spline.addSeries(range_band)
+            self.chart_comp_spline.addSeries(line_upper)
+            self.chart_comp_spline.addSeries(line_lower)
+            self.chart_comp_spline.addSeries(line_mod)
+            self.chart_comp_spline.addSeries(spline_hist)
+
+            # Sumbu X Kategori Periode
+            ax_x = QCategoryAxis()
+            for i, d in enumerate(slice_data):
+                lbl = d['label'].replace("Triwulan ", "TW ").replace(" (September 2026)", " (Sep)").replace(" (Juni 2026)", " (Jun)").replace(" (Desember 2026)", " (Des)").replace(" (Maret 2027)", " (Mar)")
+                ax_x.append(lbl, i + 0.5)
+            ax_x.append("Proyeksi (T+1)", N + 0.5)
+            ax_x.append("Proyeksi (T+2)", N + 1.5)
+            ax_x.setRange(-0.5, N + 1.5)
+            self.chart_comp_spline.addAxis(ax_x, Qt.AlignBottom)
+
+            all_y = [d.get('total_kpu', 0) for d in slice_data] + [proj_mod_1, proj_mod_2, proj_agr_1, proj_agr_2, proj_kons_1, proj_kons_2]
+            min_y = min(all_y)
+            max_y = max(all_y)
+            y_span = max(50, max_y - min_y)
+            pad_bottom = int(y_span * 0.22)
+            pad_top = int(y_span * 0.22)
+
+            ax_y = QValueAxis()
+            ax_y.setRange(max(0, min_y - pad_bottom), max_y + pad_top)
+            ax_y.setLabelFormat("%d")
+            ax_y.setTickCount(6)
+            self.chart_comp_spline.addAxis(ax_y, Qt.AlignLeft)
+
+            for s in [area_hist, range_band, line_upper, line_lower, line_mod, spline_hist]:
+                s.attachAxis(ax_x)
+                s.attachAxis(ax_y)
+
+            self._apply_chart_theme(
+                self.chart_comp_spline,
+                f"Tren Deret Waktu & Rentang Proyeksi (Model OLS R²: {r2:.2f})",
+                fg_c, bg_c, sub_c, grid_c
+            )
+
+            # Bersihkan legenda agar fokus pada 5 elemen utama
+            for m in self.chart_comp_spline.legend().markers():
+                if m.series() == area_hist:
+                    m.setVisible(False)
 
     def render_comp_volatility(self, slice_data, deltas_kec, base, target):
         """Memperbarui tabel dan grafik pemeringkatan volatilitas."""

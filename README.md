@@ -9,7 +9,7 @@
 
 ## 📌 Deskripsi Singkat
 
-Aplikasi desktop berbasis Python (Tkinter) ini dirancang khusus untuk mempermudah, mengotomatisasi, dan mempercepat tugas pengawasan data pemilih oleh Bawaslu. Aplikasi ini mengonversi berkas rekapitulasi mentah dari sistem Sidalih KPU (`.mhtml` / `.html`) secara presisi ke dalam format baku pengawasan **Form A.DPB3**, menyajikan visualisasi data multi-sudut pandang, melakukan audit rekonsiliasi matematis, serta menghasilkan **Laporan Analisis Eksekutif** otomatis yang dapat diekspor langsung ke **PDF** (dilengkapi diagram ilustrasi) dan **Microsoft Word (.docx)**.
+Aplikasi tersedia dalam dua antarmuka desktop Python: versi lama berbasis Tkinter dan versi modern berbasis PySide6. Keduanya mengonversi berkas rekapitulasi Sidalih KPU (`.mhtml` / `.html`) ke format pengawasan **Form A.DPB3**, menyajikan analisis data dan rekonsiliasi, serta mendukung ekspor laporan.
 
 ---
 
@@ -102,13 +102,21 @@ Jalankan_Aplikasi_PDPB.bat
 python Aplikasi_Rekap_PDPB_Bawaslu.py
 ```
 
+### Menjalankan versi PySide6
+Klik dua kali `Jalankan_Aplikasi_Modern_PySide6.bat`, atau jalankan:
+```bash
+python Aplikasi_PDPB_PySide6.py
+```
+
 ---
 
 ## 📁 Struktur Berkas
 
 ```text
-├── Aplikasi_Rekap_PDPB_Bawaslu.py   # Kode sumber utama aplikasi desktop
-├── Jalankan_Aplikasi_PDPB.bat       # Skrip peluncur otomatis (Windows batch)
+├── Aplikasi_PDPB_PySide6.py         # Antarmuka utama aplikasi desktop modern
+├── Aplikasi_Rekap_PDPB_Bawaslu.py   # Mesin parser, analisis, dan ekspor bersama
+├── Jalankan_Aplikasi_PDPB.bat       # Peluncur versi lama Tkinter
+├── Jalankan_Aplikasi_Modern_PySide6.bat # Bootstrap dependensi dan peluncur PySide6
 ├── requirements.txt                 # Daftar pustaka dependensi Python
 ├── .gitignore                       # Konfigurasi pengabaian berkas data/sementara
 └── README.md                        # Dokumentasi teknis dan panduan penggunaan

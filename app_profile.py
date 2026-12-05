@@ -390,9 +390,8 @@ def detect_scope_from_lokasi(lokasi_text: str) -> str | None:
     key = normalize_region_key(lokasi_text)
     if not key:
         return None
-    if "SULAWESITENGAH" in key:
-        return "prov_sulteng"
-    # Check longer / more specific names first (e.g. BANGGAIKEPULAUAN before BANGGAI, MOROWALIUTARA before MOROWALI)
+    # Check longer / more specific Kab/Kota names first (e.g. BANGGAIKEPULAUAN before BANGGAI,
+    # and before SULAWESITENGAH so "SULAWESI TENGAH - KOTA PALU" resolves to kota_palu).
     candidates = sorted(
         (p for p in SULTENG_PRESETS.values() if p.scope_id != "prov_sulteng"),
         key=lambda p: len(normalize_region_key(p.region_name)),
@@ -401,4 +400,6 @@ def detect_scope_from_lokasi(lokasi_text: str) -> str | None:
     for prof in candidates:
         if normalize_region_key(prof.region_name) in key:
             return prof.scope_id
+    if "SULAWESITENGAH" in key:
+        return "prov_sulteng"
     return None

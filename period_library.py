@@ -33,7 +33,7 @@ def period_label(key):
 
 def period_from_text(value):
     """Only explicit quarter/year evidence counts; never infer from current year."""
-    value = (value or "").upper()
+    value = re.sub(r"_+", " ", (value or "").upper())
     years = set(re.findall(r"\b20\d{2}\b", value))
     quarters = set()
     for match in re.finditer(r"\b(?:TRIWULAN|TW)[\s.-]*(IV|III|II|I|[1-4])\b", value):
@@ -335,9 +335,19 @@ class PeriodLibrary:
         incomplete = [item for item in quality_checks(extracted_data, regions) if item['status'] == 'Belum lengkap']
         if incomplete:
             raise ValueError('Rincian data belum lengkap. Periksa halaman Analisis & Saran sebelum finalisasi.')
-        if not regions or set(extracted_data.get('aktif', {})) != set(regions):
+        try:
+            from app_profile import normalize_region_key
+        except ImportError:
+            def normalize_region_key(s):
+                return "".join(ch for ch in (s or "").upper() if ch.isalnum())
+
+        aktif_map = extracted_data.get('aktif', {})
+        aktif_norm = {normalize_region_key(k): v for k, v in aktif_map.items()}
+        base_norm = {normalize_region_key(k): v for k, v in baseline.items()}
+
+        if not regions or {normalize_region_key(k) for k in aktif_map} != {normalize_region_key(k) for k in regions}:
             raise ValueError('Data kecamatan belum lengkap. Muat data seluruh kabupaten sebelum finalisasi.')
-        if set(baseline) != set(regions):
+        if {normalize_region_key(k) for k in baseline} != {normalize_region_key(k) for k in regions}:
             raise ValueError('Rincian pemilih awal tidak sesuai dengan kecamatan yang dimuat.')
         def validate_counts(value):
             if isinstance(value, dict):
@@ -357,7 +367,9 @@ class PeriodLibrary:
                 value = row.get(field)
                 if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                     raise ValueError(f'Angka {field} untuk {name} tidak valid.')
-            if baseline.get(name) != row['c3'] or extracted_data['aktif'][name].get('total') != row['total_kpu']:
+            b_val = baseline.get(name, base_norm.get(normalize_region_key(name)))
+            a_row = aktif_map.get(name, aktif_norm.get(normalize_region_key(name), {}))
+            if b_val != row['c3'] or a_row.get('total') != row['total_kpu']:
                 raise ValueError('Angka sumber dan hasil analisis berbeda. Muat ulang sebelum finalisasi.')
         if sum(row['total_kpu'] for row in regions.values()) != summary['tot_kpu']:
             raise ValueError('Jumlah kabupaten tidak sesuai dengan rincian kecamatan.')

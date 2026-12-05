@@ -312,24 +312,30 @@ class PeriodWorkflow:
 
 
     def _period_baseline(self, period):
+        from app_profile import normalize_region_key
         library = self.period_library
+        regions = self._active_region_names()
         if library.is_final(period):
             return library.final_snapshot(period)['pemilih_awal_dict']
         saved = library.baselines.get(period)
         if saved is not None:
-            return dict(saved)
+            saved_norm = {normalize_region_key(k): v for k, v in saved.items()}
+            return {name: saved.get(name, saved_norm.get(normalize_region_key(name), 0)) for name in regions}
         previous = previous_period(period)
         final = library.final_snapshot(previous)
         if final:
-            values = {name: row['total_kpu'] for name, row in final['summary']['per_kec'].items()}
+            per_kec = final['summary']['per_kec']
+            norm_map = {normalize_region_key(k): row['total_kpu'] for k, row in per_kec.items()}
+            values = {name: (per_kec[name]['total_kpu'] if name in per_kec else norm_map.get(normalize_region_key(name), 0)) for name in regions}
             library.set_baseline(period, values, {'kind': 'final', 'period': previous,
                                                 'final_id': final['id'], 'revision': final['revision']})
             return values
         primary = library.primary_record(previous)
         if primary and library.status(primary) == "Siap":
             prior = core.parse_dataset_summary(primary['path'])
-            regions = self._active_region_names()
-            values = {name: prior['per_kec'].get(name, {}).get('aktif', 0) for name in regions}
+            per_kec = prior['per_kec']
+            norm_map = {normalize_region_key(k): row.get('aktif', 0) for k, row in per_kec.items()}
+            values = {name: (per_kec[name].get('aktif', 0) if name in per_kec else norm_map.get(normalize_region_key(name), 0)) for name in regions}
             library.set_baseline(period, values, {'kind': 'draft', 'period': previous, 'record_id': primary['id']})
             return values
         prof = self._active_profile()

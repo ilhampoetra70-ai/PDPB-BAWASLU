@@ -6,6 +6,7 @@ from statistics import median
 TMS_NAMES = ('Meninggal', 'Ganda', 'Di bawah umur', 'Pindah domisili', 'WNA', 'TNI', 'Polri', 'TPS tidak sesuai')
 DIS_NAMES = ('Fisik', 'Intelektual', 'Mental', 'Sensorik wicara', 'Sensorik rungu', 'Sensorik netra')
 TABLE_NAMES = {'aktif': 'Pemilih aktif', 'tms': 'TMS', 'baru_ubah': 'Baru dan ubah data', 'disabilitas': 'Disabilitas'}
+CHECK_RECONCILIATION = 'Pencocokan jumlah'
 
 
 def has_discrepancies(summary):
@@ -139,16 +140,37 @@ def quality_checks(data, regions, summary=None):
     for key, reported in data.get('_quality', {}).get('reported_totals', {}).items():
         rows = list(data.get(key, {}).values())
         if key in ('aktif', 'baru_ubah'):
-            computed = [sum(row.get(field, 0) for row in rows) for field in (
-                ('tps','lk','pr','total') if key == 'aktif' else ('baru_lk','baru_pr','ubah_lk','ubah_pr','total_baru','total_ubah'))]
+            fields_sum = ('tps', 'lk', 'pr', 'total') if key == 'aktif' else (
+                'baru_lk', 'baru_pr', 'ubah_lk', 'ubah_pr', 'total_baru', 'total_ubah'
+            )
+            computed = [
+                sum(
+                    row.get(field, 0)
+                    for row in rows
+                    if isinstance(row, dict)
+                    and isinstance(row.get(field, 0), int)
+                    and not isinstance(row.get(field, 0), bool)
+                )
+                for field in fields_sum
+            ]
         else:
-            computed = [sum(row[i] for row in rows if len(row) > i) for i in range(len(reported))]
+            computed = [
+                sum(
+                    row[i]
+                    for row in rows
+                    if isinstance(row, list)
+                    and len(row) > i
+                    and isinstance(row[i], int)
+                    and not isinstance(row[i], bool)
+                )
+                for i in range(len(reported))
+            ]
         if computed != reported:
             add('Kabupaten', TABLE_NAMES[key], 'Jumlah baris kecamatan berbeda dengan baris TOTAL pada berkas.')
     if summary:
         for name, row in summary.get('per_kec', {}).items():
             if row.get('diff'):
-                add(name, 'Pencocokan jumlah', f"Form A {number(row['hasil_form_a'])}; KPU {number(row['total_kpu'])}; selisih {row['diff']:+,}.")
+                add(name, CHECK_RECONCILIATION, f"Form A {number(row['hasil_form_a'])}; KPU {number(row['total_kpu'])}; selisih {row['diff']:+,}.")
     # One input fault may be found by both the parser and the arithmetic check.
     return list({tuple(item.values()): item for item in alerts}.values())
 
@@ -282,6 +304,13 @@ def analyze(summary, data, history=(), *, previous_final=None, baseline_source=N
                 detail += f' Pemilih awal tersimpan berbeda {initial_gap:+,} dari akhir triwulan sebelumnya.'
             continuity.append(dict(period=label,region=name,status='Sesuai' if gap == 0 and not initial_gap else 'Periksa',
                                    gap=gap,initial_gap=initial_gap,detail=detail))
+    all_valid = len(history) > 1 and continuity and all(item['gap'] is not None for item in continuity)
+    cumulative = None
+    if all_valid:
+        cumulative = dict(new=sum(item.get('tot_baru',0) for item in history[1:]),
+                          tms=sum(item.get('tot_tms',0) for item in history[1:]),
+                          change=history[-1]['total_kpu']-history[0]['total_kpu'], gap=sum(row['gap'] for row in continuity),
+                          differing_districts=sum(row['gap'] != 0 for row in continuity))
     if previous_final:
         for name,row in regions.items():
             previous = previous_final['summary']['per_kec'].get(name)
@@ -291,17 +320,16 @@ def analyze(summary, data, history=(), *, previous_final=None, baseline_source=N
     if baseline_source and baseline_source.get('kind') == 'final' and previous_final and baseline_source.get('final_id') != previous_final['id']:
         continuity.append(dict(period='Acuan final sebelumnya',region='Kabupaten',status='Periksa',gap=None,initial_gap=None,
             detail='Final acuan telah diperbarui. Tinjau versi pemilih awal; angka tersimpan tidak diganti otomatis.'))
-    all_valid = len(history)>1 and continuity and all(item['gap'] is not None for item in continuity)
-    cumulative = None
-    if all_valid:
-        cumulative = dict(new=sum(item.get('tot_baru',0) for item in history[1:]),
-                          tms=sum(item.get('tot_tms',0) for item in history[1:]),
-                          change=history[-1]['total_kpu']-history[0]['total_kpu'], gap=sum(row['gap'] for row in continuity),
-                          differing_districts=sum(row['gap'] != 0 for row in continuity))
     revision_rows = []
     if len(revisions) >= 2:
+        prev_map = revisions[-2].get('summary', {}).get('per_kec', {})
+        curr_map = revisions[-1].get('summary', {}).get('per_kec', {})
         for name in regions:
-            a,b = (v['summary']['per_kec'][name] for v in revisions[-2:])
+            a, b = prev_map.get(name), curr_map.get(name)
+            if not a or not b:
+                if a != b:
+                    revision_rows.append(f'{name}: cakupan wilayah berubah antar revisi')
+                continue
             changes = [f'{label} {b[field]-a[field]:+,}' for field,label in
                        (('c3','Awal'),('total_kpu','Akhir'),('total_baru','Baru'),('tms_sum','TMS'),('total_ubah','Ubah')) if b[field]!=a[field]]
             if changes:
@@ -399,14 +427,14 @@ def tps_capacity_analysis(summary, data, *, threshold=500, warning_threshold=450
         if k_over:
             pilkada_exceeded_count += 1
             pilkada_total_extra += k_extra
-        if avg >= threshold:
-            status = 'Melampaui acuan (≥500)'
+        if avg > threshold:
+            status = 'Melampaui acuan (>500)'
             extra = max(1, rec_tps - tps)
             exceeded += 1
             total_extra += extra
             note = f'Rata-rata {decimal(avg)}/TPS melampaui acuan {threshold}. Indikasi penataan +{extra} TPS (menuju ~{rec_tps} TPS).'
         elif avg >= warning_threshold:
-            status = 'Mendekati acuan (450–499)'
+            status = 'Mendekati acuan (450–500)'
             extra = max(0, rec_tps - tps)
             approaching += 1
             total_extra += extra
@@ -484,7 +512,7 @@ def stratified_sampling_plan(summary, priorities, tms_screening=None, tps_capaci
         return dict(total_samples=0, rows=[])
     total_samples = max(1, int(total_samples))
     zero_set = set((tms_screening or {}).get('zero_mortality_regions', []))
-    tps_high = {r['region'] for r in (tps_capacity or {}).get('rows', []) if (r.get('average') or 0) >= 500}
+    tps_high = {r['region'] for r in (tps_capacity or {}).get('rows', []) if (r.get('average') or 0) > 500}
     order_weights = {0: 1.60, 1: 1.35, 2: 1.20, 3: 1.00}
     raw_weights = []
     for p in priorities:
@@ -519,11 +547,19 @@ def stratified_sampling_plan(summary, priorities, tms_screening=None, tps_capaci
         baru, tms, ubah = row.get('total_baru', 0), row.get('tms_sum', 0), row.get('total_ubah', 0)
         pool = baru + tms + ubah
         if pool > 0:
-            s_baru = int(round(alloc * (baru / pool)))
-            s_tms = int(round(alloc * (tms / pool)))
-            s_ubah = max(0, alloc - s_baru - s_tms)
-            if s_baru + s_tms + s_ubah != alloc:
-                s_tms = max(0, alloc - s_baru - s_ubah)
+            counts_cat = [baru, tms, ubah]
+            exact_cat = [alloc * (c / pool) for c in counts_cat]
+            alloc_cat = [int(math.floor(x)) for x in exact_cat]
+            rem_cat = alloc - sum(alloc_cat)
+            if rem_cat > 0:
+                positive_idx = sorted(
+                    (i for i, c in enumerate(counts_cat) if c > 0),
+                    key=lambda i: (exact_cat[i] - alloc_cat[i], counts_cat[i]),
+                    reverse=True,
+                )
+                for pos in range(rem_cat):
+                    alloc_cat[positive_idx[pos % len(positive_idx)]] += 1
+            s_baru, s_tms, s_ubah = alloc_cat
         else:
             s_baru = alloc // 3
             s_tms = alloc // 3
@@ -538,7 +574,7 @@ def stratified_sampling_plan(summary, priorities, tms_screening=None, tps_capaci
         if baru > 0:
             focus_parts.append('Verifikasi KTP-el/KK pemilih baru')
         if name in tps_high:
-            focus_parts.append('Cek sebaran TPS padat (≥500)')
+            focus_parts.append('Cek sebaran TPS padat (>500)')
         plan_rows.append(dict(
             region=name, status=p['status'], order=p['order'],
             weight_share=round(w / total_weight * 100.0, 1),
@@ -559,11 +595,21 @@ def component_forecast(history):
     if len(history) < 2:
         return None
     quarters = [quarter(item) for item in history]
+    for item, value in zip(history, quarters):
+        key = item.get('sort_key', ())
+        if item.get('period') and len(key) >= 2 and value != key[0] * 4 + (key[1] - 1) // 3:
+            return None
     if any(q is None for q in quarters) or any(b - a != 1 for a, b in zip(quarters, quarters[1:])):
         return None
     if any(item.get('total_kpu', 0) <= 0 for item in history):
         return None
     recent = history[-4:]
+    if any(
+        not present(row, 'baru_ubah') or not present(row, 'tms')
+        for item in recent
+        for row in item.get('per_kec', {}).values()
+    ):
+        return None
     baru_vals = [item.get('tot_baru', 0) for item in recent]
     tms_vals = [item.get('tot_tms', 0) for item in recent]
     typ_baru = int(round(median(baru_vals)))
@@ -598,10 +644,11 @@ def evaluate_forecasts(records, finals):
         error = estimate['estimate']-actual if actual is not None else None
         abs_err = abs(error) if error is not None else None
         mape = (abs_err / actual * 100.0) if (abs_err is not None and actual and actual > 0) else None
+        last_actual = record.get('last_actual')
         result.append(dict(origin=record['origin_period'],origin_revision=record.get('origin_revision',1),
             period=estimate['period'],horizon=estimate['horizon'],estimate=estimate['estimate'],
             actual=actual,error=error,absolute_error=abs_err,
-            baseline_error=abs(record['last_actual']-actual) if actual is not None else None,
+            baseline_error=abs(last_actual - actual) if (actual is not None and last_actual is not None) else None,
             mape=mape, accuracy_pct=max(0.0, 100.0 - mape) if mape is not None else None,
             actual_revision=final['revision'] if final else None))
     return result
@@ -640,8 +687,8 @@ def sections(result):
     service_notes = ['Rata-rata kecamatan tidak menunjukkan jumlah pada masing-masing TPS. Perubahan pencatatan disabilitas perlu dikonfirmasi sebelum disimpulkan sebagai perubahan kebutuhan warga. Pemisahan perubahan rata-rata memakai jumlah TPS awal sebagai pembanding pertama.']
     tps_cap = result.get('tps_capacity') or {}
     if tps_cap.get('exceeded_count'):
-        exceeded_names = [r['region'] for r in tps_cap.get('rows', []) if (r.get('average') or 0) >= 500]
-        service_notes.append(f"Kecamatan dengan rata-rata ≥500 pemilih/TPS: {', '.join(exceeded_names)} (indikasi kebutuhan penataan +{tps_cap.get('total_extra_tps', 0)} TPS).")
+        exceeded_names = [r['region'] for r in tps_cap.get('rows', []) if (r.get('average') or 0) > 500]
+        service_notes.append(f"Kecamatan dengan rata-rata >500 pemilih/TPS: {', '.join(exceeded_names)} (indikasi kebutuhan penataan +{tps_cap.get('total_extra_tps', 0)} TPS).")
     services = section('Perubahan kebutuhan layanan', ['Kecamatan','TPS awal → kini','Rata-rata awal → kini','Disabilitas','Ragam dan perubahan'],
         [[r['region'],number(r['old_tps'])+' → '+number(r['tps']),
           decimal(r['old_average'])+' → '+decimal(r['average']),
@@ -654,7 +701,9 @@ def sections(result):
         observed = [r for r in forecast_rows if r['horizon']==horizon and r['actual'] is not None]
         if observed:
             avg_mape = sum(r.get('mape', 0) or 0 for r in observed) / len(observed)
-            evaluation_notes.append(f"Jarak {horizon} triwulan: {len(observed)} hasil; rata-rata selisih mutlak {decimal(sum(r['absolute_error'] for r in observed)/len(observed))} pemilih (MAPE {percent(avg_mape)}). Pembanding jumlah tetap: {decimal(sum(r['baseline_error'] for r in observed)/len(observed))} pemilih.")
+            base_errs = [r['baseline_error'] for r in observed if r.get('baseline_error') is not None]
+            base_txt = decimal(sum(base_errs)/len(base_errs)) if base_errs else '—'
+            evaluation_notes.append(f"Jarak {horizon} triwulan: {len(observed)} hasil; rata-rata selisih mutlak {decimal(sum(r['absolute_error'] for r in observed)/len(observed))} pemilih (MAPE {percent(avg_mape)}). Pembanding jumlah tetap: {base_txt} pemilih.")
     accuracy = section('Ketepatan perkiraan tersimpan', ['Dibuat dari','Tujuan','Perkiraan','Hasil final','Selisih'],
         [[quarter_name(quarter({'period':r['origin']}))+f" v{r['origin_revision']}",quarter_name(quarter({'period':r['period']}))+f" (+{r['horizon']} TW)",number(r['estimate']),
           number(r['actual'])+(f" v{r['actual_revision']}" if r['actual'] is not None else ' / menunggu final'),number(r['error'])] for r in forecast_rows],
@@ -683,7 +732,7 @@ def plenary_readiness(summary, quality, continuity, tms_screening, tps_capacity)
     diffs = [(name, row.get('diff', 0)) for name, row in regions.items() if row.get('diff', 0) != 0]
     cont_blockers = [r for r in (continuity or []) if r.get('status') == 'Periksa']
     cont_incomplete = [r for r in (continuity or []) if r.get('status') == 'Belum lengkap']
-    other_quality = [r for r in (quality or []) if r.get('status') != 'Belum lengkap' and r.get('check') != 'Selisih Form A dan Sidalih']
+    other_quality = [r for r in (quality or []) if r.get('status') != 'Belum lengkap' and r.get('check') != CHECK_RECONCILIATION]
     zero_mort = (tms_screening or {}).get('zero_mortality_count', 0)
     tps_over = (tps_capacity or {}).get('exceeded_count', 0)
 
@@ -701,7 +750,7 @@ def plenary_readiness(summary, quality, continuity, tms_screening, tps_capacity)
     if zero_mort:
         tms_tps_cautions.append(f'{zero_mort} kecamatan berpenduduk >=3.000 tercatat 0 kematian TMS (perlu uji petik).')
     if tps_over:
-        tms_tps_cautions.append(f'{tps_over} kecamatan memiliki rata-rata >=500 pemilih per TPS.')
+        tms_tps_cautions.append(f'{tps_over} kecamatan memiliki rata-rata >500 pemilih per TPS.')
     cautions.extend(tms_tps_cautions)
     if cont_incomplete:
         cautions.append(f'{len(cont_incomplete)} baris kesinambungan antartriwulan belum lengkap pada arsip lama.')

@@ -209,7 +209,7 @@ class DistrictNotesDialog(QDialog):
     def __init__(self, owner, initial_region=None):
         super().__init__(owner)
         self.owner = owner
-        self.period = owner.period_library.active or 'preview'
+        self.period = owner._active_period_key() if hasattr(owner, '_active_period_key') else (owner.period_library.active or 'preview')
         self.setWindowTitle(f"Catatan & Status Tindak Lanjut · {owner.current_period_label()}")
         self.resize(900, 560)
 
@@ -1425,7 +1425,7 @@ class UjiPetikPage(QWidget):
         self.canvas_tps.draw_idle()
 
         # Render Inline Follow-Up Notes Table
-        period = self.owner.period_library.active or 'preview'
+        period = self.owner._active_period_key() if hasattr(self.owner, '_active_period_key') else (self.owner.period_library.active or 'preview')
         self.table_tps_notes.setRowCount(len(rows))
         self.note_combos = {}
         self.note_regions = [r['region'] for r in rows]
@@ -1456,7 +1456,7 @@ class UjiPetikPage(QWidget):
     def save_inline_notes(self):
         if not self.note_regions:
             return
-        period = self.owner.period_library.active or 'preview'
+        period = self.owner._active_period_key() if hasattr(self.owner, '_active_period_key') else (self.owner.period_library.active or 'preview')
         try:
             for i, name in enumerate(self.note_regions):
                 status = self.note_combos[name].currentText()

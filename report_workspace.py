@@ -143,7 +143,7 @@ class ReportWorkspace(QWidget):
         self.save.clicked.connect(self.save_pdf)
         actions.addWidget(self.save)
         self.btn_print = QPushButton('Cetak')
-        self.btn_print.setIcon(get_qta_icon('fa5s.print'))
+        self.btn_print.setIcon(get_qta_icon('fa5s.print', '#E2E8F0' if getattr(owner, 'is_dark_mode', False) else '#334155'))
         self.btn_print.setToolTip('Cetak laporan langsung ke printer, sesuai pratinjau PDF')
         self.btn_print.clicked.connect(self.print_pdf)
         actions.addWidget(self.btn_print)
@@ -215,6 +215,9 @@ class ReportWorkspace(QWidget):
             self.view.setZoomMode(QPdfView.ZoomMode.Custom)
             self.view.setZoomFactor(1.0)
         self.view.setZoomFactor(max(0.5, min(2.5, self.view.zoomFactor() + delta)))
+
+    def refresh_theme_icons(self, dark_mode=False):
+        self.btn_print.setIcon(get_qta_icon('fa5s.print', '#E2E8F0' if dark_mode else '#334155'))
 
     def refresh_profile_labels(self):
         prof = self.owner._active_profile() if hasattr(self.owner, '_active_profile') else None

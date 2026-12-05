@@ -4,7 +4,7 @@ from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QPushButton, QComboBox, QLineEdit, QTextEdit, QStackedWidget, QTabWidget,
     QTableWidget, QHeaderView, QScrollArea, QMenu, QSizePolicy, QButtonGroup)
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from app_style import get_qta_icon, ModernKPICardQt, ReadableTable, load_bawaslu_emblem_pixmap
 from app_version import format_version_label
@@ -361,7 +361,7 @@ class WorkspacePages:
         self.lbl_dashboard_audit.setStyleSheet("padding: 9px 12px;")
         lay.addWidget(self.lbl_dashboard_audit)
 
-        self.fig_dashboard = plt.figure(figsize=(12, 5.2), dpi=100)
+        self.fig_dashboard = Figure(figsize=(12, 5.2), dpi=100)
         grid = self.fig_dashboard.add_gridspec(2, 2, width_ratios=(1.3, 1), hspace=0.42)
         self.ax_dashboard_change = self.fig_dashboard.add_subplot(grid[:, 0])
         self.ax_dashboard_reasons = self.fig_dashboard.add_subplot(grid[0, 1])
@@ -446,13 +446,15 @@ class WorkspacePages:
         fcl = QHBoxLayout(self.widget_forma_chart)
         fcl.setContentsMargins(0, 0, 0, 0)
         fcl.setSpacing(10)
-        self.fig_forma_regions, self.ax_forma_regions = plt.subplots(figsize=(8, 6), dpi=100)
+        self.fig_forma_regions = Figure(figsize=(8, 6), dpi=100)
+        self.ax_forma_regions = self.fig_forma_regions.add_subplot(111)
         self.canvas_forma_regions = FigureCanvas(self.fig_forma_regions)
         fcl.addWidget(self.canvas_forma_regions, 7)
         gender_panel = QWidget()
         gender_layout = QVBoxLayout(gender_panel)
         gender_layout.setContentsMargins(0, 0, 0, 0)
-        self.fig_forma_gender, self.ax_forma_gender = plt.subplots(figsize=(4.5, 6), dpi=100)
+        self.fig_forma_gender = Figure(figsize=(4.5, 6), dpi=100)
+        self.ax_forma_gender = self.fig_forma_gender.add_subplot(111)
         self.canvas_forma_gender = FigureCanvas(self.fig_forma_gender)
         gender_layout.addWidget(self.canvas_forma_gender, 1)
         self.lbl_forma_gender_note = QLabel()
@@ -538,9 +540,11 @@ class WorkspacePages:
         tms_c_lay.setContentsMargins(0, 0, 0, 0)
         tms_c_lay.setSpacing(12)
 
-        self.fig_tms_reason, self.ax_tms_reason = plt.subplots(figsize=(5, 6), dpi=100)
+        self.fig_tms_reason = Figure(figsize=(5, 6), dpi=100)
+        self.ax_tms_reason = self.fig_tms_reason.add_subplot(111)
         self.canvas_tms_reason = FigureCanvas(self.fig_tms_reason)
-        self.fig_tms_bar, self.ax_tms_bar = plt.subplots(figsize=(7, 6), dpi=100)
+        self.fig_tms_bar = Figure(figsize=(7, 6), dpi=100)
+        self.ax_tms_bar = self.fig_tms_bar.add_subplot(111)
         self.canvas_tms_bar = FigureCanvas(self.fig_tms_bar)
         tms_c_lay.addWidget(self.canvas_tms_reason, 4)
         tms_c_lay.addWidget(self.canvas_tms_bar, 6)
@@ -615,7 +619,8 @@ class WorkspacePages:
         baru_c_lay = QHBoxLayout(self.widget_baru_charts)
         baru_c_lay.setContentsMargins(0, 0, 0, 0)
         baru_c_lay.setSpacing(10)
-        self.fig_baru, self.ax_baru = plt.subplots(figsize=(9, 6), dpi=100)
+        self.fig_baru = Figure(figsize=(9, 6), dpi=100)
+        self.ax_baru = self.fig_baru.add_subplot(111)
         self.canvas_baru = FigureCanvas(self.fig_baru)
         baru_c_lay.addWidget(self.canvas_baru, 7)
 
@@ -623,7 +628,8 @@ class WorkspacePages:
         baru_pie_layout = QVBoxLayout(baru_pie_panel)
         baru_pie_layout.setContentsMargins(0, 0, 0, 0)
         baru_pie_layout.setSpacing(4)
-        self.fig_baru_pie, self.ax_baru_pie = plt.subplots(figsize=(4.5, 5.5), dpi=100)
+        self.fig_baru_pie = Figure(figsize=(4.5, 5.5), dpi=100)
+        self.ax_baru_pie = self.fig_baru_pie.add_subplot(111)
         self.canvas_baru_pie = FigureCanvas(self.fig_baru_pie)
         baru_pie_layout.addWidget(self.canvas_baru_pie, 1)
         self.lbl_baru_pie_note = QLabel()
@@ -710,9 +716,11 @@ class WorkspacePages:
         dis_c_lay.setContentsMargins(0, 0, 0, 0)
         dis_c_lay.setSpacing(12)
 
-        self.fig_dis_types, self.ax_dis_types = plt.subplots(figsize=(5, 6), dpi=100)
+        self.fig_dis_types = Figure(figsize=(5, 6), dpi=100)
+        self.ax_dis_types = self.fig_dis_types.add_subplot(111)
         self.canvas_dis_types = FigureCanvas(self.fig_dis_types)
-        self.fig_dis_regions, self.ax_dis_regions = plt.subplots(figsize=(7, 6), dpi=100)
+        self.fig_dis_regions = Figure(figsize=(7, 6), dpi=100)
+        self.ax_dis_regions = self.fig_dis_regions.add_subplot(111)
         self.canvas_dis_regions = FigureCanvas(self.fig_dis_regions)
         dis_c_lay.addWidget(self.canvas_dis_types, 4)
         dis_c_lay.addWidget(self.canvas_dis_regions, 6)
@@ -787,7 +795,8 @@ class WorkspacePages:
         g_lay = QHBoxLayout(self.widget_gender_charts)
         g_lay.setContentsMargins(0, 0, 0, 0)
         g_lay.setSpacing(10)
-        self.fig_gender_kec, self.ax_gender_kec = plt.subplots(figsize=(8.2, 6), dpi=100)
+        self.fig_gender_kec = Figure(figsize=(8.2, 6), dpi=100)
+        self.ax_gender_kec = self.fig_gender_kec.add_subplot(111)
         self.canvas_gender_kec = FigureCanvas(self.fig_gender_kec)
         g_lay.addWidget(self.canvas_gender_kec, 6)
 
@@ -795,7 +804,8 @@ class WorkspacePages:
         r_lay = QVBoxLayout(right_panel)
         r_lay.setContentsMargins(0, 0, 0, 0)
         r_lay.setSpacing(4)
-        self.fig_gender_summary, self.ax_gender_summary = plt.subplots(figsize=(5.5, 5.5), dpi=100)
+        self.fig_gender_summary = Figure(figsize=(5.5, 5.5), dpi=100)
+        self.ax_gender_summary = self.fig_gender_summary.add_subplot(111)
         self.canvas_gender_summary = FigureCanvas(self.fig_gender_summary)
         r_lay.addWidget(self.canvas_gender_summary, 1)
         self.lbl_gender_summary_note = QLabel()
@@ -865,7 +875,8 @@ class WorkspacePages:
         gr_lay = QHBoxLayout(self.widget_growth_charts)
         gr_lay.setContentsMargins(0, 0, 0, 0)
         gr_lay.setSpacing(10)
-        self.fig_growth_net, self.ax_growth_net = plt.subplots(figsize=(7.5, 6), dpi=100)
+        self.fig_growth_net = Figure(figsize=(7.5, 6), dpi=100)
+        self.ax_growth_net = self.fig_growth_net.add_subplot(111)
         self.canvas_growth_net = FigureCanvas(self.fig_growth_net)
         gr_lay.addWidget(self.canvas_growth_net, 6)
 
@@ -873,7 +884,8 @@ class WorkspacePages:
         r_lay = QVBoxLayout(right_panel)
         r_lay.setContentsMargins(0, 0, 0, 0)
         r_lay.setSpacing(4)
-        self.fig_growth_progress, self.ax_growth_progress = plt.subplots(figsize=(6.2, 5.5), dpi=100)
+        self.fig_growth_progress = Figure(figsize=(6.2, 5.5), dpi=100)
+        self.ax_growth_progress = self.fig_growth_progress.add_subplot(111)
         self.canvas_growth_progress = FigureCanvas(self.fig_growth_progress)
         r_lay.addWidget(self.canvas_growth_progress, 1)
         self.lbl_growth_note = QLabel()
@@ -1009,10 +1021,12 @@ class WorkspacePages:
 
         # Each question gets the full chart area.
         self.comp_chart_stack = QStackedWidget()
-        self.fig_comp_growth, self.ax_comp_growth = plt.subplots(figsize=(11, 5.4), dpi=100)
+        self.fig_comp_growth = Figure(figsize=(11, 5.4), dpi=100)
+        self.ax_comp_growth = self.fig_comp_growth.add_subplot(111)
         self.canvas_comp_growth = FigureCanvas(self.fig_comp_growth)
         self.comp_chart_stack.addWidget(self.canvas_comp_growth)
-        self.fig_comp, self.ax_comp_trend = plt.subplots(figsize=(11, 5.4), dpi=100)
+        self.fig_comp = Figure(figsize=(11, 5.4), dpi=100)
+        self.ax_comp_trend = self.fig_comp.add_subplot(111)
         self.canvas_comp = FigureCanvas(self.fig_comp)
         self.comp_chart_stack.addWidget(self.canvas_comp)
         self.combo_comp_engine.setCurrentIndex(1)
@@ -1063,10 +1077,12 @@ class WorkspacePages:
 
         # Full-size ranking and risk matrix are separate views.
         self.vol_chart_stack = QStackedWidget()
-        self.fig_vol_rank, self.ax_vol_rank = plt.subplots(figsize=(7, 5), dpi=100)
+        self.fig_vol_rank = Figure(figsize=(7, 5), dpi=100)
+        self.ax_vol_rank = self.fig_vol_rank.add_subplot(111)
         self.canvas_vol_rank = FigureCanvas(self.fig_vol_rank)
         self.vol_chart_stack.addWidget(self.canvas_vol_rank)
-        self.fig_vol, self.ax_vol_matrix = plt.subplots(figsize=(7, 5), dpi=100)
+        self.fig_vol = Figure(figsize=(7, 5), dpi=100)
+        self.ax_vol_matrix = self.fig_vol.add_subplot(111)
         self.canvas_vol = FigureCanvas(self.fig_vol)
         self.vol_chart_stack.addWidget(self.canvas_vol)
         self.vol_chart_stack.addWidget(self.table_volatility)

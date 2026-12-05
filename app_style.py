@@ -106,6 +106,11 @@ class ReadableTable(QTableWidget):
                     lines.append('\t'.join(self.item(r, c).text() if self.item(r, c) else '' for c in range(self.columnCount())))
             QApplication.clipboard().setText('\n'.join(lines))
 
+    def setRowHidden(self, row, hide):
+        super().setRowHidden(row, hide)
+        if hasattr(self, 'frozen'):
+            self.frozen.setRowHidden(row, hide)
+
     def filter_rows(self, query=''):
         q = (query or '').strip().upper()
         for row in range(self.rowCount()):
@@ -1321,6 +1326,24 @@ QScrollBar::handle:vertical {
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background: #F1F5F9;
+    height: 8px;
+    margin: 0px 2px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background: #CBD5E1;
+    border-radius: 4px;
+    min-width: 25px;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
 }
 
 /* === TABS (INNER TAB WIDGET) === */

@@ -4717,9 +4717,15 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
 
     def generate_report_diagrams(self, out_dir):
         """Menghasilkan 4 diagram visual resolusi tinggi (250 DPI) untuk disisipkan ke laporan eksekutif PDF & Word."""
-        plt.rcParams['font.sans-serif'] = 'Arial'
-        plt.rcParams['axes.edgecolor'] = '#CBD5E1'
-        plt.rcParams['axes.linewidth'] = 0.8
+        rc_overrides = {
+            'font.sans-serif': 'Arial',
+            'axes.edgecolor': '#CBD5E1',
+            'axes.linewidth': 0.8,
+        }
+        with plt.rc_context(rc_overrides):
+            return self._generate_report_diagrams_inner(out_dir)
+
+    def _generate_report_diagrams_inner(self, out_dir):
 
         st = self.summary_stats
         prof = self._active_profile()
@@ -4734,324 +4740,334 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
 
         # 1. DIAGRAM 1: Dinamika Mutasi & Komposisi TMS
         fig1, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.0, 3.4), dpi=250, gridspec_kw={'width_ratios': [1.35, 1.0]})
-        fig1.patch.set_facecolor('#FFFFFF')
+        try:
+            fig1.patch.set_facecolor('#FFFFFF')
 
-        y_pos = range(len(kec_names))
-        baru_vals = [per_kec[k].get('total_baru', per_kec[k].get('baru', 0)) for k in kec_names]
-        tms_vals = [per_kec[k].get('tms_sum', per_kec[k].get('tms', 0)) for k in kec_names]
+            y_pos = range(len(kec_names))
+            baru_vals = [per_kec[k].get('total_baru', per_kec[k].get('baru', 0)) for k in kec_names]
+            tms_vals = [per_kec[k].get('tms_sum', per_kec[k].get('tms', 0)) for k in kec_names]
 
-        bar_h = 0.38
-        y_pos_b = [p + bar_h/2 for p in y_pos]
-        y_pos_t = [p - bar_h/2 for p in y_pos]
+            bar_h = 0.38
+            y_pos_b = [p + bar_h/2 for p in y_pos]
+            y_pos_t = [p - bar_h/2 for p in y_pos]
 
-        ax1.barh(y_pos_b, baru_vals, height=bar_h, color='#107C41', label='Pemilih Baru', alpha=0.9)
-        ax1.barh(y_pos_t, tms_vals, height=bar_h, color='#D83B01', label='Pemilih TMS', alpha=0.85)
-        ax1.set_yticks(y_pos)
-        ax1.set_yticklabels(kec_names, fontsize=7.2)
-        ax1.set_xlabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax1.set_title(f"Mutasi Pemilih per {prof.sub_unit_label} (Baru vs TMS)", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
-        ax1.grid(axis='x', linestyle='--', alpha=0.35)
-        ax1.legend(loc='lower right', fontsize=7.0, framealpha=0.9)
-        ax1.set_facecolor('#FAFAFA')
+            ax1.barh(y_pos_b, baru_vals, height=bar_h, color='#107C41', label='Pemilih Baru', alpha=0.9)
+            ax1.barh(y_pos_t, tms_vals, height=bar_h, color='#D83B01', label='Pemilih TMS', alpha=0.85)
+            ax1.set_yticks(y_pos)
+            ax1.set_yticklabels(kec_names, fontsize=7.2)
+            ax1.set_xlabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
+            ax1.set_title(f"Mutasi Pemilih per {prof.sub_unit_label} (Baru vs TMS)", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
+            ax1.grid(axis='x', linestyle='--', alpha=0.35)
+            ax1.legend(loc='lower right', fontsize=7.0, framealpha=0.9)
+            ax1.set_facecolor('#FAFAFA')
 
-        if tot_tms > 0:
-            tms_lbls = ['Meninggal', 'Pindah', 'Ganda', 'Bwh Umur', 'Lainnya']
-            m = st.get('tot_meninggal', 0)
-            p = st.get('tot_pindah', 0)
-            g = st.get('tot_ganda', 0)
-            u = tot_tms_cats[2] if len(tot_tms_cats) > 2 else 0
-            o = sum(tot_tms_cats[4:8]) if len(tot_tms_cats) > 7 else 0
-            vals = [m, p, g, u, o]
-            pie_colors = ['#0F2C59', '#1F497D', '#2563EB', '#F59E0B', '#94A3B8']
+            if tot_tms > 0:
+                tms_lbls = ['Meninggal', 'Pindah', 'Ganda', 'Bwh Umur', 'Lainnya']
+                m = st.get('tot_meninggal', 0)
+                p = st.get('tot_pindah', 0)
+                g = st.get('tot_ganda', 0)
+                u = tot_tms_cats[2] if len(tot_tms_cats) > 2 else 0
+                o = sum(tot_tms_cats[4:8]) if len(tot_tms_cats) > 7 else 0
+                vals = [m, p, g, u, o]
+                pie_colors = ['#0F2C59', '#1F497D', '#2563EB', '#F59E0B', '#94A3B8']
 
-            p_vals = []
-            p_lbls = []
-            p_cols = []
-            for v, l, c in zip(vals, tms_lbls, pie_colors):
-                if v > 0:
-                    p_vals.append(v)
-                    p_lbls.append(f"{l}\n({v:,})")
-                    p_cols.append(c)
+                p_vals = []
+                p_lbls = []
+                p_cols = []
+                for v, l, c in zip(vals, tms_lbls, pie_colors):
+                    if v > 0:
+                        p_vals.append(v)
+                        p_lbls.append(f"{l}\n({v:,})")
+                        p_cols.append(c)
 
-            if p_vals:
-                wedges, texts, autotexts = ax2.pie(
-                    p_vals, labels=p_lbls, colors=p_cols, autopct='%1.1f%%',
-                    startangle=140, pctdistance=0.72,
-                    textprops={'fontsize': 6.8, 'color': '#1E293B'},
-                    wedgeprops=dict(width=0.48, edgecolor='#FFFFFF', linewidth=1.5)
-                )
-                for autotext in autotexts:
-                    autotext.set_color('#FFFFFF')
-                    autotext.set_fontweight('bold')
-                    autotext.set_fontsize(6.5)
-                ax2.set_title("Komposisi Alasan TMS", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
-        else:
-            ax2.text(0.5, 0.5, "Tidak ada data TMS", ha='center', va='center')
+                if p_vals:
+                    wedges, texts, autotexts = ax2.pie(
+                        p_vals, labels=p_lbls, colors=p_cols, autopct='%1.1f%%',
+                        startangle=140, pctdistance=0.72,
+                        textprops={'fontsize': 6.8, 'color': '#1E293B'},
+                        wedgeprops=dict(width=0.48, edgecolor='#FFFFFF', linewidth=1.5)
+                    )
+                    for autotext in autotexts:
+                        autotext.set_color('#FFFFFF')
+                        autotext.set_fontweight('bold')
+                        autotext.set_fontsize(6.5)
+                    ax2.set_title("Komposisi Alasan TMS", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
+            else:
+                ax2.text(0.5, 0.5, "Tidak ada data TMS", ha='center', va='center')
 
-        fig1.tight_layout()
-        p1 = os.path.join(out_dir, 'diagram_mutasi.png')
-        fig1.savefig(p1, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
-        plt.close(fig1)
-        paths['mutasi'] = p1
+            fig1.tight_layout()
+            p1 = os.path.join(out_dir, 'diagram_mutasi.png')
+            fig1.savefig(p1, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
+            paths['mutasi'] = p1
+        finally:
+            plt.close(fig1)
 
         # 2. DIAGRAM 2: Ragam Disabilitas & Sebaran Wilayah
         fig2, (ax2_1, ax2_2) = plt.subplots(1, 2, figsize=(8.0, 3.2), dpi=250, gridspec_kw={'width_ratios': [1.1, 1.0]})
-        fig2.patch.set_facecolor('#FFFFFF')
+        try:
+            fig2.patch.set_facecolor('#FFFFFF')
 
-        dis_names = ['Fisik', 'Intelektual', 'Mental', 'Wicara', 'Rungu', 'Netra']
-        dis_counts = tot_dis_cats[:6]
-        y_pos_dis = range(len(dis_names))
-        ax2_1.barh(y_pos_dis, dis_counts, color='#1F497D', height=0.55, alpha=0.9)
-        ax2_1.set_yticks(y_pos_dis)
-        ax2_1.set_yticklabels(dis_names, fontsize=7.2)
-        ax2_1.set_xlabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax2_1.set_title("Distribusi 6 Ragam Disabilitas", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
-        ax2_1.grid(axis='x', linestyle='--', alpha=0.35)
-        ax2_1.set_facecolor('#FAFAFA')
+            dis_names = ['Fisik', 'Intelektual', 'Mental', 'Wicara', 'Rungu', 'Netra']
+            dis_counts = tot_dis_cats[:6]
+            y_pos_dis = range(len(dis_names))
+            ax2_1.barh(y_pos_dis, dis_counts, color='#1F497D', height=0.55, alpha=0.9)
+            ax2_1.set_yticks(y_pos_dis)
+            ax2_1.set_yticklabels(dis_names, fontsize=7.2)
+            ax2_1.set_xlabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
+            ax2_1.set_title("Distribusi 6 Ragam Disabilitas", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
+            ax2_1.grid(axis='x', linestyle='--', alpha=0.35)
+            ax2_1.set_facecolor('#FAFAFA')
 
-        for idx, val in enumerate(dis_counts):
-            pct = (val / tot_disabilitas * 100) if tot_disabilitas > 0 else 0
-            ax2_1.annotate(f"{val:,} ({pct:.1f}%)", (val, idx), xytext=(4, 0), textcoords="offset points",
-                           va='center', fontsize=6.8, fontweight='bold', color='#1F497D')
-        ax2_1.margins(x=0.25)
+            for idx, val in enumerate(dis_counts):
+                pct = (val / tot_disabilitas * 100) if tot_disabilitas > 0 else 0
+                ax2_1.annotate(f"{val:,} ({pct:.1f}%)", (val, idx), xytext=(4, 0), textcoords="offset points",
+                               va='center', fontsize=6.8, fontweight='bold', color='#1F497D')
+            ax2_1.margins(x=0.25)
 
-        dis_ranked = sorted(
-            [(k, v['dis_list'][6] if len(v.get('dis_list', [])) > 6 else sum(v.get('dis_list', [])[:6])) for k, v in per_kec.items()],
-            key=lambda x: x[1], reverse=True
-        )[:5]
-        d_top_kecs = [k for k, _ in reversed(dis_ranked)]
-        d_top_vals = [v for _, v in reversed(dis_ranked)]
+            dis_ranked = sorted(
+                [(k, v['dis_list'][6] if len(v.get('dis_list', [])) > 6 else sum(v.get('dis_list', [])[:6])) for k, v in per_kec.items()],
+                key=lambda x: x[1], reverse=True
+            )[:5]
+            d_top_kecs = [k for k, _ in reversed(dis_ranked)]
+            d_top_vals = [v for _, v in reversed(dis_ranked)]
 
-        ax2_2.barh(range(len(d_top_kecs)), d_top_vals, color='#0288D1', height=0.55, alpha=0.88)
-        ax2_2.set_yticks(range(len(d_top_kecs)))
-        ax2_2.set_yticklabels(d_top_kecs, fontsize=7.2)
-        ax2_2.set_xlabel("Jumlah Pemilih Disabilitas", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax2_2.set_title("5 Wilayah Konsentrasi Disabilitas", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
-        ax2_2.grid(axis='x', linestyle='--', alpha=0.35)
-        ax2_2.set_facecolor('#FAFAFA')
+            ax2_2.barh(range(len(d_top_kecs)), d_top_vals, color='#0288D1', height=0.55, alpha=0.88)
+            ax2_2.set_yticks(range(len(d_top_kecs)))
+            ax2_2.set_yticklabels(d_top_kecs, fontsize=7.2)
+            ax2_2.set_xlabel("Jumlah Pemilih Disabilitas", fontsize=7.5, fontweight='bold', color='#1E293B')
+            ax2_2.set_title("5 Wilayah Konsentrasi Disabilitas", fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
+            ax2_2.grid(axis='x', linestyle='--', alpha=0.35)
+            ax2_2.set_facecolor('#FAFAFA')
 
-        for idx, val in enumerate(d_top_vals):
-            ax2_2.annotate(f"{val:,}", (val, idx), xytext=(4, 0), textcoords="offset points",
-                           va='center', fontsize=6.8, fontweight='bold', color='#0288D1')
-        ax2_2.margins(x=0.20)
+            for idx, val in enumerate(d_top_vals):
+                ax2_2.annotate(f"{val:,}", (val, idx), xytext=(4, 0), textcoords="offset points",
+                               va='center', fontsize=6.8, fontweight='bold', color='#0288D1')
+            ax2_2.margins(x=0.20)
 
-        fig2.tight_layout()
-        p2 = os.path.join(out_dir, 'diagram_disabilitas.png')
-        fig2.savefig(p2, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
-        plt.close(fig2)
-        paths['disabilitas'] = p2
+            fig2.tight_layout()
+            p2 = os.path.join(out_dir, 'diagram_disabilitas.png')
+            fig2.savefig(p2, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
+            paths['disabilitas'] = p2
+        finally:
+            plt.close(fig2)
 
         # 3. DIAGRAM 3: Beban Kepadatan TPS vs Acuan Pemilu 300 & Pilkada 500
         fig3, ax3 = plt.subplots(figsize=(8.0, 3.2), dpi=250)
-        fig3.patch.set_facecolor('#FFFFFF')
+        try:
+            fig3.patch.set_facecolor('#FFFFFF')
 
-        tps_ranked = sorted(
-            [(k, v.get('total_kpu', v.get('aktif', 0)), v.get('tps', 0), (v.get('total_kpu', v.get('aktif', 0)) / max(1, v.get('tps', 0)))) for k, v in per_kec.items()],
-            key=lambda x: x[3], reverse=True
-        )
-        t_kecs = [k for k, *_ in tps_ranked]
-        t_dens = [d for _, _, _, d in tps_ranked]
-        t_cnts = [cnt for _, _, cnt, _ in tps_ranked]
+            tps_ranked = sorted(
+                [(k, v.get('total_kpu', v.get('aktif', 0)), v.get('tps', 0), (v.get('total_kpu', v.get('aktif', 0)) / max(1, v.get('tps', 0)))) for k, v in per_kec.items()],
+                key=lambda x: x[3], reverse=True
+            )
+            t_kecs = [k for k, *_ in tps_ranked]
+            t_dens = [d for _, _, _, d in tps_ranked]
+            t_cnts = [cnt for _, _, cnt, _ in tps_ranked]
 
-        bar_colors = ['#DC2626' if v >= 500 else ('#D97706' if v > 300 else '#0F2C59') for v in t_dens]
-        x_pos = range(len(t_kecs))
-        bars = ax3.bar(x_pos, t_dens, color=bar_colors, width=0.62, alpha=0.9)
-        ax3.set_xticks(x_pos)
-        ax3.set_xticklabels(t_kecs, fontsize=6.8, rotation=25, ha='right')
-        ax3.set_ylabel("Rerata Pemilih / TPS", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax3.set_title("Kepadatan Rata-rata Pemilih per TPS (Acuan Pemilu 300 & Pilkada 500)",
-                      fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
-        ax3.grid(axis='y', linestyle='--', alpha=0.35)
-        ax3.set_facecolor('#FAFAFA')
+            bar_colors = ['#DC2626' if v > 500 else ('#D97706' if v > 300 else '#0F2C59') for v in t_dens]
+            x_pos = range(len(t_kecs))
+            bars = ax3.bar(x_pos, t_dens, color=bar_colors, width=0.62, alpha=0.9)
+            ax3.set_xticks(x_pos)
+            ax3.set_xticklabels(t_kecs, fontsize=6.8, rotation=25, ha='right')
+            ax3.set_ylabel("Rerata Pemilih / TPS", fontsize=7.5, fontweight='bold', color='#1E293B')
+            ax3.set_title("Kepadatan Rata-rata Pemilih per TPS (Acuan Pemilu 300 & Pilkada 500)",
+                          fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
+            ax3.grid(axis='y', linestyle='--', alpha=0.35)
+            ax3.set_facecolor('#FAFAFA')
 
-        ax3.axhline(300, color='#2563EB', linestyle='--', linewidth=1.1, label='Acuan Pemilu (300/TPS)')
-        ax3.axhline(500, color='#DC2626', linestyle='--', linewidth=1.2, label='Acuan Pilkada (500/TPS)')
+            ax3.axhline(300, color='#2563EB', linestyle='--', linewidth=1.1, label='Acuan Pemilu (300/TPS)')
+            ax3.axhline(500, color='#DC2626', linestyle='--', linewidth=1.2, label='Acuan Pilkada (500/TPS)')
 
-        for bar, val, tps in zip(bars, t_dens, t_cnts):
-            ax3.annotate(f"{val:.1f}\n({tps} TPS)",
-                         xy=(bar.get_x() + bar.get_width()/2, val),
-                         xytext=(0, 4), textcoords="offset points",
-                         ha='center', va='bottom', fontsize=6.2, fontweight='bold',
-                         color='#1E293B')
+            for bar, val, tps in zip(bars, t_dens, t_cnts):
+                ax3.annotate(f"{val:.1f}\n({tps} TPS)",
+                             xy=(bar.get_x() + bar.get_width()/2, val),
+                             xytext=(0, 4), textcoords="offset points",
+                             ha='center', va='bottom', fontsize=6.2, fontweight='bold',
+                             color='#1E293B')
 
-        ax3.margins(y=0.22)
-        ax3.legend(loc='upper right', fontsize=6.8, framealpha=0.9)
-        fig3.tight_layout()
-        p3 = os.path.join(out_dir, 'diagram_tps.png')
-        fig3.savefig(p3, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
-        plt.close(fig3)
-        paths['tps'] = p3
+            ax3.margins(y=0.22)
+            ax3.legend(loc='upper right', fontsize=6.8, framealpha=0.9)
+            fig3.tight_layout()
+            p3 = os.path.join(out_dir, 'diagram_tps.png')
+            fig3.savefig(p3, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
+            paths['tps'] = p3
+        finally:
+            plt.close(fig3)
 
         # 4. DIAGRAM 4: Tren Waktu & Proyeksi 3 Skenario
         fig4, ax4 = plt.subplots(figsize=(8.0, 3.2), dpi=250)
-        fig4.patch.set_facecolor('#FFFFFF')
+        try:
+            fig4.patch.set_facecolor('#FFFFFF')
 
-        strict_periods = getattr(self, 'require_consecutive_periods', False)
-        t_data = self.timeline_datasets if hasattr(self, 'timeline_datasets') and self.timeline_datasets and (len(self.timeline_datasets) >= 2 or strict_periods) else []
-        if not t_data:
-            t_data = ([{'label': self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else 'Realisasi Berjalan',
-                        'total_kpu': st.get('tot_kpu', 0)}] if strict_periods else [
-                {'label': 'Baseline BA TW II (Juni 2026)', 'total_kpu': st.get('tot_c3', 0)},
-                {'label': self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else 'Realisasi Berjalan', 'total_kpu': st.get('tot_kpu', 0)}
-            ])
+            strict_periods = getattr(self, 'require_consecutive_periods', False)
+            t_data = self.timeline_datasets if hasattr(self, 'timeline_datasets') and self.timeline_datasets and (len(self.timeline_datasets) >= 2 or strict_periods) else []
+            if not t_data:
+                t_data = ([{'label': self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else 'Realisasi Berjalan',
+                            'total_kpu': st.get('tot_kpu', 0)}] if strict_periods else [
+                    {'label': 'Baseline BA TW II (Juni 2026)', 'total_kpu': st.get('tot_c3', 0)},
+                    {'label': self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else 'Realisasi Berjalan', 'total_kpu': st.get('tot_kpu', 0)}
+                ])
 
-        N = len(t_data)
-        hist_x = list(range(N))
-        if strict_periods and all('sort_key' in d for d in t_data):
-            quarter_ids = [d['sort_key'][0] * 4 + (d['sort_key'][1] - 1) // 3 for d in t_data]
-            hist_x = [q - quarter_ids[0] for q in quarter_ids]
-        else:
-            quarter_ids = []
-        can_project = not strict_periods or (N >= 2 and len(quarter_ids) == N and
-                                             all(b - a == 1 for a, b in zip(quarter_ids, quarter_ids[1:])))
-        if strict_periods:
-            from data_analysis import forecast
-            can_project = forecast(t_data) is not None
-        self.report_projection_available = can_project
-        hist_y = [d.get('total_kpu', 0) for d in t_data]
-        m, c, r2, s_yx = calculate_ols_regression(hist_x, hist_y) if can_project else (0, 0, 0, 0)
+            N = len(t_data)
+            hist_x = list(range(N))
+            if strict_periods and all('sort_key' in d for d in t_data):
+                quarter_ids = [d['sort_key'][0] * 4 + (d['sort_key'][1] - 1) // 3 for d in t_data]
+                hist_x = [q - quarter_ids[0] for q in quarter_ids]
+            else:
+                quarter_ids = []
+            can_project = not strict_periods or (N >= 2 and len(quarter_ids) == N and
+                                                 all(b - a == 1 for a, b in zip(quarter_ids, quarter_ids[1:])))
+            if strict_periods:
+                from data_analysis import forecast
+                can_project = forecast(t_data) is not None
+            self.report_projection_available = can_project
+            hist_y = [d.get('total_kpu', 0) for d in t_data]
+            m, c, r2, s_yx = calculate_ols_regression(hist_x, hist_y) if can_project else (0, 0, 0, 0)
 
-        step_growth = hist_y[-1] - hist_y[-2] if N >= 2 else (hist_y[-1] * 0.005)
-        proj_mod_1 = int(round(m * N + c))
-        proj_mod_2 = int(round(m * (N + 1) + c))
-        band = max(abs(step_growth) * 0.5, s_yx * 1.5, 50.0)
+            step_growth = hist_y[-1] - hist_y[-2] if N >= 2 else (hist_y[-1] * 0.005)
+            proj_mod_1 = int(round(m * N + c))
+            proj_mod_2 = int(round(m * (N + 1) + c))
+            band = max(abs(step_growth) * 0.5, s_yx * 1.5, 50.0)
 
-        proj_agr_1 = int(round(proj_mod_1 + band))
-        proj_kons_1 = int(round(proj_mod_1 - band))
-        proj_agr_2 = int(round(proj_mod_2 + band * 1.4))
-        proj_kons_2 = int(round(proj_mod_2 - band * 1.4))
-        if strict_periods and can_project:
-            from data_analysis import projection_scenarios
-            proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2 = projection_scenarios(m, c, s_yx, N)
+            proj_agr_1 = int(round(proj_mod_1 + band))
+            proj_kons_1 = int(round(proj_mod_1 - band))
+            proj_agr_2 = int(round(proj_mod_2 + band * 1.4))
+            proj_kons_2 = int(round(proj_mod_2 - band * 1.4))
+            if strict_periods and can_project:
+                from data_analysis import projection_scenarios
+                proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2 = projection_scenarios(m, c, s_yx, N)
 
-        short_lbls = [d['label'].replace("Triwulan ", "TW ").replace(" (September 2026)", " (Sep)").replace(" (Juni 2026)", " (Jun)").replace("Baseline ", "") for d in t_data]
-        if strict_periods and quarter_ids:
-            actual_labels = dict(zip(quarter_ids, short_lbls))
-            short_lbls = [actual_labels.get(q, f"Jeda TW {q % 4 + 1} {q // 4}")
-                          for q in range(quarter_ids[0], quarter_ids[-1] + 1)]
+            short_lbls = [d['label'].replace("Triwulan ", "TW ").replace(" (September 2026)", " (Sep)").replace(" (Juni 2026)", " (Jun)").replace("Baseline ", "") for d in t_data]
+            if strict_periods and quarter_ids:
+                actual_labels = dict(zip(quarter_ids, short_lbls))
+                short_lbls = [actual_labels.get(q, f"Jeda TW {q % 4 + 1} {q // 4}")
+                              for q in range(quarter_ids[0], quarter_ids[-1] + 1)]
 
-        if strict_periods:
-            for i in range(N - 1):
-                if hist_x[i + 1] - hist_x[i] == 1:
-                    ax4.plot(hist_x[i:i + 2], hist_y[i:i + 2], color='#0F2C59', linewidth=2.4)
-            ax4.scatter(hist_x, hist_y, color='#0F2C59', label='Realisasi Historis')
-        else:
-            ax4.plot(hist_x, hist_y, color='#0F2C59', linewidth=2.4, marker='o', markersize=6, label='Realisasi Historis')
+            if strict_periods:
+                for i in range(N - 1):
+                    if hist_x[i + 1] - hist_x[i] == 1:
+                        ax4.plot(hist_x[i:i + 2], hist_y[i:i + 2], color='#0F2C59', linewidth=2.4)
+                ax4.scatter(hist_x, hist_y, color='#0F2C59', label='Realisasi Historis')
+            else:
+                ax4.plot(hist_x, hist_y, color='#0F2C59', linewidth=2.4, marker='o', markersize=6, label='Realisasi Historis')
 
-        px = [hist_x[-1], hist_x[-1] + 1, hist_x[-1] + 2]
-        p_mod = [hist_y[-1], proj_mod_1, proj_mod_2]
-        p_agr = [hist_y[-1], proj_agr_1, proj_agr_2]
-        p_kons = [hist_y[-1], proj_kons_1, proj_kons_2]
+            px = [hist_x[-1], hist_x[-1] + 1, hist_x[-1] + 2]
+            p_mod = [hist_y[-1], proj_mod_1, proj_mod_2]
+            p_agr = [hist_y[-1], proj_agr_1, proj_agr_2]
+            p_kons = [hist_y[-1], proj_kons_1, proj_kons_2]
 
-        if can_project:
-            ax4.plot(px, p_mod, color='#0288D1', linewidth=1.8, linestyle='--', marker='o', markersize=5, label=f'Moderat ({proj_mod_1:,})')
-            ax4.plot(px, p_agr, color='#107C41', linewidth=1.4, linestyle=':', marker='^', markersize=4.5, label=f'Agresif ({proj_agr_1:,})')
-            ax4.plot(px, p_kons, color='#D83B01', linewidth=1.4, linestyle=':', marker='v', markersize=4.5, label=f'Konservatif ({proj_kons_1:,})')
-            ax4.fill_between(px, p_kons, p_agr, color='#0288D1', alpha=0.12, label='Rentang Kepercayaan Estimasi')
+            if can_project:
+                ax4.plot(px, p_mod, color='#0288D1', linewidth=1.8, linestyle='--', marker='o', markersize=5, label=f'Moderat ({proj_mod_1:,})')
+                ax4.plot(px, p_agr, color='#107C41', linewidth=1.4, linestyle=':', marker='^', markersize=4.5, label=f'Agresif ({proj_agr_1:,})')
+                ax4.plot(px, p_kons, color='#D83B01', linewidth=1.4, linestyle=':', marker='v', markersize=4.5, label=f'Konservatif ({proj_kons_1:,})')
+                ax4.fill_between(px, p_kons, p_agr, color='#0288D1', alpha=0.12, label='Rentang Kepercayaan Estimasi')
 
-        all_x = list(range(hist_x[-1] + (3 if can_project else 1)))
-        all_lbls = short_lbls + (['Proyeksi (T+1)', 'Proyeksi (T+2)'] if can_project else [])
-        ax4.set_xticks(all_x)
-        ax4.set_xticklabels(all_lbls, fontsize=7.0, rotation=15, ha='right')
-        ax4.set_ylabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax4.set_title((f"Model Regresi Tren Deret Waktu & Proyeksi Pertumbuhan (Model OLS R²: {r2:.3f})"
-                       if can_project else "Tren historis: proyeksi menunggu triwulan berurutan"),
-                      fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
-        ax4.grid(axis='both', linestyle='--', alpha=0.35)
-        ax4.set_facecolor('#FAFAFA')
+            all_x = list(range(hist_x[-1] + (3 if can_project else 1)))
+            all_lbls = short_lbls + (['Proyeksi (T+1)', 'Proyeksi (T+2)'] if can_project else [])
+            ax4.set_xticks(all_x)
+            ax4.set_xticklabels(all_lbls, fontsize=7.0, rotation=15, ha='right')
+            ax4.set_ylabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
+            ax4.set_title((f"Model Regresi Tren Deret Waktu & Proyeksi Pertumbuhan (Model OLS R²: {r2:.3f})"
+                           if can_project else "Tren historis: proyeksi menunggu triwulan berurutan"),
+                          fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
+            ax4.grid(axis='both', linestyle='--', alpha=0.35)
+            ax4.set_facecolor('#FAFAFA')
 
-        for i, val in enumerate(hist_y):
-            ax4.annotate(f"{val:,}", (hist_x[i], val), xytext=(0, 5), textcoords="offset points",
-                         ha='center', fontsize=6.8, fontweight='bold', color='#0F2C59')
-        if can_project:
-            ax4.annotate(f"{proj_mod_1:,}", (px[1], proj_mod_1), xytext=(0, 5), textcoords="offset points",
-                         ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
-            ax4.annotate(f"{proj_mod_2:,}", (px[2], proj_mod_2), xytext=(0, 5), textcoords="offset points",
-                         ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
+            for i, val in enumerate(hist_y):
+                ax4.annotate(f"{val:,}", (hist_x[i], val), xytext=(0, 5), textcoords="offset points",
+                             ha='center', fontsize=6.8, fontweight='bold', color='#0F2C59')
+            if can_project:
+                ax4.annotate(f"{proj_mod_1:,}", (px[1], proj_mod_1), xytext=(0, 5), textcoords="offset points",
+                             ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
+                ax4.annotate(f"{proj_mod_2:,}", (px[2], proj_mod_2), xytext=(0, 5), textcoords="offset points",
+                             ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
 
-        ax4.margins(x=0.06, y=0.18)
-        ax4.legend(loc='upper left', fontsize=6.8, framealpha=0.9)
-        fig4.tight_layout()
-        p4 = os.path.join(out_dir, 'diagram_proyeksi.png')
-        fig4.savefig(p4, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
-        plt.close(fig4)
-        paths['proyeksi'] = p4
+            ax4.margins(x=0.06, y=0.18)
+            ax4.legend(loc='upper left', fontsize=6.8, framealpha=0.9)
+            fig4.tight_layout()
+            p4 = os.path.join(out_dir, 'diagram_proyeksi.png')
+            fig4.savefig(p4, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
+            paths['proyeksi'] = p4
+        finally:
+            plt.close(fig4)
 
         # 5. DIAGRAM 5: Volatilitas Mutasi & Matriks Kuadran Tipologi Kerawanan
         vol_d = self.calculate_volatility_dataset()
         if vol_d:
             fig5, (ax5_1, ax5_2) = plt.subplots(1, 2, figsize=(8.0, 3.2), dpi=250, gridspec_kw={'width_ratios': [1.15, 1.0]})
-            fig5.patch.set_facecolor('#FFFFFF')
+            try:
+                fig5.patch.set_facecolor('#FFFFFF')
 
-            s_vol = sorted(vol_d.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
-            k_names_v = [self.get_short_names([k])[0] for k, _ in reversed(s_vol)]
-            k_rates_v = [d['churn_rate'] for _, d in reversed(s_vol)]
-            k_cols_v = [d['color'] for _, d in reversed(s_vol)]
-            y_pv = range(len(k_names_v))
+                s_vol = sorted(vol_d.items(), key=lambda x: x[1]['churn_rate'], reverse=True)
+                k_names_v = [self.get_short_names([k])[0] for k, _ in reversed(s_vol)]
+                k_rates_v = [d['churn_rate'] for _, d in reversed(s_vol)]
+                k_cols_v = [d['color'] for _, d in reversed(s_vol)]
+                y_pv = range(len(k_names_v))
 
-            tot_act = sum(d['aktif'] for _, d in s_vol)
-            tot_mut = sum(d['gross_mutasi'] for _, d in s_vol)
-            kab_cr = (tot_mut / max(1, tot_act)) * 100
+                tot_act = sum(d['aktif'] for _, d in s_vol)
+                tot_mut = sum(d['gross_mutasi'] for _, d in s_vol)
+                kab_cr = (tot_mut / max(1, tot_act)) * 100
 
-            # Subplot 1: Peringkat Volatilitas Mutasi
-            bars_v = ax5_1.barh(y_pv, k_rates_v, color=k_cols_v, height=0.60, alpha=0.88)
-            ax5_1.set_yticks(y_pv)
-            ax5_1.set_yticklabels(k_names_v, fontsize=7.0)
-            ax5_1.axvline(kab_cr, color='#0F2C59', linestyle='--', linewidth=0.9, label=f'Rerata Kab ({kab_cr:.2f}%)')
-            ax5_1.margins(x=0.25, y=0.04)
-            ax5_1.grid(axis='x', linestyle='--', alpha=0.35)
-            ax5_1.set_facecolor('#FAFAFA')
-            ax5_1.set_xlabel("Tingkat Volatilitas Mutasi (% Churn)", fontsize=7.2, fontweight='bold', color='#1E293B')
-            ax5_1.set_title("Peringkat Laju Volatilitas Mutasi Kotor (% Churn)", fontsize=8.2, fontweight='bold', color='#0F2C59', pad=6)
-            ax5_1.legend(loc='lower right', fontsize=6.5, frameon=True)
+                # Subplot 1: Peringkat Volatilitas Mutasi
+                bars_v = ax5_1.barh(y_pv, k_rates_v, color=k_cols_v, height=0.60, alpha=0.88)
+                ax5_1.set_yticks(y_pv)
+                ax5_1.set_yticklabels(k_names_v, fontsize=7.0)
+                ax5_1.axvline(kab_cr, color='#0F2C59', linestyle='--', linewidth=0.9, label=f'Rerata ({kab_cr:.2f}%)')
+                ax5_1.margins(x=0.25, y=0.04)
+                ax5_1.grid(axis='x', linestyle='--', alpha=0.35)
+                ax5_1.set_facecolor('#FAFAFA')
+                ax5_1.set_xlabel("Tingkat Volatilitas Mutasi (% Churn)", fontsize=7.2, fontweight='bold', color='#1E293B')
+                ax5_1.set_title("Peringkat Laju Volatilitas Mutasi Kotor (% Churn)", fontsize=8.2, fontweight='bold', color='#0F2C59', pad=6)
+                ax5_1.legend(loc='lower right', fontsize=6.5, frameon=True)
 
-            for b_item, r_val, (_, dv) in zip(bars_v, k_rates_v, reversed(s_vol)):
-                w_val = b_item.get_width()
-                ax5_1.annotate(f"{r_val:.2f}% ({dv['gross_mutasi']:,})",
-                               xy=(w_val, b_item.get_y() + b_item.get_height()/2),
-                               xytext=(3, 0), textcoords="offset points",
-                               ha='left', va='center', fontsize=6.2, fontweight='bold', color=dv['color'])
+                for b_item, r_val, (_, dv) in zip(bars_v, k_rates_v, reversed(s_vol)):
+                    w_val = b_item.get_width()
+                    ax5_1.annotate(f"{r_val:.2f}% ({dv['gross_mutasi']:,})",
+                                   xy=(w_val, b_item.get_y() + b_item.get_height()/2),
+                                   xytext=(3, 0), textcoords="offset points",
+                                   ha='left', va='center', fontsize=6.2, fontweight='bold', color=dv['color'])
 
-            # Subplot 2: Matriks 4-Kuadran Tipologi Kerawanan
-            xs_v = [d['net_growth_pct'] for _, d in s_vol]
-            ys_v = [d['churn_rate'] for _, d in s_vol]
-            sizes_v = [max(35, min(180, (d['aktif'] / max(1, tot_act)) * 450)) for _, d in s_vol]
-            cols_v = [d['color'] for _, d in s_vol]
+                # Subplot 2: Matriks 4-Kuadran Tipologi Kerawanan
+                xs_v = [d['net_growth_pct'] for _, d in s_vol]
+                ys_v = [d['churn_rate'] for _, d in s_vol]
+                sizes_v = [max(35, min(180, (d['aktif'] / max(1, tot_act)) * 450)) for _, d in s_vol]
+                cols_v = [d['color'] for _, d in s_vol]
 
-            ax5_2.scatter(xs_v, ys_v, s=sizes_v, c=cols_v, alpha=0.85, edgecolors='#0F2C59', linewidth=0.7)
-            med_y_v = sorted(ys_v)[len(ys_v)//2]
-            ax5_2.axvline(0, color='#64748B', linestyle='--', linewidth=0.8)
-            ax5_2.axhline(med_y_v, color='#64748B', linestyle='--', linewidth=0.8)
+                ax5_2.scatter(xs_v, ys_v, s=sizes_v, c=cols_v, alpha=0.85, edgecolors='#0F2C59', linewidth=0.7)
+                med_y_v = statistics.median(ys_v)
+                ax5_2.axvline(0, color='#64748B', linestyle='--', linewidth=0.8)
+                ax5_2.axhline(med_y_v, color='#64748B', linestyle='--', linewidth=0.8)
 
-            min_x_v = min(min(xs_v) - 0.4, -0.5)
-            max_x_v = max(max(xs_v) + 0.4, 0.5)
-            min_y_v = min(ys_v) * 0.75
-            max_y_v = max(ys_v) * 1.15
-            ax5_2.set_xlim(min_x_v, max_x_v)
-            ax5_2.set_ylim(min_y_v, max_y_v)
+                min_x_v = min(min(xs_v) - 0.4, -0.5)
+                max_x_v = max(max(xs_v) + 0.4, 0.5)
+                min_y_v = min(ys_v) * 0.75
+                max_y_v = max(ys_v) * 1.15
+                ax5_2.set_xlim(min_x_v, max_x_v)
+                ax5_2.set_ylim(min_y_v, max_y_v)
 
-            ax5_2.text(max_x_v*0.95, max_y_v*0.96, "Q1: Ekspansif Dinamis", ha='right', va='top', fontsize=6.0, fontweight='bold', color='#107C41')
-            ax5_2.text(min_x_v*0.95, max_y_v*0.96, "Q2: Pembersihan Agresif", ha='left', va='top', fontsize=6.0, fontweight='bold', color='#C62828')
-            ax5_2.text(min_x_v*0.95, min_y_v*1.08, "Q3: Erosi Pasif", ha='left', va='bottom', fontsize=6.0, fontweight='bold', color='#D83B01')
-            ax5_2.text(max_x_v*0.95, min_y_v*1.08, "Q4: Konsolidasi Stabil", ha='right', va='bottom', fontsize=6.0, fontweight='bold', color='#0288D1')
+                ax5_2.text(max_x_v*0.95, max_y_v*0.96, "Q1: Ekspansif Dinamis", ha='right', va='top', fontsize=6.0, fontweight='bold', color='#107C41')
+                ax5_2.text(min_x_v*0.95, max_y_v*0.96, "Q2: Pembersihan Agresif", ha='left', va='top', fontsize=6.0, fontweight='bold', color='#C62828')
+                ax5_2.text(min_x_v*0.95, min_y_v*1.08, "Q3: Erosi Pasif", ha='left', va='bottom', fontsize=6.0, fontweight='bold', color='#D83B01')
+                ax5_2.text(max_x_v*0.95, min_y_v*1.08, "Q4: Konsolidasi Stabil", ha='right', va='bottom', fontsize=6.0, fontweight='bold', color='#0288D1')
 
-            for _, dv in s_vol:
-                s_n = self.get_short_names([_])[0]
-                ax5_2.annotate(s_n, (dv['net_growth_pct'], dv['churn_rate']),
-                               xytext=(0, 3), textcoords="offset points",
-                               ha='center', fontsize=6.0, fontweight='bold', color='#0F2C59')
+                for _, dv in s_vol:
+                    s_n = self.get_short_names([_])[0]
+                    ax5_2.annotate(s_n, (dv['net_growth_pct'], dv['churn_rate']),
+                                   xytext=(0, 3), textcoords="offset points",
+                                   ha='center', fontsize=6.0, fontweight='bold', color='#0F2C59')
 
-            ax5_2.set_xlabel("Pertumbuhan Bersih Net Growth (%)", fontsize=7.2, fontweight='bold', color='#1E293B')
-            ax5_2.set_ylabel("Volatilitas Mutasi (% Churn)", fontsize=7.2, fontweight='bold', color='#1E293B')
-            ax5_2.set_title("Matriks Kuadran Tipologi Kerawanan", fontsize=8.2, fontweight='bold', color='#0F2C59', pad=6)
-            ax5_2.grid(True, linestyle='--', alpha=0.35)
-            ax5_2.set_facecolor('#FAFAFA')
+                ax5_2.set_xlabel("Pertumbuhan Bersih Net Growth (%)", fontsize=7.2, fontweight='bold', color='#1E293B')
+                ax5_2.set_ylabel("Volatilitas Mutasi (% Churn)", fontsize=7.2, fontweight='bold', color='#1E293B')
+                ax5_2.set_title("Matriks Kuadran Tipologi Kerawanan", fontsize=8.2, fontweight='bold', color='#0F2C59', pad=6)
+                ax5_2.grid(True, linestyle='--', alpha=0.35)
+                ax5_2.set_facecolor('#FAFAFA')
 
-            fig5.tight_layout()
-            p5 = os.path.join(out_dir, 'diagram_volatilitas.png')
-            fig5.savefig(p5, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
-            plt.close(fig5)
-            paths['volatilitas'] = p5
+                fig5.tight_layout()
+                p5 = os.path.join(out_dir, 'diagram_volatilitas.png')
+                fig5.savefig(p5, dpi=250, bbox_inches='tight', facecolor='#FFFFFF')
+                paths['volatilitas'] = p5
+            finally:
+                plt.close(fig5)
 
         return paths, (m, c, r2, s_yx, proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2)
 

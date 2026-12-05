@@ -87,39 +87,11 @@ from period_library import (PeriodLibrary, period_key, period_label, period_from
 from period_workflow import PeriodWorkflow, BaselineEditorDialog
 
 
-# ==============================================================================
-# FONT REGISTRATION (ROBOTO & INTER)
-# ==============================================================================
-
-
-# ==============================================================================
-# MATPLOTLIB THEME CONFIGURATION (THEME ADAPTIVE)
-# ==============================================================================
-
-
-# ==============================================================================
-# THEME 1: DARK OBSIDIAN VIOLET (CYBER DASHBOARD)
-# ==============================================================================
-
-
-# ==============================================================================
-# THEME 2: LIGHT APPLE STUDIO
-# ==============================================================================
-
-
-# ==============================================================================
-# COMPONENT: MODERN KPI CARD (WITH CIRCULAR ICON BADGE)
-# ==============================================================================
-
-
-# ==============================================================================
-# COMPONENT: VOLATILITY GUIDANCE DIALOG
-# ==============================================================================
-
-
-# ==============================================================================
-# COMPONENT: BASELINE EDITOR DIALOG
-# ==============================================================================
+def _owner_profile(owner):
+    """Kembalikan profil aktif owner meski method dipanggil via mock/SimpleNamespace."""
+    if hasattr(owner, '_active_profile'):
+        return owner._active_profile()
+    return getattr(owner, 'app_profile', None) or default_profile()
 
 
 # ==============================================================================
@@ -297,7 +269,14 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             QMessageBox.information(self, "Catatan Tindak Lanjut", "Buka berkas data periode terlebih dahulu.")
             return
         from supervision_tools import DistrictNotesDialog
-        DistrictNotesDialog(self, initial_region=initial_region if isinstance(initial_region, str) else None).exec()
+        dlg = DistrictNotesDialog(self, initial_region=initial_region if isinstance(initial_region, str) else None)
+        if dlg.exec() == QDialog.Accepted and hasattr(self, 'uji_petik_page'):
+            self.uji_petik_page._render_tps_and_notes()
+
+    def _active_period_key(self):
+        if getattr(self, 'preview_period', None):
+            return 'preview'
+        return self.period_library.active or 'preview'
 
     def _active_profile(self):
         return getattr(self, 'app_profile', None) or default_profile()
@@ -395,7 +374,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         if not fn:
             return
         try:
-            period = self.period_library.active or 'preview'
+            period = self._active_period_key()
             notes_map = self.period_library.district_notes.get(period, {})
             build_saran_perbaikan_docx(
                 fn, self.summary_stats,
@@ -494,14 +473,20 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             return
         if self._bg_update_worker and self._bg_update_worker.isRunning():
             return
-        self._bg_update_worker = UpdateCheckWorker(
+        if not hasattr(self, '_detached_workers'):
+            self._detached_workers = []
+        worker = UpdateCheckWorker(
             cfg,
             current_version=APP_VERSION,
             mode=detect_install_mode(),
-            parent=self,
+            parent=None,
         )
-        self._bg_update_worker.finished_check.connect(self._on_bg_update_check)
-        self._bg_update_worker.start()
+        self._bg_update_worker = worker
+        self._detached_workers.append(worker)
+        worker.finished_check.connect(self._on_bg_update_check)
+        worker.finished.connect(worker.deleteLater)
+        worker.finished.connect(lambda w=worker: self._detached_workers.remove(w) if w in self._detached_workers else None)
+        worker.start()
 
     def _on_bg_update_check(self, result):
         self._latest_update_result = result
@@ -590,7 +575,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         tps_cap = next((r for r in (res.get('tps_capacity') or {}).get('rows', []) if r['region'] == name), {})
         tms_scr = next((r for r in (res.get('tms_screening') or {}).get('rows', []) if r['region'] == name), {})
         samp = next((r for r in (res.get('sampling_plan') or {}).get('rows', []) if r['region'] == name), {})
-        period_key_cur = self.period_library.active or 'preview'
+        period_key_cur = self._active_period_key()
         d_note = self.period_library.get_district_note(period_key_cur, name)
         adv_rows = [
             ('Rasio jenis kelamin (L per 100 P)', f"{decimal_angka(demog['sex_ratio'], 1)} ({demog.get('status', 'Wajar')})" if demog.get('sex_ratio') is not None else '—'),
@@ -631,8 +616,16 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         dialog.exec()
 
     def closeEvent(self, event):
-        if getattr(self, '_bg_update_worker', None) and self._bg_update_worker.isRunning():
-            self._bg_update_worker.wait(1000)
+        worker = getattr(self, '_bg_update_worker', None)
+        if worker is not None:
+            try:
+                worker.finished_check.disconnect(self._on_bg_update_check)
+            except Exception:
+                pass
+            if worker.isRunning():
+                worker.wait(500)
+                if worker.isRunning():
+                    worker.setParent(None)
         self.report_workspace.cleanup()
         super().closeEvent(event)
 
@@ -868,6 +861,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             self._update_segmented_buttons()
 
         # Re-render charts & tables to apply colors
+        if hasattr(self, 'report_workspace') and hasattr(self.report_workspace, 'refresh_theme_icons'):
+            self.report_workspace.refresh_theme_icons(self.is_dark_mode)
         self._render_dashboard_charts()
         self._render_forma_charts()
         self._render_tms_charts()
@@ -881,6 +876,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         if hasattr(self, 'ax_comp_trend'):
             self.run_comparison_analysis()
         if self.summary_stats:
+            self._populate_tables()
+            self._populate_gender_and_growth_tables()
             self._render_data_quality_alerts()
             self._style_region_links()
 
@@ -942,14 +939,6 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
     # ──────────────────────────────────────────────────────────────────────────
     # FILE DATA LOADING
     # ──────────────────────────────────────────────────────────────────────────
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # MODAL DIALOG INVOCATION
-    # ──────────────────────────────────────────────────────────────────────────
-
-    def show_volatility_guidance_dialog(self):
-        dlg = VolatilityGuidanceDialog(self)
-        dlg.exec()
 
     # ──────────────────────────────────────────────────────────────────────────
     # RECALCULATE & REFRESH LOGIC
@@ -1269,15 +1258,17 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         r_status = readiness.get('status', '')
         r_level = readiness.get('level', 'ok')
         exceptions = [(k, d['diff']) for k, d in st['per_kec'].items() if d.get('diff')]
+        prof = self._active_profile()
+        unit_l = prof.sub_unit_plural
         if exceptions:
             names = ', '.join(f'{k} ({signed_angka(v)})' for k, v in exceptions[:3])
             more = f' dan {len(exceptions) - 3} lainnya' if len(exceptions) > 3 else ''
-            line1 = f'[{r_status or "Perlu cek ulang"}] {len(exceptions)} kecamatan berselisih: {names}{more}. Periksa Form A.DPB3.'
+            line1 = f'[{r_status or "Perlu cek ulang"}] {len(exceptions)} {unit_l} berselisih: {names}{more}. Periksa Form A.DPB3.'
             audit_color = '#F87171' if self.is_dark_mode else '#B91C1C'
         else:
             badge = f'[{r_status}] ' if r_status else ''
             caution_note = f" ({readiness['cautions'][0]})" if readiness.get('cautions') else ''
-            line1 = (f'{badge}{len(st["per_kec"])}/{len(st["per_kec"])} kecamatan sesuai. '
+            line1 = (f'{badge}{len(st["per_kec"])}/{len(st["per_kec"])} {unit_l} sesuai. '
                      f'Form A {format_angka(st["tot_hasil"])} = Sidalih KPU {format_angka(st["tot_kpu"])}.{caution_note}')
             if r_level == 'danger':
                 audit_color = '#F87171' if self.is_dark_mode else '#B91C1C'
@@ -1306,7 +1297,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.invert_yaxis()
         max_raw = max(baru + tms + [1])
         ax.set_xlim(0, max_raw * 1.38)
-        ax.set_title('Baru dan TMS per kecamatan (beserta selisih bersih)', loc='left', fontsize=11.5,
+        ax.set_title(f'Baru dan TMS per {unit_l} (beserta selisih bersih)', loc='left', fontsize=11.5,
                      fontweight='bold', color=fg, pad=12)
         ax.legend(loc='lower right', frameon=False, labelcolor=fg, fontsize=9)
         ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda value, _: f'{decimal_angka(value, 0)}'))
@@ -1677,9 +1668,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             values = [count / baseline * 100 if show_rate else count for count in counts]
             chart_rows.append((kec, values, sum(values), counts, baseline))
         chart_rows.sort(key=lambda row: row[2], reverse=True)
+        unit_l = _owner_profile(self).sub_unit_plural
         self._draw_top_stacked_barh(
             self.fig_tms_bar, self.ax_tms_bar, self.canvas_tms_bar,
-            'Alasan TMS per kecamatan (3 terbesar + Lainnya)',
+            f'Alasan TMS per {unit_l} (3 terbesar + Lainnya)',
             reasons, reason_colors, chart_rows, 'TMS',
             'Pemilih awal belum tersedia' if show_rate and not chart_rows else 'Tidak ada pemilih TMS',
             show_rate, '% dari pemilih awal' if show_rate else 'Jumlah pemilih',
@@ -1714,7 +1706,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.set_yticks(y, labels=names)
         ax.invert_yaxis()
         ax.set_xlim(0, max(baru + ubah + [1]) * 1.30)
-        ax.set_title('Pemilih baru dan ubah data per kecamatan', loc='left',
+        unit_l = _owner_profile(self).sub_unit_plural
+        ax.set_title(f'Pemilih baru dan ubah data per {unit_l}', loc='left',
                      fontsize=12, fontweight='bold', color=fg, pad=10)
         ax.legend(loc='lower right', frameon=False, labelcolor=fg, fontsize=9)
         baru_hover_targets = []
@@ -1959,7 +1952,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             tot_pct = (tot_net / tot_prev * 100.0) if tot_prev else 0.0
             tot_churn = ((tot_baru + tot_tms) / tot_kpu * 100.0) if tot_kpu else 0.0
             tot_vals = [
-                "—", "KABUPATEN", format_angka(tot_prev), format_angka(tot_baru), format_angka(tot_tms),
+                "—", _owner_profile(self).scope_title.upper(), format_angka(tot_prev), format_angka(tot_baru), format_angka(tot_tms),
                 format_angka(tot_kpu), signed_angka(tot_net), f"{decimal_angka(tot_pct, 2, True)}%",
                 f"{decimal_angka(tot_churn, 2)}%", "Ringkasan"
             ]
@@ -2034,7 +2027,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.set_xlim(0, 100)
         ax.set_xticks([0, 25, 50, 75, 100])
         ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f'{int(v)}%'))
-        ax.set_title(f'Proporsi L/P per kecamatan ({scope})', loc='left', fontsize=11.5, fontweight='bold', color=fg, pad=22)
+        prof_g = _owner_profile(self)
+        unit_l_g = prof_g.sub_unit_plural
+        scope_u_g = prof_g.scope_title
+        ax.set_title(f'Proporsi L/P per {unit_l_g} ({scope})', loc='left', fontsize=11.5, fontweight='bold', color=fg, pad=22)
         if legend_done:
             ax.legend(loc='upper left', bbox_to_anchor=(0, 1.06), ncol=2, frameon=False, labelcolor=fg, fontsize=8.5)
         ax.tick_params(colors=secondary, labelsize=8.5)
@@ -2066,7 +2062,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             ax2.axvspan(88, 118, color=grid, alpha=0.22, zorder=0)
             ax2.axvline(100, color=fg, linestyle='-', linewidth=1.0, alpha=0.65, label='Seimbang (100)', zorder=1)
             if county_sr is not None:
-                ax2.axvline(county_sr, color=tokens['green'], linestyle='--', linewidth=1.2, label=f"Kabupaten {decimal_angka(county_sr, 1)}", zorder=1)
+                ax2.axvline(county_sr, color=tokens['green'], linestyle='--', linewidth=1.2, label=f"{scope_u_g} {decimal_angka(county_sr, 1)}", zorder=1)
             for idx, r in enumerate(d_rows):
                 val = r['sex_ratio']
                 col = male_col if val >= 100 else female_col
@@ -2098,9 +2094,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         if d_rows and st.get('tot_kpu', 0) > 0:
             hi_m = d_rows[0]
             hi_f = d_rows[-1]
+            sr_part = f" (rasio {decimal_angka(county_sr, 1)})" if county_sr is not None else ""
             self.lbl_gender_summary_note.setText(
-                f"Kabupaten: L {decimal_angka(st['tot_lk']/st['tot_kpu']*100, 1)}% · P {decimal_angka(st['tot_pr']/st['tot_kpu']*100, 1)}% "
-                f"(rasio {decimal_angka(county_sr, 1)}). Tertinggi P: {hi_f['region'].title()} ({decimal_angka(hi_f['female_share'], 1)}%); "
+                f"{scope_u_g}: L {decimal_angka(st['tot_lk']/st['tot_kpu']*100, 1)}% · P {decimal_angka(st['tot_pr']/st['tot_kpu']*100, 1)}%"
+                f"{sr_part}. Tertinggi P: {hi_f['region'].title()} ({decimal_angka(hi_f['female_share'], 1)}%); "
                 f"tertinggi L: {hi_m['region'].title()} (rasio {decimal_angka(hi_m['sex_ratio'], 1)})."
             )
 
@@ -2146,7 +2143,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         x1_lo = (lo - max(abs(lo) * 1.1, span * 0.62)) if lo < 0 else -span * 0.06
         x1_hi = max(hi + span * 0.62, span * 0.5)
         ax1.set_xlim(x1_lo, x1_hi)
-        ax1.set_title('Pertumbuhan bersih per kecamatan (Baru - TMS)', loc='left', fontsize=11, fontweight='bold', color=fg, pad=10)
+        prof_gr = _owner_profile(self)
+        unit_l_gr = prof_gr.sub_unit_plural
+        scope_u_gr = prof_gr.scope_title
+        ax1.set_title(f'Pertumbuhan bersih per {unit_l_gr} (Baru - TMS)', loc='left', fontsize=11, fontweight='bold', color=fg, pad=10)
         ax1.set_xlabel('Selisih bersih pemilih', fontsize=8.5, color=secondary)
         hover1 = []
         for bar, (kec, prev, baru, tms, aktif, net, pct, _) in zip(bars, rows):
@@ -2222,7 +2222,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             ax2.set_yticks(range(len(c_rows)), labels=[r[0] for r in c_rows])
             ax2.invert_yaxis()
             ax2.set_xlim(0, max(churns + [avg_churn, 0.5]) * 1.35)
-            ax2.set_title('Laju mutasi per kecamatan', loc='left', fontsize=10.5, fontweight='bold', color=fg, pad=10)
+            ax2.set_title(f'Laju mutasi per {unit_l_gr}', loc='left', fontsize=10.5, fontweight='bold', color=fg, pad=10)
             ax2.set_xlabel('Laju mutasi (%)', fontsize=8.5, color=secondary)
             for bar, (kec, _, baru, tms, aktif, _, _, ch) in zip(cbars, c_rows):
                 ax2.annotate(f"{decimal_angka(ch, 2)}%", (ch, bar.get_y() + bar.get_height() / 2),
@@ -2243,7 +2243,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         top_g = rows[0] if rows else None
         top_txt = f" Kenaikan tertinggi: {top_g[0].title()} ({signed_angka(top_g[5])}, {decimal_angka(top_g[6], 2, True)}%)." if top_g else ""
         self.lbl_growth_note.setText(
-            f"Kabupaten periode ini: {signed_angka(tot_net)} pemilih ({decimal_angka(tot_pct, 2, True)}%).{top_txt}{multi_note}"
+            f"{scope_u_gr} periode ini: {signed_angka(tot_net)} pemilih ({decimal_angka(tot_pct, 2, True)}%).{top_txt}{multi_note}"
         )
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -2420,8 +2420,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                     f"{format_angka(proj_mod_1)}", f"Atas: {format_angka(proj_agr_1)}  •  Bawah: {format_angka(proj_kons_1)}", projection_label)
             else:
                 self.kpi_c_proj.update_metrics("—", "Perlu 2 triwulan berurutan", "Belum tersedia")
-            crit_txt = "AMAN" if critical_count == 0 else f"{critical_count} KEC"
-            self.kpi_c_tps.update_metrics(crit_txt, f"Rerata ≥500: {critical_count} kecamatan", "Kritis" if critical_count > 0 else "Rata-rata")
+            prof_c = _owner_profile(self)
+            unit_short_c = "KAB/KOTA" if prof_c.is_provinsi else "KEC"
+            crit_txt = "AMAN" if critical_count == 0 else f"{critical_count} {unit_short_c}"
+            self.kpi_c_tps.update_metrics(crit_txt, f"Rerata ≥500: {critical_count} {prof_c.sub_unit_plural}", "Kritis" if critical_count > 0 else "Rata-rata")
 
             # 5. Render Sub-Tampilan
             self.render_comp_table(base_data, target_data, deltas_kec, d_aktif, d_baru, d_tms, d_dis)
@@ -2644,7 +2646,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
         # Row Total
         tot_vals = [
-            "—", "KABUPATEN (RERATA)", f"{format_angka(tot_aktif)}", f"{format_angka(tot_baru)}",
+            "—", f"{_owner_profile(self).scope_title.upper()} (RERATA)", f"{format_angka(tot_aktif)}", f"{format_angka(tot_baru)}",
             f"{format_angka(tot_tms)}", f"{format_angka(tot_ubah)}", f"{format_angka(tot_mutasi)}",
             f"{decimal_angka(kab_churn, 2)}%", f"{decimal_angka(kab_net, 2, True)}%", "RERATA DAERAH"
         ]

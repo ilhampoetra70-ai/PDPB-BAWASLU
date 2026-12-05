@@ -192,14 +192,18 @@ class PeriodLibrary:
                 old = self.path.read_bytes()
                 if old == Path(tmp).read_bytes():
                     return
-                json.loads(old)  # Never replace the recovery copy with an unreadable index.
-                backup_path = self.path.with_name(self.path.stem + '.previous.json')
-                backup_tmp = backup_path.with_suffix('.tmp')
                 try:
-                    backup_tmp.write_bytes(old)
-                    os.replace(backup_tmp, backup_path)
-                finally:
-                    backup_tmp.unlink(missing_ok=True)
+                    json.loads(old)  # Never replace the recovery copy with an unreadable index.
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    old = None
+                if old is not None:
+                    backup_path = self.path.with_name(self.path.stem + '.previous.json')
+                    backup_tmp = backup_path.with_suffix('.tmp')
+                    try:
+                        backup_tmp.write_bytes(old)
+                        os.replace(backup_tmp, backup_path)
+                    finally:
+                        backup_tmp.unlink(missing_ok=True)
             os.replace(tmp, self.path)
             self._loaded_version = 2
         finally:

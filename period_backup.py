@@ -113,6 +113,7 @@ def restore_backup(path, index_path):
                 created.append(target)
                 record.setdefault('original_path', record['path'])
                 record['path'] = str(target)
+        data.pop('portable_paths', None)
         _replace_index(data, index_path)
         return PeriodLibrary(index_path)
     except Exception:
@@ -143,8 +144,8 @@ def _replace_index(data, index_path):
 def restore_previous(index_path):
     index_path = Path(index_path).resolve()
     previous = index_path.with_name(index_path.stem + '.previous.json')
-    PeriodLibrary(previous)
     if not previous.is_file():
         raise ValueError('Cadangan otomatis belum tersedia.')
+    PeriodLibrary(previous)
     _replace_index(json.loads(previous.read_text(encoding='utf-8')), index_path)
     return PeriodLibrary(index_path)

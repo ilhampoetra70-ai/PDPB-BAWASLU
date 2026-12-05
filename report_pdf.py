@@ -150,12 +150,23 @@ def _run_engine(source, target, progress, timeout_ms):
         if process.state()!=QProcess.NotRunning:
             process.kill();process.waitForFinished(3000)
         log=bytes(process.readAllStandardError()).decode('utf-8','replace')
-        (source.parent/'weasyprint.log').write_text(log,encoding='utf-8')
+        def _write_failure_log(text):
+            try:
+                from app_paths import data_directory
+                log_dir = data_directory()/'logs'
+                log_dir.mkdir(parents=True, exist_ok=True)
+                (log_dir/'weasyprint.log').write_text(text, encoding='utf-8')
+            except OSError:
+                pass
         if state['cancelled']:return None
-        if state['timeout']:raise RuntimeError('Pembuatan PDF melebihi waktu tunggu. Berkas tujuan belum diubah.')
+        if state['timeout']:
+            _write_failure_log(log)
+            raise RuntimeError('Pembuatan PDF melebihi waktu tunggu. Berkas tujuan belum diubah.')
         if state['failed'] or process.exitCode()!=0 or process.exitStatus()!=QProcess.NormalExit:
+            _write_failure_log(log)
             raise RuntimeError('Mesin cetak berhenti sebelum selesai. '+log[-1500:])
         if re.search(r'(?:ERROR|CRITICAL):|Failed to load (?:image|font)|Failed to fetch|Font-face .+ cannot be loaded',log,re.I):
+            _write_failure_log(log)
             raise RuntimeError('Gambar, font, atau isi laporan belum termuat lengkap. '+log[-1500:])
         return log
     finally:
@@ -167,7 +178,8 @@ def _run_engine(source, target, progress, timeout_ms):
 def print_html_pdf(html_path, destination, design, *, parent=None, progress=None, timeout_ms=90000):
     source=Path(html_path).resolve(); html=source.read_text(encoding='utf-8'); soup=_preflight(html)
     destination=Path(destination).resolve()
-    with tempfile.TemporaryDirectory(prefix='pdpb-weasy-',dir=destination.parent) as folder:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='pdpb-weasy-',dir=destination.parent,ignore_cleanup_errors=True) as folder:
         folder=Path(folder); target=folder/'laporan.pdf'
         worker_source=folder/'laporan.html'; worker_source.write_text(html,encoding='utf-8')
         log=_run_engine(worker_source,target,progress,timeout_ms)
@@ -176,6 +188,7 @@ def print_html_pdf(html_path, destination, design, *, parent=None, progress=None
         if result['errors'] and design=='visual' and soup.select('.visual-split'):
             for section in soup.select('.sheet'): section['class']=section.get('class',[])+['linear']
             worker_source.write_text(str(soup),encoding='utf-8')
+            target.unlink(missing_ok=True)
             log=_run_engine(worker_source,target,progress,timeout_ms)
             if log is None:return None
             result=_validate_pdf(target,soup,design)

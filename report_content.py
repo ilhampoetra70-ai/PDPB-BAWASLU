@@ -105,21 +105,49 @@ def note(title, text):
 
 
 _REPORT_NUMBER_FONT = None
+_REPORT_LABEL_FONT = None
 
 
 def bars(key, labels, values, *, visual=False, statuses=None, rates=None, colors=None, row=31):
     """Labels have separate columns, so equal bars cannot obscure their values."""
-    global _REPORT_NUMBER_FONT
+    global _REPORT_NUMBER_FONT, _REPORT_LABEL_FONT
     if visual:
         width, left, right, value_x, final_x = ((600,160,350,364,418) if statuses else
             (340,100,184,196,268) if key == 'jenis-disabilitas' else (440,145,275,288,365))
     else:
         width, left, right, value_x, final_x = (690,172,432,444,502) if statuses else (690,172,496,510,603)
     # Keep the status/percentage column clear even when totals gain more digits.
-    if _REPORT_NUMBER_FONT is None:
+    if _REPORT_NUMBER_FONT is None or _REPORT_LABEL_FONT is None:
         from PIL import ImageFont
         _REPORT_NUMBER_FONT = ImageFont.truetype(str(ROOT/'report_assets/fonts/ReportInter-600.ttf'), 140)
+        _REPORT_LABEL_FONT = ImageFont.truetype(str(ROOT/'report_assets/fonts/ReportInter-400.ttf'), 140)
     number_font = _REPORT_NUMBER_FONT
+    label_font = _REPORT_LABEL_FONT
+
+    def _label_right(txt):
+        return label_font.getbbox(str(txt), anchor='ls')[2] / 10.0
+
+    max_label_w = max([_label_right(lbl) for lbl in labels] + [0.0])
+    needed_left = math.ceil(max_label_w + 8.0)
+    extra_left = max(0, min(65, needed_left - left))
+    if extra_left:
+        width += extra_left
+        left += extra_left
+        right += extra_left
+        value_x += extra_left
+        final_x += extra_left
+
+    max_allowed_label = max(24.0, left - 8.0)
+    fitted_labels = []
+    for lbl in labels:
+        s = str(lbl)
+        if _label_right(s) > max_allowed_label:
+            trimmed = s
+            while len(trimmed) > 1 and _label_right(trimmed + '…') > max_allowed_label:
+                trimmed = trimmed[:-1].rstrip()
+            s = (trimmed + '…') if trimmed else '…'
+        fitted_labels.append(s)
+
     number_width = max([number_font.getlength(fmt(v))/10 for v in values]+[0])
     value_x = min(value_x, final_x-number_width-12)
     right = min(right, value_x-12)
@@ -137,7 +165,7 @@ def bars(key, labels, values, *, visual=False, statuses=None, rates=None, colors
              text(final_x,16,'chart-small','Pemeriksaan' if statuses else 'Persentase')]
     if not values:
         parts.append(text(0,48,'chart-label','Tidak ada catatan pada data yang tersedia.'))
-    for i, (label,value) in enumerate(zip(labels,values)):
+    for i, (label,value) in enumerate(zip(fitted_labels,values)):
         y = 34+i*row
         color = colors[i] if colors else '#1B365D'
         parts.append(text(0,y+13,'chart-label',label))
@@ -202,8 +230,8 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
                       gross, net, disabled, reasons, differences, result, max_items=4,
                       scope_label='kabupaten', unit_label='kecamatan'):
     """Build concise, factual executive key points highlighting quarterly data movements."""
-    scope_l = (scope_label or 'kabupaten').lower()
-    unit_l = (unit_label or 'kecamatan').lower()
+    scope_l = escape((scope_label or 'kabupaten').lower())
+    unit_l = escape((unit_label or 'kecamatan').lower())
     points = []
     valid_movers = []
     for name, row in regions:
@@ -553,7 +581,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         ) + '</ol>'
         scope = note(
             'Tentang data laporan',
-            f'{escape(archive_label)} · {escape(period)}. Ringkasan disusun dari rekap jumlah Sidalih tanpa data identitas perorangan untuk menggambarkan pergerakan pemilih tingkat {scope_l} dan {unit_l}.',
+            f'{escape(archive_label)} · {escape(period)}. Ringkasan disusun dari rekap jumlah Sidalih tanpa data identitas perorangan untuk menggambarkan pergerakan pemilih tingkat {escape(scope_l)} dan {escape(unit_l)}.',
         )
         cover += split(lead+explanation+strip,findings+scope,'cover-split') if visual else ('<div class="formal-summary">'+lead+explanation+'</div>' if design=='formal' else lead+explanation)+strip+findings+scope
         if incomplete:
@@ -571,10 +599,10 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         flow = '<div class="equation">'+''.join((f'<i>{sign}</i>' if sign else '')+f'<div class="metric-{kind}"><b>{fmt(val)}</b><span>{label}</span></div>' for sign,kind,val,label in
             [('', 'information',st['tot_c3'],'Pemilih awal'),('−','removal',removed,'TMS (−)' if visual else 'TMS'),('+','addition',new,'Pemilih baru (+)' if visual else 'Pemilih baru'),('=','information',st['tot_hasil'] if gross is not None else None,'Hasil hitung')])+'</div>'
         flow += f'<p class="result-line">Sidalih <b>{fmt(population)}</b> · Selisih <b>{signed(st["tot_diff"]) if not incomplete else "—"}</b></p>'
-        recon = f'<h2>Hasil pencocokan seluruh {unit_l}</h2>'+table('pencocokan',[unit_label,'Awal','TMS −','Baru +','Hasil hitung','Sidalih','Selisih'],
+        recon = f'<h2>Hasil pencocokan seluruh {escape(unit_l)}</h2>'+table('pencocokan',[unit_label,'Awal','TMS −','Baru +','Hasil hitung','Sidalih','Selisih'],
             [[n.title(),fmt(r['c3']),fmt(value(n,r,'tms_sum','tms')),fmt(value(n,r,'total_baru','baru_ubah')),fmt(r['hasil_form_a']) if all(available(n,g) for g in ('tms','baru_ubah')) else '—',fmt(value(n,r,'total_kpu','aktif')),signed(r['diff']) if all(available(n,g) for g in ('aktif','tms','baru_ubah')) else '—'] for n,r in regions],
             total=[scope_label,fmt(st['tot_c3']),fmt(removed),fmt(new),fmt(st['tot_hasil']) if gross is not None else '—',fmt(population),signed(st['tot_diff']) if not incomplete else '—'],first=24,kinds={2:'removal',3:'addition'})
-        outcome = note('Hasil pencocokan',escape(matching)+f' Jika ada {unit_l} yang berselisih, cocokkan Form A dengan rekap Sidalih pada {unit_l} tersebut sebelum penetapan.')
+        outcome = note('Hasil pencocokan',escape(matching)+f' Jika ada {escape(unit_l)} yang berselisih, cocokkan Form A dengan rekap Sidalih pada {escape(unit_l)} tersebut sebelum penetapan.')
         sheet('Pencocokan jumlah',body+(split(recon,flow+outcome,'reconciliation-split') if visual else flow+recon+outcome))
 
     # Bukti kelengkapan data (kondisional jika ada data kurang atau tidak cocok)
@@ -615,9 +643,9 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             cause = ', '.join(TMS_NAMES[i] for i,v in enumerate(cats) if v==peak and v>0) or 'Tidak ada TMS'
             reason_rows.append([name.title(),fmt(value(name,row,'tms_sum','tms')),plain(found['cause']) if found else cause,
                 fmt(found['count'] if found else peak if available(name,'tms') else None),percent(found['share'] if found else ratio(peak,value(name,row,'tms_sum','tms')))])
-        right = f'<h2>Penyebab terbesar di tiap {unit_l}</h2>'+table('tms-kecamatan',[unit_label,'Total TMS','Penyebab utama','Jumlah',f'% dari TMS {unit_short}'],reason_rows,
+        right = f'<h2>Penyebab terbesar di tiap {escape(unit_l)}</h2>'+table('tms-kecamatan',[unit_label,'Total TMS','Penyebab utama','Jumlah',f'% dari TMS {unit_short}'],reason_rows,
             widths=[26,12,25,13,24] if visual else [27,12,25,13,23],kinds={1:'removal',3:'removal'})
-        proof = note('Bukti yang perlu dicek',f'Minta sampel surat keterangan kematian, dokumen pindah alamat, dan bukti pencoretan ganda di {unit_l} dengan jumlah TMS tertinggi.')
+        proof = note('Bukti yang perlu dicek',f'Minta sampel surat keterangan kematian, dokumen pindah alamat, dan bukti pencoretan ganda di {escape(unit_l)} dengan jumlah TMS tertinggi.')
         sheet('Penyebab TMS',body+(split(left+proof,right,'reasons-split') if visual else left+right+proof))
 
     # 3. Rincian perubahan tiap wilayah
@@ -721,20 +749,20 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
 
         if by_total and new:
             top3_b = by_total[:3]
-            b1 = (f"Tiga {unit_l} dengan pemilih baru terbanyak: {escape(', '.join(f'{it['name'].title()} ({fmt(it['total'])})' for it in top3_b))}, "
-                  f"mencakup {percent(ratio(sum(it['total'] for it in top3_b), new), 1)} dari seluruh pemilih baru {scope_l}.")
+            b1 = (f"Tiga {escape(unit_l)} dengan pemilih baru terbanyak: {escape(', '.join(f'{it['name'].title()} ({fmt(it['total'])})' for it in top3_b))}, "
+                  f"mencakup {percent(ratio(sum(it['total'] for it in top3_b), new), 1)} dari seluruh pemilih baru {escape(scope_l)}.")
         else:
-            b1 = f'Sebaran pemilih baru antar{unit_l} belum dapat dihitung karena data belum lengkap atau tidak ada penambahan.'
+            b1 = f'Sebaran pemilih baru antar{escape(unit_l)} belum dapat dihitung karena data belum lengkap atau tidak ada penambahan.'
         if len(g_items) >= 2:
             b2 = (f"Persentase perempuan tertinggi di {escape(g_items[0]['name'].title())} ({percent(g_items[0]['pr_pct'], 1)}) "
                   f"dan terendah di {escape(g_items[-1]['name'].title())} ({percent(g_items[-1]['pr_pct'], 1)}). "
-                  f'Pada {unit_l} dengan angka kecil, persentase mudah berubah tajam.')
+                  f'Pada {escape(unit_l)} dengan angka kecil, persentase mudah berubah tajam.')
         else:
-            b2 = f'Perbandingan laki-laki dan perempuan antar{unit_l} belum dapat disusun dari data yang tersedia.'
+            b2 = f'Perbandingan laki-laki dan perempuan antar{escape(unit_l)} belum dapat disusun dari data yang tersedia.'
         if by_rate_b and by_rate_b[0]['total'] > 0:
             hi_b = by_rate_b[0]
             b3 = (f"Dibanding pemilih aktif di wilayahnya, penambahan tertinggi berada di {escape(hi_b['name'].title())} "
-                  f"({percent(hi_b['rate'], 2)}; {scope_l} {percent(ratio(new, population), 2)}). Periksa dokumen KTP-el atau KK pemilih baru di wilayah ini lebih dahulu.")
+                  f"({percent(hi_b['rate'], 2)}; {escape(scope_l)} {percent(ratio(new, population), 2)}). Periksa dokumen KTP-el atau KK pemilih baru di wilayah ini lebih dahulu.")
         else:
             b3 = 'Persentase penambahan terhadap pemilih aktif belum dapat dihitung dari data yang tersedia.'
         baru_highlights = f'<h2>Sorotan pemilih baru</h2><ol class="findings compact-findings"><li>{b1}</li><li>{b2}</li><li>{b3}</li></ol>'
@@ -745,7 +773,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
                       percent(lk_pct, 1), percent(pr_pct, 1), percent(100.0, 1) if new else '—', percent(ratio(new, population), 2)]
         baru_details = table('pemilih-baru', [unit_label, 'Baru', 'Laki-laki', 'Perempuan', '% Lk', '% Pr', '% dari total baru', '% dari pemilih kini'],
                              baru_rows, total=baru_total, widths=[22, 9, 11, 11, 9, 9, 14, 15], kinds={1: 'addition'})
-        baru_caption = f'<p class="caption">% Lk dan % Pr dihitung dari pemilih baru di {unit_l} itu. % dari total baru dihitung dari seluruh pemilih baru {scope_l}. % dari pemilih kini dihitung dari pemilih aktif Sidalih di {unit_l} itu.</p>'
+        baru_caption = f'<p class="caption">% Lk dan % Pr dihitung dari pemilih baru di {escape(unit_l)} itu. % dari total baru dihitung dari seluruh pemilih baru {escape(scope_l)}. % dari pemilih kini dihitung dari pemilih aktif Sidalih di {escape(unit_l)} itu.</p>'
         sheet('Pemilih baru', body + baru_strip + (split(gender_chart + baru_highlights, baru_details + baru_caption, 'services-split') if visual
                                                   else gender_chart + baru_highlights + baru_details + baru_caption), 'services')
 
@@ -842,7 +870,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         )
         tps_note = note(
             'Sorotan kepadatan TPS',
-            range_note + f'Angka di atas adalah rata-rata {unit_l}; TPS padat di satu wilayah bawahan dapat tertutup oleh TPS renggang di wilayah lain, sehingga rincian tiap TPS tetap perlu diperiksa.',
+            range_note + f'Angka di atas adalah rata-rata {escape(unit_l)}; TPS padat di satu wilayah bawahan dapat tertutup oleh TPS renggang di wilayah lain, sehingga rincian tiap TPS tetap perlu diperiksa.',
         )
         sheet('Kepadatan TPS', body + (split(tps_chart + tps_note, tps_table, 'tps-split') if visual else tps_chart + tps_table + tps_note), 'dense')
 
@@ -901,16 +929,16 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             top3_d = by_count[:3]
             top3_d_names = ', '.join(f"{it['name'].title()} ({fmt(it['dtot'])})" for it in top3_d)
             top3_d_share = percent(ratio(sum(it['dtot'] for it in top3_d), disabled), 1)
-            b1 = f'Tiga {unit_l} dengan pemilih disabilitas terbanyak: {escape(top3_d_names)}, mencakup {top3_d_share} dari total {scope_l}.'
+            b1 = f'Tiga {escape(unit_l)} dengan pemilih disabilitas terbanyak: {escape(top3_d_names)}, mencakup {top3_d_share} dari total {escape(scope_l)}.'
         else:
-            b1 = f'Data sebaran pemilih disabilitas antar{unit_l} belum lengkap.'
+            b1 = f'Data sebaran pemilih disabilitas antar{escape(unit_l)} belum lengkap.'
         if by_rate:
             hi = by_rate[0]
-            b2 = f"Secara proporsi terhadap pemilih {unit_l}, angka tertinggi berada di {escape(hi['name'].title())} ({percent(hi['share_pop'], 2)} atau {fmt(hi['dtot'])} dari {fmt(hi['active'])} pemilih)."
+            b2 = f"Secara proporsi terhadap pemilih {escape(unit_l)}, angka tertinggi berada di {escape(hi['name'].title())} ({percent(hi['share_pop'], 2)} atau {fmt(hi['dtot'])} dari {fmt(hi['active'])} pemilih)."
             if zero_dis_regions:
                 b2 += f" Sementara {', '.join(escape(n) for n in zero_dis_regions[:3])} tercatat 0 pemilih disabilitas dan perlu dicek pendataannya."
         else:
-            b2 = f'Rasio pemilih disabilitas per {unit_l} belum dapat dihitung karena sebagian data belum lengkap.'
+            b2 = f'Rasio pemilih disabilitas per {escape(unit_l)} belum dapat dihitung karena sebagian data belum lengkap.'
         focus_map = {
             'Fisik': 'prioritaskan pemeriksaan lokasi TPS yang rata, tidak bertangga curam, dan mudah dilalui kursi roda.',
             'Netra': 'pastikan ketersediaan alat bantu huruf Braille (template) dan pendampingan resmi di TPS.',
@@ -971,7 +999,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         shared = (actions[0] if len(actions)==1 else
                   f'Mulai pemeriksaan dokumen di wilayah prioritas. Langkah khusus tiap {unit_l} tercantum pada halaman berikutnya.'
                   if 'langkah_wilayah' in selected_sections else 'Mulai pemeriksaan dokumen di wilayah prioritas.')
-        priority_detail += note('Arah uji petik',escape(shared)+f' {unit_label} dengan status pemantauan rutin tetap dipantau berkala.')
+        priority_detail += note('Arah uji petik',escape(shared)+f' {escape(unit_label)} dengan status pemantauan rutin tetap dipantau berkala.')
         sheet('Prioritas pemeriksaan',body+split(chart,priority_detail,'priority-split'))
 
     # 6. Langkah pemeriksaan tiap wilayah
@@ -993,8 +1021,8 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         extra_notes = []
         if tms_scr.get('zero_mortality_regions'):
             extra_notes.append(f"Terdapat {tms_scr['zero_mortality_count']} {unit_l} berpenduduk ≥3.000 dengan 0 kematian tercatat.")
-        if tps_cap.get('exceeded_count'):
-            extra_notes.append(f"Terdapat {tps_cap['exceeded_count']} {unit_l} dengan rata-rata ≥500 pemilih/TPS (indikasi +{tps_cap.get('total_extra_tps', 0)} TPS).")
+        if tps_cap.get('pilkada_exceeded_count'):
+            extra_notes.append(f"Terdapat {tps_cap['pilkada_exceeded_count']} {unit_l} dengan rata-rata >500 pemilih/TPS (indikasi +{tps_cap.get('pilkada_total_extra_tps', 0)} TPS).")
         s_body += note('Catatan uji petik', escape(' '.join(extra_notes) or 'Matriks lengkap tersedia pada ekspor Excel/Word aplikasi.'))
         sheet('Rencana uji petik', s_body, 'dense')
 
@@ -1004,8 +1032,9 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         body += table('history-detail',['Periode','Jumlah pemilih'],[[quarter_name(quarter(r)),fmt(r['total_kpu'])] for r in history],first=55)
         if projection:
             last = quarter(history[-1])
-            body += '<h2>Perkiraan dua triwulan berikutnya</h2>'+table('projection',['Periode','Perkiraan bawah','Perkiraan tengah','Perkiraan atas'],
-                [[quarter_name(last+i),*[fmt(v) for v in projection[(i-1)*3:i*3]]] for i in (1,2)],first=28)
+            if last is not None:
+                body += '<h2>Perkiraan dua triwulan berikutnya</h2>'+table('projection',['Periode','Perkiraan bawah','Perkiraan tengah','Perkiraan atas'],
+                    [[quarter_name(last+i),*[fmt(v) for v in projection[(i-1)*3:i*3]]] for i in (1,2)],first=28)
             spread_1 = abs(projection[2] - projection[0])
             hist_n = len(history)
             caveat = ('Rentang masih lebar karena riwayat belum panjang; gunakan sebagai bahan pertimbangan awal, bukan target tetap.'
@@ -1064,8 +1093,11 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         body = heading('Lampiran riwayat dan kelengkapan arsip','Data antartriwulan membantu melihat perubahan dari waktu ke waktu. Pemeriksaan mengikuti data dan arsip yang sudah tersedia.')
         archive = f'<div class="archive-line"><strong>{count} triwulan sudah final</strong><p>{escape(archive_label)} · {escape(period)}'
         if context.get('finalized_at') and status=='Final':
-            finalized = datetime.fromisoformat(context['finalized_at']).astimezone(WITA)
-            archive += f' · Ditetapkan {date_text(finalized)}, pukul {finalized:%H:%M} WITA'
+            try:
+                finalized = datetime.fromisoformat(context['finalized_at']).astimezone(WITA)
+                archive += f' · Ditetapkan {date_text(finalized)}, pukul {finalized:%H:%M} WITA'
+            except (TypeError, ValueError):
+                pass
         archive += '.</p></div>'
         archive_rows = [[quarter_name(quarter(r)),fmt(r['total_kpu']),r.get('state','Belum final')] for r in history]
         if not archive_rows:
@@ -1079,7 +1111,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             ['Kecocokan perkiraan','Perkiraan yang pernah disimpan dan data final untuk triwulan yang diperkirakan.'],
             ['Perubahan layanan','Jumlah TPS serta jumlah dan jenis disabilitas pada triwulan tepat sebelumnya.'],
         ],first=26,text=True)
-        sources = '<h2>Sumber dan cakupan data</h2>'+f'<p>Laporan memakai rekap jumlah Sidalih dari {escape(archive_label.lower())} untuk {len(regions)} {unit_l}: jumlah pemilih, penambahan, pencoretan, perbaikan data, dan pemilih disabilitas. Laki-laki {fmt(total("tot_lk","aktif"))}; perempuan {fmt(total("tot_pr","aktif"))}.</p><p>Sumber berkas: <span class="source-name">{escape(source_name)}</span>. Jumlah awal dan data final mengikuti arsip aplikasi.</p>'
+        sources = '<h2>Sumber dan cakupan data</h2>'+f'<p>Laporan memakai rekap jumlah Sidalih dari {escape(archive_label.lower())} untuk {len(regions)} {escape(unit_l)}: jumlah pemilih, penambahan, pencoretan, perbaikan data, dan pemilih disabilitas. Laki-laki {fmt(total("tot_lk","aktif"))}; perempuan {fmt(total("tot_pr","aktif"))}.</p><p>Sumber berkas: <span class="source-name">{escape(source_name)}</span>. Jumlah awal dan data final mengikuti arsip aplikasi.</p>'
         limit = note('Batas kesimpulan','Data yang belum ada tidak dianggap nol. Perubahan besar belum membuktikan pelanggaran. Nama ganda dan dasar pencoretan tetap perlu diperiksa melalui dokumen pendukung.')
         sheet('Data dan riwayat pemeriksaan',body+(split(archive+limit,requirements+sources,'history-split') if visual else archive+requirements+sources+limit),'history-page')
 
@@ -1099,7 +1131,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             actions_table = actions_table.replace('<td>'+label+'</td>',f'<td class="action-label metric-{kind}">{label}</td>')
         archive_meta = (
             f'<div class="archive-meta">'
-            f'<p><b>Info arsip:</b> {escape(archive_label)} · {escape(period)} · {len(regions)} {unit_l}.</p>'
+            f'<p><b>Info arsip:</b> {escape(archive_label)} · {escape(period)} · {len(regions)} {escape(unit_l)}.</p>'
             f'<p><b>Sumber berkas:</b> <span class="source-name">{escape(source_name)}</span>.</p>'
             f'</div>'
         )

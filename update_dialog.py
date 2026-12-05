@@ -1,4 +1,5 @@
 """1-click update dialog and background workers for Rekap PDPB Bawaslu."""
+import html
 from pathlib import Path
 import threading
 
@@ -129,6 +130,7 @@ class UpdateDialog(QDialog):
         self.last_check_result: UpdateCheckResult | None = initial_result
         self._check_worker: UpdateCheckWorker | None = None
         self._stage_worker: UpdateStageWorker | None = None
+        self._detached_workers: list[QThread] = []
         self._pending_auto_install = False
 
         self.setWindowTitle(f"Pembaruan Aplikasi — {format_version_label(self.current_version)}")
@@ -374,15 +376,19 @@ class UpdateDialog(QDialog):
         self.lbl_status.setText("Sedang memeriksa pembaruan...")
         self.progress_bar.setRange(0, 0)
         self._set_busy(True, "Menghubungi sumber pembaruan...")
-        self._check_worker = UpdateCheckWorker(
+        worker = UpdateCheckWorker(
             self.config,
             current_version=self.current_version,
             mode=self.install_mode,
-            parent=self,
+            parent=None,
         )
-        self._check_worker.finished_check.connect(self._on_check_finished)
-        self._check_worker.failed_check.connect(self._on_check_failed)
-        self._check_worker.start()
+        self._check_worker = worker
+        self._detached_workers.append(worker)
+        worker.finished_check.connect(self._on_check_finished)
+        worker.failed_check.connect(self._on_check_failed)
+        worker.finished.connect(worker.deleteLater)
+        worker.finished.connect(lambda w=worker: self._detached_workers.remove(w) if w in self._detached_workers else None)
+        worker.start()
 
     def _on_check_finished(self, result: UpdateCheckResult):
         self.progress_bar.setRange(0, 100)
@@ -396,7 +402,7 @@ class UpdateDialog(QDialog):
         self.progress_bar.setValue(0)
         self.current_info = None
         self.lbl_package_meta.hide()
-        self.lbl_status.setText(f"Pemeriksaan pembaruan belum berhasil:\n{error_msg}")
+        self.lbl_status.setText(f"Pemeriksaan pembaruan belum berhasil:<br>{html.escape(error_msg)}")
         self._set_busy(False)
 
     def _apply_check_result(self, result: UpdateCheckResult):
@@ -573,6 +579,8 @@ class UpdateDialog(QDialog):
             QMessageBox.critical(self, "Gagal Menjalankan Pemasang", str(exc))
             return
 
+        if self._stage_worker and self._stage_worker.isRunning():
+            self._stage_worker.wait(2000)
         self.accept()
         app = QApplication.instance()
         if app is not None:
@@ -588,7 +596,15 @@ class UpdateDialog(QDialog):
     def closeEvent(self, event):
         if self._stage_worker and self._stage_worker.isRunning():
             self._stage_worker.cancel()
-            self._stage_worker.wait(1500)
-        if self._check_worker and self._check_worker.isRunning():
-            self._check_worker.wait(1000)
+            if not self._stage_worker.wait(1500):
+                self._stage_worker.setParent(None)
+                self._detached_workers.append(self._stage_worker)
+        if self._check_worker is not None:
+            try:
+                self._check_worker.finished_check.disconnect(self._on_check_finished)
+                self._check_worker.failed_check.disconnect(self._on_check_failed)
+            except Exception:
+                pass
+            if self._check_worker.isRunning():
+                self._check_worker.wait(500)
         super().closeEvent(event)

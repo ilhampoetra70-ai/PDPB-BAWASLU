@@ -1,7 +1,10 @@
 # Impor, acuan awal, finalisasi, pemulihan, dan keadaan periode.
+import copy
 import os
 import json
 import math
+import re
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt
@@ -32,7 +35,7 @@ class BaselineEditorDialog(QDialog):
         self.regions = list(regions) if regions else [k for k, _ in core.DEFAULT_KECAMATAN]
         self.unit_label = unit_label or "Kecamatan"
         self.baseline_dict = dict(baseline_dict)
-        self.updated_dict   = dict(baseline_dict)
+        self.updated_dict = {kec: self.baseline_dict.get(kec, 0) for kec in self.regions}
 
         root = QVBoxLayout(self)
         root.setContentsMargins(20, 18, 20, 18)
@@ -92,14 +95,18 @@ class BaselineEditorDialog(QDialog):
 
     def save_and_apply(self):
         try:
+            updated = {}
             for i, kec in enumerate(self.regions):
-                txt = self.table.item(i, 2).text().replace(',', '').strip()
-                value = int(txt)
+                raw_txt = self.table.item(i, 2).text().strip().replace('\u00a0', '')
+                if not re.fullmatch(r'(?:\d+|\d{1,3}([.,])\d{3}(?:\1\d{3})*)', raw_txt):
+                    raise ValueError
+                value = int(raw_txt.replace(',', '').replace('.', ''))
                 if value < 0:
                     raise ValueError
-                self.updated_dict[kec] = value
-            if not any(self.updated_dict.values()):
+                updated[kec] = value
+            if not any(updated.values()):
                 raise ValueError
+            self.updated_dict = updated
             self.accept()
         except ValueError:
             QMessageBox.warning(self, "Peringatan", f"Isi angka bulat nol atau positif untuk seluruh {self.unit_label.lower()}; total pemilih awal harus lebih dari nol.")
@@ -538,14 +545,28 @@ class PeriodWorkflow:
             "periode": periode_str,
             "label": f"Snapshot Pengawasan PDPB {periode_str.split('(')[0].strip()}",
             "is_data_revised": self.is_data_revised,
+            "parsed_metadata": self.parsed_metadata,
             "pemilih_awal_dict": self.pemilih_awal_dict,
             "extracted_data": self.extracted_data,
             "correction_history": self.correction_history,
             "audit_note": f"Snapshot diekspor via PySide6 pada {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}"
         }
         try:
-            with open(fn, 'w', encoding='utf-8') as f:
-                json.dump(snap, f, indent=2, ensure_ascii=False)
+            target_path = Path(fn).resolve()
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(prefix=".pdpb-snap-", suffix=".tmp", dir=target_path.parent)
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                    json.dump(snap, f, indent=2, ensure_ascii=False)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_name, target_path)
+            except Exception:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+                raise
             QMessageBox.information(self, "Sukses",
                 f"Snapshot berhasil disimpan ke:\n{fn}\n\nBerkas ini dapat dibuka kembali kapan saja secara mandiri tanpa memerlukan Sidalih.")
             self.statusBar().showMessage(f"Snapshot tersimpan: {os.path.basename(fn)}", 6000)
@@ -704,6 +725,7 @@ class PeriodWorkflow:
         if not actual_regions:
             QMessageBox.warning(self, 'Data belum lengkap', f'Belum ada data {prof.sub_unit_plural} yang dimuat.')
             return
+        pending_profile_save = False
         if not prof.auto_detect_regions and prof.expected_regions and not regions_match(actual_regions, prof.expected_regions):
             ans = QMessageBox.question(
                 self,
@@ -716,11 +738,21 @@ class PeriodWorkflow:
             )
             if ans != QMessageBox.Yes:
                 return
-            prof.expected_regions = list(actual_regions)
-            save_profile(prof)
+            pending_profile_save = True
         note = self._review_finalization(period)
         if note is None:
             return
+        if pending_profile_save:
+            prof.expected_regions = list(actual_regions)
+            save_profile(prof)
+        prev_state = None
+        if preview:
+            prev_state = (
+                copy.deepcopy(library.records),
+                copy.deepcopy(library.primary),
+                copy.deepcopy(library.baselines),
+                copy.deepcopy(library.baseline_sources),
+            )
         try:
             if preview:
                 if fingerprint(self.current_file) != self.snapshot_fingerprint:
@@ -732,6 +764,12 @@ class PeriodWorkflow:
                                      self.parsed_metadata, note=note,
                                      source_kind='final_archive' if self.current_saved_draft else 'file')
         except Exception as exc:
+            if prev_state is not None:
+                library.records, library.primary, library.baselines, library.baseline_sources = prev_state
+                try:
+                    library.save()
+                except Exception:
+                    pass
             QMessageBox.critical(self, 'Finalisasi belum tersimpan', str(exc))
             return
         self._activate_period(period)

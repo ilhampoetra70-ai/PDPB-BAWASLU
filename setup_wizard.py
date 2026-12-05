@@ -1,4 +1,5 @@
 """First-run institutional setup wizard and profile editor with live Kop Surat preview."""
+import html
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -377,20 +378,20 @@ class SetupWizardDialog(QDialog):
         )
 
     def _refresh_kop_preview(self):
-        line2 = (self.edit_line2.text() or "").strip() or "Provinsi / Kabupaten"
-        div = (self.edit_division.text() or "").strip()
-        addr = (self.edit_address.text() or "").strip()
-        html = (
+        line2 = html.escape((self.edit_line2.text() or "").strip() or "Provinsi / Kabupaten")
+        div = html.escape((self.edit_division.text() or "").strip())
+        addr = html.escape((self.edit_address.text() or "").strip())
+        preview_html = (
             "<div style='line-height:1.35;'>"
             "<b style='font-size:14px; color:#0F2C59;'>BADAN PENGAWAS PEMILIHAN UMUM</b><br>"
             f"<b style='font-size:13px; color:#0F2C59;'>{line2.upper()}</b>"
         )
         if div:
-            html += f"<br><span style='font-size:11px; color:#475569;'>{div}</span>"
+            preview_html += f"<br><span style='font-size:11px; color:#475569;'>{div}</span>"
         if addr:
-            html += f"<br><span style='font-size:11px; color:#475569;'>{addr}</span>"
-        html += "</div>"
-        self.lbl_kop_preview.setText(html)
+            preview_html += f"<br><span style='font-size:11px; color:#475569;'>{addr}</span>"
+        preview_html += "</div>"
+        self.lbl_kop_preview.setText(preview_html)
 
     def _go_to_step(self, index: int):
         idx = max(0, min(2, index))
@@ -423,8 +424,12 @@ class SetupWizardDialog(QDialog):
             inst_short = f"Bawaslu {line2}" if line2 != base.institution_line2 else base.institution_short
             div_default = DEFAULT_PROV_DIVISION
         else:
-            short_prefix = "Kota" if base.level == "kota" else "Kab."
-            inst_short = f"Bawaslu {short_prefix} {base.region_name}"
+            if line2 != base.institution_line2:
+                short_l2 = line2.replace("Kabupaten ", "Kab. ").replace("KABUPATEN ", "Kab. ")
+                inst_short = f"Bawaslu {short_l2}"
+            else:
+                short_prefix = "Kota" if base.level == "kota" else "Kab."
+                inst_short = f"Bawaslu {short_prefix} {base.region_name}"
             div_default = DEFAULT_KAB_DIVISION
 
         return AppProfile(

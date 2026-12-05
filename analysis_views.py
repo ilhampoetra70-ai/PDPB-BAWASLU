@@ -39,11 +39,15 @@ class AnalysisGraph(QWidget):
         content.addWidget(self.insight)
 
         controls = QHBoxLayout()
-        self.region_label = QLabel('Kecamatan')
+        self._unit_label = 'Kecamatan'
+        self._unit_plural = 'kecamatan'
+        self._scope_title = 'Kabupaten'
+        self._scope_lower = 'kabupaten'
+        self.region_label = QLabel(self._unit_label)
         self.region = QComboBox()
         self.region.setMinimumWidth(210)
-        self.region.setPlaceholderText('Belum ada kecamatan')
-        self.region.setAccessibleName('Pilih kecamatan untuk grafik')
+        self.region.setPlaceholderText(f'Belum ada {self._unit_plural}')
+        self.region.setAccessibleName(f'Pilih {self._unit_plural} untuk grafik')
         self.region.currentIndexChanged.connect(self.render)
         controls.addWidget(self.region_label)
         controls.addWidget(self.region)
@@ -94,20 +98,33 @@ class AnalysisGraph(QWidget):
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout.addWidget(self.detail)
-        self.open_detail = QPushButton('Buka rincian kecamatan')
+        self.open_detail = QPushButton(f'Buka rincian {self._unit_plural}')
         self.open_detail.clicked.connect(lambda: self.owner.show_region_details(self.region.currentData()))
         layout.addWidget(self.open_detail, 0, Qt.AlignLeft)
         content.addStretch()
         self.reset()
 
+    def _sync_profile_terms(self):
+        prof = self.owner._active_profile() if hasattr(self.owner, '_active_profile') else None
+        if prof is not None:
+            self._unit_label = prof.sub_unit_label
+            self._unit_plural = prof.sub_unit_plural
+            self._scope_title = prof.scope_title
+            self._scope_lower = prof.scope_lower
+            self.region_label.setText(self._unit_label)
+            self.region.setPlaceholderText(f'Belum ada {self._unit_plural}')
+            self.region.setAccessibleName(f'Pilih {self._unit_plural} untuk grafik')
+            self.open_detail.setText(f'Buka rincian {self._unit_plural}')
+
     def refresh(self, summary, result, history, dark=False, text_size=14):
+        self._sync_profile_terms()
         self.summary, self.result, self.history = summary, result or {}, history
         self.dark, self.text_size = dark, text_size
         selected = self.region.currentData()
         self.region.blockSignals(True)
         self.region.clear()
         if self.section in (1, 2, 3):
-            self.region.addItem('Seluruh kabupaten', None)
+            self.region.addItem(f'Seluruh {self._scope_lower}', None)
         names = [r['region'] for r in self.result.get('priorities', [])]
         for name in names:
             self.region.addItem(name.title(), name)

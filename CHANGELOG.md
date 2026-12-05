@@ -5,6 +5,10 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-05
+### Diperbaiki
+- Mengatasi galat `Akses ditolak oleh server (HTTP 403)` saat memeriksa pembaruan pada repositori GitHub publik dengan mengunduh `latest.json` langsung melalui jalur rilis publik tanpa batas kuota API `api.github.com`.
+
 ## [1.0.1] - 2026-12-05
 ### Diperbarui
 - Mengganti ikon aplikasi (`.exe`, taskbar Windows, bilah judul jendela, dialog, dan header sidebar) menggunakan emblem resmi Bawaslu beresolusi ganda yang tajam.

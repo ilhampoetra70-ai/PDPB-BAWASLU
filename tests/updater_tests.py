@@ -136,7 +136,23 @@ class UpdaterTests(unittest.TestCase):
             ],
         }
 
-        def fake_urlopen(req, timeout=15):
+        def fake_urlopen_public_no_api(req, timeout=15):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url == "https://github.com/org/repo/releases/latest/download/latest.json":
+                return _FakeHTTPResponse(json.dumps(latest_manifest).encode("utf-8"))
+            if "api.github.com/" in url:
+                raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, None)
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        cfg = app_updater.UpdateConfig(repo="org/repo")
+        with patch("app_updater.urllib.request.urlopen", side_effect=fake_urlopen_public_no_api):
+            res = app_updater.check_for_updates(cfg, current_version="1.0.0", mode="portable")
+            self.assertTrue(res.update_available)
+            self.assertEqual(res.info.version, "1.2.0")
+            self.assertEqual(res.info.sha256, "a" * 64)
+            self.assertEqual(res.info.download_url, "https://example.invalid/PDPB_Bawaslu_Portable_v1.2.0.zip")
+
+        def fake_urlopen_api_with_token(req, timeout=15):
             url = req.full_url if hasattr(req, "full_url") else str(req)
             if url.endswith("/releases/latest"):
                 return _FakeHTTPResponse(json.dumps(github_release_with_manifest).encode("utf-8"))
@@ -144,15 +160,15 @@ class UpdaterTests(unittest.TestCase):
                 return _FakeHTTPResponse(json.dumps(latest_manifest).encode("utf-8"))
             raise AssertionError(f"Unexpected URL: {url}")
 
-        cfg = app_updater.UpdateConfig(repo="org/repo")
-        with patch("app_updater.urllib.request.urlopen", side_effect=fake_urlopen):
-            res = app_updater.check_for_updates(cfg, current_version="1.0.0", mode="portable")
+        cfg_token = app_updater.UpdateConfig(repo="org/repo", token="ghp_test")
+        with patch("app_updater.urllib.request.urlopen", side_effect=fake_urlopen_api_with_token):
+            res = app_updater.check_for_updates(cfg_token, current_version="1.0.0", mode="portable")
             self.assertTrue(res.update_available)
             self.assertEqual(res.info.version, "1.2.0")
             self.assertEqual(res.info.sha256, "a" * 64)
             self.assertEqual(res.info.download_url, "https://github.com/dl/PDPB_Bawaslu_Portable_v1.2.0.zip")
 
-        # Fallback without latest.json (asset + .sha256 matching)
+        # Fallback without latest.json (direct latest.json 404 -> api.github.com asset + .sha256 matching)
         github_release_fallback = {
             "tag_name": "v1.1.0",
             "published_at": "2026-12-05T08:00:00Z",
@@ -173,6 +189,8 @@ class UpdaterTests(unittest.TestCase):
 
         def fake_urlopen_fallback(req, timeout=15):
             url = req.full_url if hasattr(req, "full_url") else str(req)
+            if url.endswith("/latest.json"):
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
             if url.endswith("/releases/latest"):
                 return _FakeHTTPResponse(json.dumps(github_release_fallback).encode("utf-8"))
             if url.endswith(".sha256"):

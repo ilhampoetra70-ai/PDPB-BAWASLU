@@ -218,10 +218,11 @@ def save_update_config(config, preferences):
     preferences.sync()
 
 
-def _http_headers(token=""):
+def _http_headers(token="", url=""):
+    is_gh_api = "api.github.com/" in (url or "")
     headers = {
         "User-Agent": f"RekapPDPB-Updater/{APP_VERSION}",
-        "Accept": "application/vnd.github+json",
+        "Accept": "application/vnd.github+json" if is_gh_api else "application/json, */*",
     }
     if token and token.strip():
         headers["Authorization"] = f"Bearer {token.strip()}"
@@ -229,7 +230,7 @@ def _http_headers(token=""):
 
 
 def _http_read_bytes(url, timeout=15, token=""):
-    req = urllib.request.Request(url, headers=_http_headers(token))
+    req = urllib.request.Request(url, headers=_http_headers(token, url=url))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.read()
@@ -302,7 +303,7 @@ def _resolve_manifest_asset(entry, base_location, source_kind):
     sha256 = str(entry.get("sha256") or "").strip().lower()
     size_bytes = int(entry.get("size_bytes") or entry.get("size") or 0)
 
-    if source_kind == "manifest":
+    if source_kind in {"manifest", "github"}:
         if url and not _is_http_url(url):
             url = urllib.parse.urljoin(base_location, url)
         elif not url and asset_name:
@@ -468,6 +469,24 @@ def _check_github_release(config, current_version, mode, timeout=15):
     repo = (config.repo or "").strip().strip("/")
     if "/" not in repo:
         raise UpdateError(f"Format repositori GitHub harus 'pemilik/repo', bukan {repo!r}.")
+
+    # Prefer rate-limit-free direct download of latest.json on public repos before hitting api.github.com.
+    if not (config.token and config.token.strip()):
+        direct_url = f"https://github.com/{repo}/releases/latest/download/latest.json"
+        try:
+            manifest_data = _http_read_json(direct_url, timeout=timeout)
+            info = _info_from_manifest_data(manifest_data, direct_url, "github", current_version, mode)
+            return UpdateCheckResult(
+                current_version=normalize_version(current_version),
+                mode=mode,
+                update_available=info.is_newer,
+                info=info,
+                checked_at=datetime.now().isoformat(timespec="seconds"),
+                source_label=f"GitHub: {repo}",
+            )
+        except UpdateError:
+            pass
+
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
     release = _http_read_json(api_url, timeout=timeout, token=config.token)
     if not isinstance(release, dict):
@@ -538,7 +557,7 @@ def _check_github_release(config, current_version, mode, timeout=15):
         sha_url = sha_asset.get("url") if (config.token and sha_asset.get("url")) else sha_asset.get("browser_download_url")
         if sha_url:
             try:
-                sha_headers = _http_headers(config.token)
+                sha_headers = _http_headers(config.token, url=sha_url)
                 if sha_url == sha_asset.get("url"):
                     sha_headers["Accept"] = "application/octet-stream"
                 req = urllib.request.Request(sha_url, headers=sha_headers)
@@ -723,7 +742,7 @@ def inspect_local_zip(zip_path, current_version=APP_VERSION, mode=None):
 
 
 def _download_file(url, destination, progress_cb=None, cancel_event=None, token="", timeout=60):
-    headers = _http_headers(token)
+    headers = _http_headers(token, url=url)
     if "api.github.com/" in url and "/releases/assets/" in url:
         headers["Accept"] = "application/octet-stream"
     req = urllib.request.Request(url, headers=headers)

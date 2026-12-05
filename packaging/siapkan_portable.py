@@ -53,7 +53,10 @@ def prepare(bundle, audit, *, clean_data=False):
         from PySide6.QtCore import QSettings
         settings = QSettings('BawasluTojoUnaUna','RekapPDPB')
         portable = QSettings(str(bundle/'data/preferences.ini'),QSettings.IniFormat)
+        excluded_keys = {'update/token', 'update/manifest_url', 'portable_verification_launches'}
         for key in settings.allKeys():
+            if key in excluded_keys or str(key).lower() in excluded_keys:
+                continue
             portable.setValue(key,settings.value(key))
         portable.sync()
         assert fingerprint(source.path)==digest

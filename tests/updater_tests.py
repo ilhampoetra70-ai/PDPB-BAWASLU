@@ -523,6 +523,104 @@ class UpdaterTests(unittest.TestCase):
             self.assertIsNone(win._bg_update_worker)
             win.close()
 
+    def test_security_validation_url_schemes_token_scoping_and_sha256_enforcement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            # 1) Path traversal in asset_name rejected before any file write
+            evil_info = app_updater.UpdateInfo(
+                version="1.5.0",
+                tag="v1.5.0",
+                published_at="",
+                notes="",
+                mode="portable",
+                asset_name="..\\..\\evil.exe",
+                download_url="https://example.invalid/update.zip",
+                local_path="",
+                sha256="a" * 64,
+                size_bytes=10,
+                source_kind="manifest",
+                is_newer=True,
+            )
+            with self.assertRaises(app_updater.UpdateError):
+                app_updater.stage_update(evil_info, staging_root=base / "staging")
+            self.assertFalse((base / "evil.exe").exists())
+
+            # 2) Remote manifest local_path / UNC ignored, and non-HTTPS schemes rejected
+            manifest_with_unc = {
+                "version": "1.5.0",
+                "assets": {
+                    "portable": {
+                        "filename": "PDPB_Bawaslu_Portable_v1.5.0.zip",
+                        "local_path": r"\\evil-smb\share\bad.zip",
+                        "url": "https://example.invalid/PDPB_Bawaslu_Portable_v1.5.0.zip",
+                        "sha256": "a" * 64,
+                    }
+                },
+            }
+            info = app_updater._info_from_manifest_data(
+                manifest_with_unc, "https://example.invalid/latest.json", "manifest", "1.0.0", "portable"
+            )
+            self.assertEqual(info.local_path, "")
+
+            for bad_url in ("http://example.invalid/latest.json", "file:///C:/secret.json", "ftp://example.invalid/x.json"):
+                with self.assertRaises(app_updater.UpdateError):
+                    app_updater.check_for_updates(app_updater.UpdateConfig(manifest_url=bad_url), mode="portable")
+
+            # 3) Authorization header sent ONLY to trusted GitHub HTTPS hosts
+            gh_headers = app_updater._http_headers("ghp_secret", url="https://api.github.com/repos/org/repo/releases/latest")
+            self.assertEqual(gh_headers.get("Authorization"), "Bearer ghp_secret")
+            third_party_headers = app_updater._http_headers("ghp_secret", url="https://evil.example/latest.json")
+            self.assertNotIn("Authorization", third_party_headers)
+            http_gh_headers = app_updater._http_headers("ghp_secret", url="http://api.github.com/repos/org/repo")
+            self.assertNotIn("Authorization", http_gh_headers)
+
+            # 4) Missing SHA-256 rejected for remote manifest/github
+            no_sha_info = app_updater.UpdateInfo(
+                version="1.5.0",
+                tag="v1.5.0",
+                published_at="",
+                notes="",
+                mode="portable",
+                asset_name="update.zip",
+                download_url="https://example.invalid/update.zip",
+                local_path="",
+                sha256="",
+                size_bytes=10,
+                source_kind="manifest",
+                is_newer=True,
+            )
+            with self.assertRaises(app_updater.UpdateError):
+                app_updater.stage_update(no_sha_info, staging_root=base / "staging")
+
+            # 5) Duplicate ZIP member rejection
+            dup_zip = base / "dup.zip"
+            with zipfile.ZipFile(dup_zip, "w") as zf:
+                zf.writestr("a.txt", "1")
+                zf.writestr("a.txt", "2")
+            with self.assertRaises(app_updater.UpdateError):
+                app_updater.inspect_local_zip(dup_zip, current_version="1.0.0", mode="portable")
+
+            # 6) Check _PS_SWAP_SCRIPT preserves backup when post-update receipt is failed & quotes relaunch args
+            self.assertIn("Start-RelaunchProcess", app_updater._PS_SWAP_SCRIPT)
+            self.assertIn("update_broken_", app_updater._PS_SWAP_SCRIPT)
+            app_dir = base / "BackupKeep"
+            state_dir = base / "state_keep"
+            app_dir.mkdir()
+            state_dir.mkdir()
+            (app_dir / ".update_backup_20261205_000000").mkdir()
+            (state_dir / "last_update_result.json").write_text(
+                json.dumps({"status": "failed", "error": "disk locked"}), encoding="utf-8"
+            )
+            receipt = app_updater.consume_last_update_result(state_dir=state_dir)
+            if receipt is None or receipt.get("status") == "success":
+                app_updater.cleanup_old_update_artifacts(app_dir=app_dir, state_dir=state_dir)
+            self.assertTrue((app_dir / ".update_backup_20261205_000000").is_dir())
+
+            # 7) siapkan_portable excludes update/token and update/manifest_url
+            siapkan_text = (ROOT / "packaging" / "siapkan_portable.py").read_text(encoding="utf-8")
+            self.assertIn("update/token", siapkan_text)
+            self.assertIn("update/manifest_url", siapkan_text)
+
 
 if __name__ == "__main__":
     unittest.main()

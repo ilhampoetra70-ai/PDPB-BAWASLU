@@ -57,6 +57,12 @@ UNPACKED_PROTECTED_NAMES = {
 
 _VERSION_IN_NAME_RE = re.compile(r"v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)")
 _APP_VERSION_ASSIGN_RE = re.compile(r"""APP_VERSION\s*=\s*['"]([^'"]+)['"]""")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_TRUSTED_TOKEN_HOSTS = {"api.github.com", "github.com"}
+MAX_METADATA_BYTES = 5 * 1024 * 1024
+MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
+MAX_EXTRACT_BYTES = 1536 * 1024 * 1024
+MAX_ZIP_MEMBERS = 20000
 
 
 class UpdateError(RuntimeError):
@@ -218,22 +224,48 @@ def save_update_config(config, preferences):
     preferences.sync()
 
 
+def _validate_remote_url(url):
+    raw = (url or "").strip()
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
+        raise UpdateError(f"URL pembaruan tidak aman atau tidak valid (wajib HTTPS): {raw!r}")
+    return raw
+
+
+def _sanitize_archive_name(name, default):
+    raw = (name or "").strip()
+    if not raw:
+        raw = default
+    if "\x00" in raw or "/" in raw or "\\" in raw or ":" in raw or raw in {".", ".."}:
+        raise UpdateError(f"Nama berkas paket pembaruan tidak aman: {name!r}")
+    safe = Path(raw).name
+    if not safe or safe in {".", ".."} or safe != raw:
+        raise UpdateError(f"Nama berkas paket pembaruan tidak aman: {name!r}")
+    return safe
+
+
 def _http_headers(token="", url=""):
-    is_gh_api = "api.github.com/" in (url or "")
+    parsed = urllib.parse.urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower()
+    is_gh_api = host == "api.github.com"
     headers = {
         "User-Agent": f"RekapPDPB-Updater/{APP_VERSION}",
         "Accept": "application/vnd.github+json" if is_gh_api else "application/json, */*",
     }
-    if token and token.strip():
+    if token and token.strip() and parsed.scheme.lower() == "https" and host in _TRUSTED_TOKEN_HOSTS:
         headers["Authorization"] = f"Bearer {token.strip()}"
     return headers
 
 
 def _http_read_bytes(url, timeout=15, token=""):
-    req = urllib.request.Request(url, headers=_http_headers(token, url=url))
+    safe_url = _validate_remote_url(url)
+    req = urllib.request.Request(safe_url, headers=_http_headers(token, url=safe_url))
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
+            data = resp.read(MAX_METADATA_BYTES + 1)
+            if len(data) > MAX_METADATA_BYTES:
+                raise UpdateError("Respons metadata pembaruan melebihi batas ukuran maksimum (5 MB).")
+            return data
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             raise UpdateError(
@@ -291,7 +323,7 @@ def _extract_version_from_name(name):
 
 def _is_http_url(value):
     parsed = urllib.parse.urlparse((value or "").strip())
-    return parsed.scheme in {"http", "https"}
+    return parsed.scheme.lower() in {"http", "https"}
 
 
 def _resolve_manifest_asset(entry, base_location, source_kind):
@@ -304,15 +336,19 @@ def _resolve_manifest_asset(entry, base_location, source_kind):
     size_bytes = int(entry.get("size_bytes") or entry.get("size") or 0)
 
     if source_kind in {"manifest", "github"}:
-        if url and not _is_http_url(url):
+        # Remote manifests must never direct the client to read local/UNC paths.
+        local = ""
+        if url and not _is_http_url(url) and "://" not in url:
             url = urllib.parse.urljoin(base_location, url)
         elif not url and asset_name:
-            url = urllib.parse.urljoin(base_location, asset_name)
+            safe_rel = _sanitize_archive_name(asset_name, default="update.zip")
+            url = urllib.parse.urljoin(base_location, safe_rel)
+        url = _validate_remote_url(url)
     else:
         base_dir = Path(base_location)
         if not local:
             candidate = url or asset_name
-            if candidate and not _is_http_url(candidate):
+            if candidate and not _is_http_url(candidate) and "://" not in candidate:
                 local = str((base_dir / candidate).resolve())
                 url = ""
         elif not Path(local).is_absolute():
@@ -323,6 +359,7 @@ def _resolve_manifest_asset(entry, base_location, source_kind):
             asset_name = Path(local).name
         elif url:
             asset_name = Path(urllib.parse.urlparse(url).path).name
+    asset_name = _sanitize_archive_name(asset_name, default="update.zip")
 
     return dict(
         asset_name=asset_name,
@@ -408,7 +445,9 @@ def _scan_local_folder_for_update(folder, current_version, mode):
 
 def _check_manifest_location(location, current_version, mode, timeout=15, token=""):
     target = location.strip()
-    if _is_http_url(target):
+    parsed = urllib.parse.urlparse(target)
+    if "://" in target or parsed.scheme.lower() in {"http", "https", "file", "ftp"}:
+        _validate_remote_url(target)
         data = _http_read_json(target, timeout=timeout, token=token)
         info = _info_from_manifest_data(data, target, "manifest", current_version, mode)
         return UpdateCheckResult(
@@ -553,18 +592,28 @@ def _check_github_release(config, current_version, mode, timeout=15):
         (a for a in assets if str(a.get("name", "")).lower() in {expected_sha_name, f"{asset_name.lower()}.sha256"}),
         None,
     )
-    if sha_asset:
-        sha_url = sha_asset.get("url") if (config.token and sha_asset.get("url")) else sha_asset.get("browser_download_url")
-        if sha_url:
-            try:
-                sha_headers = _http_headers(config.token, url=sha_url)
-                if sha_url == sha_asset.get("url"):
-                    sha_headers["Accept"] = "application/octet-stream"
-                req = urllib.request.Request(sha_url, headers=sha_headers)
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    sha256 = _parse_sha256_text(resp.read().decode("utf-8", errors="ignore"))
-            except Exception:
-                sha256 = ""
+    if not sha_asset:
+        raise UpdateError(f"Rilis {tag} tidak menyertakan berkas verifikasi SHA-256 untuk {asset_name}.")
+    sha_url = sha_asset.get("url") if (config.token and sha_asset.get("url")) else sha_asset.get("browser_download_url")
+    if not sha_url:
+        raise UpdateError(f"Berkas SHA-256 untuk {asset_name} tidak memiliki URL unduhan.")
+    safe_sha_url = _validate_remote_url(sha_url)
+    sha_headers = _http_headers(config.token, url=safe_sha_url)
+    if safe_sha_url == sha_asset.get("url"):
+        sha_headers["Accept"] = "application/octet-stream"
+    req = urllib.request.Request(safe_sha_url, headers=sha_headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw_sha = resp.read(MAX_METADATA_BYTES + 1)
+            if len(raw_sha) > MAX_METADATA_BYTES:
+                raise UpdateError("Berkas verifikasi SHA-256 terlalu besar.")
+            sha256 = _parse_sha256_text(raw_sha.decode("utf-8", errors="ignore"))
+    except UpdateError:
+        raise
+    except Exception as exc:
+        raise UpdateError(f"Gagal mengunduh berkas verifikasi SHA-256 untuk {asset_name}: {exc}") from exc
+    if not _SHA256_RE.fullmatch(sha256):
+        raise UpdateError(f"Format SHA-256 untuk {asset_name} tidak valid.")
 
     info = UpdateInfo(
         version=version,
@@ -623,10 +672,22 @@ def _strip_common_zip_prefix(names):
 
 def _validate_zip_members(archive, target_dir):
     root = Path(target_dir).resolve()
-    for member in archive.infolist():
+    members = archive.infolist()
+    if len(members) > MAX_ZIP_MEMBERS:
+        raise UpdateError(f"Arsip pembaruan memiliki terlalu banyak berkas ({len(members)} > {MAX_ZIP_MEMBERS}).")
+    seen_names = set()
+    total_size = 0
+    for member in members:
         rel = member.filename.replace("\\", "/")
         if rel.startswith("/") or (len(rel) >= 2 and rel[1] == ":"):
             raise UpdateError(f"Arsip pembaruan mengandung jalur absolut tidak aman: {member.filename}")
+        norm_rel = rel.rstrip("/")
+        if norm_rel in seen_names:
+            raise UpdateError(f"Arsip pembaruan mengandung entri duplikat: {member.filename}")
+        seen_names.add(norm_rel)
+        total_size += max(0, int(member.file_size or 0))
+        if total_size > MAX_EXTRACT_BYTES:
+            raise UpdateError("Ukuran total ekstrak arsip pembaruan melebihi batas maksimum.")
         dest = (root / rel).resolve()
         if dest != root and not dest.is_relative_to(root):
             raise UpdateError(f"Arsip pembaruan mengandung jalur traversal tidak aman: {member.filename}")
@@ -742,13 +803,17 @@ def inspect_local_zip(zip_path, current_version=APP_VERSION, mode=None):
 
 
 def _download_file(url, destination, progress_cb=None, cancel_event=None, token="", timeout=60):
-    headers = _http_headers(token, url=url)
-    if "api.github.com/" in url and "/releases/assets/" in url:
+    safe_url = _validate_remote_url(url)
+    headers = _http_headers(token, url=safe_url)
+    parsed = urllib.parse.urlparse(safe_url)
+    if (parsed.hostname or "").lower() == "api.github.com" and "/releases/assets/" in parsed.path:
         headers["Accept"] = "application/octet-stream"
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(safe_url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             total = int(resp.headers.get("Content-Length") or 0)
+            if total > MAX_DOWNLOAD_BYTES:
+                raise UpdateError("Ukuran paket pembaruan melebihi batas unduhan maksimum (512 MB).")
             done = 0
             with Path(destination).open("wb") as out:
                 while True:
@@ -757,8 +822,10 @@ def _download_file(url, destination, progress_cb=None, cancel_event=None, token=
                     chunk = resp.read(256 * 1024)
                     if not chunk:
                         break
-                    out.write(chunk)
                     done += len(chunk)
+                    if done > MAX_DOWNLOAD_BYTES:
+                        raise UpdateError("Ukuran unduhan paket pembaruan melebihi batas maksimum (512 MB).")
+                    out.write(chunk)
                     if progress_cb:
                         progress_cb("download", done, total)
     except UpdateError:
@@ -791,16 +858,23 @@ def _validate_payload(payload_dir, mode):
 
 def stage_update(info, staging_root=None, progress_cb=None, cancel_event=None, token=""):
     """Download/copy, SHA-256 verify, extract, and validate an update package."""
-    root = Path(staging_root or updater_staging_root())
+    root = Path(staging_root or updater_staging_root()).resolve()
     root.mkdir(parents=True, exist_ok=True)
-    run_dir = root / f"stage_{info.version}_{int(time.time())}"
+    run_dir = (root / f"stage_{info.version}_{int(time.time())}").resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    archive_name = info.asset_name or f"update_{info.version}.zip"
-    archive_path = run_dir / archive_name
+    archive_name = _sanitize_archive_name(info.asset_name, default=f"update_{info.version}.zip")
+    archive_path = (run_dir / archive_name).resolve()
+    if not archive_path.is_relative_to(run_dir):
+        raise UpdateError(f"Nama berkas paket pembaruan tidak aman: {info.asset_name!r}")
+
+    remote_source = info.source_kind in {"github", "manifest"}
+    expected_sha = (info.sha256 or "").strip().lower()
+    if remote_source and not _SHA256_RE.fullmatch(expected_sha):
+        raise UpdateError("Manifest pembaruan daring wajib menyertakan hash SHA-256 yang valid (64 karakter hex).")
 
     try:
-        if info.local_path:
+        if info.local_path and not remote_source:
             src = Path(info.local_path)
             if not src.is_file():
                 raise UpdateError(f"Berkas paket lokal tidak ditemukan:\n{src}")
@@ -824,16 +898,17 @@ def stage_update(info, staging_root=None, progress_cb=None, cancel_event=None, t
         if cancel_event is not None and cancel_event.is_set():
             raise UpdateError("Pembaruan dibatalkan.")
 
-        if progress_cb:
-            progress_cb("verify", 0, 1)
-        actual_sha = _sha256_file(archive_path)
-        if info.sha256 and actual_sha != info.sha256.strip().lower():
-            raise UpdateError(
-                "Verifikasi integritas SHA-256 gagal! Berkas mungkin rusak atau berubah saat diunduh.\n"
-                f"Diharapkan: {info.sha256.lower()}\nAktual:     {actual_sha}"
-            )
-        if progress_cb:
-            progress_cb("verify", 1, 1)
+        if expected_sha:
+            if progress_cb:
+                progress_cb("verify", 0, 1)
+            actual_sha = _sha256_file(archive_path)
+            if actual_sha != expected_sha:
+                raise UpdateError(
+                    "Verifikasi integritas SHA-256 gagal! Berkas mungkin rusak atau berubah saat diunduh.\n"
+                    f"Diharapkan: {expected_sha}\nAktual:     {actual_sha}"
+                )
+            if progress_cb:
+                progress_cb("verify", 1, 1)
 
         extract_dir = run_dir / "extracted"
         extract_dir.mkdir(parents=True, exist_ok=True)
@@ -867,27 +942,42 @@ $logPath = [string]$plan.log_path
 $resultPath = [string]$plan.result_path
 
 function Write-UpdateLog([string]$msg) {
-    $line = ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg)
-    $logDir = Split-Path -Parent $logPath
-    if ($logDir -and -not (Test-Path -LiteralPath $logDir)) {
-        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-    }
-    Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    try {
+        $line = ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg)
+        $logDir = Split-Path -Parent $logPath
+        if ($logDir -and -not (Test-Path -LiteralPath $logDir)) {
+            [System.IO.Directory]::CreateDirectory($logDir) | Out-Null
+        }
+        Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    } catch {}
 }
 
 function Write-ResultJson([hashtable]$obj) {
-    $resDir = Split-Path -Parent $resultPath
-    if ($resDir -and -not (Test-Path -LiteralPath $resDir)) {
-        New-Item -ItemType Directory -Path $resDir -Force | Out-Null
+    try {
+        $resDir = Split-Path -Parent $resultPath
+        if ($resDir -and -not (Test-Path -LiteralPath $resDir)) {
+            [System.IO.Directory]::CreateDirectory($resDir) | Out-Null
+        }
+        $json = $obj | ConvertTo-Json -Depth 5
+        [System.IO.File]::WriteAllText($resultPath, $json, [System.Text.UTF8Encoding]::new($false))
+    } catch {}
+}
+
+function Start-RelaunchProcess([string]$exe, $argsList, [string]$workDir) {
+    if (-not $exe) { return }
+    if ($argsList -and @($argsList).Count -gt 0) {
+        $quotedArgs = @($argsList | ForEach-Object { '"' + (([string]$_) -replace '"', '\"') + '"' }) -join ' '
+        Start-Process -FilePath $exe -ArgumentList $quotedArgs -WorkingDirectory $workDir
+    } else {
+        Start-Process -FilePath $exe -WorkingDirectory $workDir
     }
-    $json = $obj | ConvertTo-Json -Depth 5
-    [System.IO.File]::WriteAllText($resultPath, $json, [System.Text.UTF8Encoding]::new($false))
 }
 
 function Is-ProtectedItem([string]$name, $protectedNames, $protectedExts) {
     $lower = $name.ToLowerInvariant()
     if ($protectedNames -contains $lower) { return $true }
     if ($lower.StartsWith('.update_backup_')) { return $true }
+    if ($lower.StartsWith('.update_broken_')) { return $true }
     $ext = [System.IO.Path]::GetExtension($lower)
     if ($ext -and ($protectedExts -contains $ext)) { return $true }
     return $false
@@ -904,29 +994,42 @@ $backedUpItems = New-Object System.Collections.Generic.List[string]
 
 Write-UpdateLog ("Memulai pembaruan {0} -> {1} (mode={2}) pada {3}" -f $plan.from_version, $plan.to_version, $plan.mode, $appDir)
 
-if ([int]$plan.parent_pid -gt 0) {
-    for ($i = 0; $i -lt 60; $i++) {
-        $proc = Get-Process -Id ([int]$plan.parent_pid) -ErrorAction SilentlyContinue
-        if (-not $proc) { break }
-        Start-Sleep -Milliseconds 500
-    }
-}
-
 $entryCheck = Join-Path $appDir ([string]$plan.entry_check)
-if (($plan.mode -eq 'portable') -and (Test-Path -LiteralPath $entryCheck)) {
-    for ($i = 0; $i -lt 20; $i++) {
-        try {
-            $fs = [System.IO.File]::Open($entryCheck, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-            $fs.Close()
-            break
-        } catch {
-            Start-Sleep -Milliseconds 500
-        }
-    }
-}
 
 try {
-    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    if ([int]$plan.parent_pid -gt 0) {
+        $parentExited = $false
+        for ($i = 0; $i -lt 60; $i++) {
+            $proc = Get-Process -Id ([int]$plan.parent_pid) -ErrorAction SilentlyContinue
+            if (-not $proc) {
+                $parentExited = $true
+                break
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        if (-not $parentExited) {
+            throw ("Proses aplikasi utama (PID {0}) masih berjalan setelah 30 detik." -f $plan.parent_pid)
+        }
+    }
+
+    if (($plan.mode -eq 'portable') -and (Test-Path -LiteralPath $entryCheck)) {
+        $unlocked = $false
+        for ($i = 0; $i -lt 20; $i++) {
+            try {
+                $fs = [System.IO.File]::Open($entryCheck, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+                $fs.Close()
+                $unlocked = $true
+                break
+            } catch {
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        if (-not $unlocked) {
+            throw ("Berkas utama masih terkunci oleh proses lain: {0}" -f $entryCheck)
+        }
+    }
+
+    [System.IO.Directory]::CreateDirectory($backupDir) | Out-Null
     $payloadChildren = @(Get-ChildItem -LiteralPath $payloadDir -Force)
     $payloadNames = @{}
     foreach ($child in $payloadChildren) {
@@ -988,11 +1091,7 @@ try {
 
     if ($plan.relaunch_exe) {
         $workDir = if ($plan.relaunch_cwd) { [string]$plan.relaunch_cwd } else { $appDir }
-        if ($plan.relaunch_args -and @($plan.relaunch_args).Count -gt 0) {
-            Start-Process -FilePath ([string]$plan.relaunch_exe) -ArgumentList @($plan.relaunch_args) -WorkingDirectory $workDir
-        } else {
-            Start-Process -FilePath ([string]$plan.relaunch_exe) -WorkingDirectory $workDir
-        }
+        Start-RelaunchProcess ([string]$plan.relaunch_exe) $plan.relaunch_args $workDir
     }
     exit 0
 }
@@ -1009,7 +1108,15 @@ catch {
         $src = Join-Path $backupDir $name
         $dst = Join-Path $appDir $name
         if (Test-Path -LiteralPath $src) {
-            try { Move-Item -LiteralPath $src -Destination $dst -Force } catch {}
+            try {
+                if (Test-Path -LiteralPath $dst) {
+                    $brokenName = $name + '.update_broken_' + (Get-Date -Format 'yyyyMMddHHmmss')
+                    Move-Item -LiteralPath $dst -Destination (Join-Path $appDir $brokenName) -Force
+                }
+                Move-Item -LiteralPath $src -Destination $dst -Force
+            } catch {
+                Write-UpdateLog ("PERINGATAN rollback item {0}: {1}" -f $name, $_.Exception.Message)
+            }
         }
     }
     Write-ResultJson @{
@@ -1024,11 +1131,7 @@ catch {
     if ($plan.relaunch_exe) {
         try {
             $workDir = if ($plan.relaunch_cwd) { [string]$plan.relaunch_cwd } else { $appDir }
-            if ($plan.relaunch_args -and @($plan.relaunch_args).Count -gt 0) {
-                Start-Process -FilePath ([string]$plan.relaunch_exe) -ArgumentList @($plan.relaunch_args) -WorkingDirectory $workDir
-            } else {
-                Start-Process -FilePath ([string]$plan.relaunch_exe) -WorkingDirectory $workDir
-            }
+            Start-RelaunchProcess ([string]$plan.relaunch_exe) $plan.relaunch_args $workDir
         } catch {}
     }
     exit 1

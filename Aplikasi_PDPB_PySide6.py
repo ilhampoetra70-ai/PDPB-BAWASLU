@@ -460,8 +460,9 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             self._on_bg_update_check(dialog.last_check_result)
 
     def _check_post_update_status(self):
-        cleanup_old_update_artifacts()
         receipt = consume_last_update_result()
+        if receipt is None or receipt.get('status') == 'success':
+            cleanup_old_update_artifacts()
         if not receipt:
             return
         status = receipt.get('status')

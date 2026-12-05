@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QTextEdit,
     QVBoxLayout,
 )
@@ -131,8 +132,9 @@ class UpdateDialog(QDialog):
         self._pending_auto_install = False
 
         self.setWindowTitle(f"Pembaruan Aplikasi — {format_version_label(self.current_version)}")
-        self.setMinimumSize(640, 520)
-        self.resize(680, 580)
+        self.setMinimumSize(680, 520)
+        self.resize(720, 560)
+        self._collapsed_height = 560
         self._build_ui()
         self._apply_local_styles()
 
@@ -185,9 +187,10 @@ class UpdateDialog(QDialog):
         root.addWidget(notes_label)
 
         self.txt_notes = QTextEdit()
+        self.txt_notes.setObjectName("updateNotesEdit")
         self.txt_notes.setReadOnly(True)
         self.txt_notes.setPlaceholderText("Catatan versi baru akan tampil di sini setelah pemeriksaan.")
-        self.txt_notes.setMinimumHeight(130)
+        self.txt_notes.setMinimumHeight(120)
         root.addWidget(self.txt_notes, 1)
 
         # Progress bar + phase
@@ -202,41 +205,52 @@ class UpdateDialog(QDialog):
         root.addWidget(self.progress_bar)
 
         # Collapsible settings panel
+        icon_col = "#CBD5E1" if self.is_dark_mode else "#475569"
         self.btn_toggle_settings = QPushButton("  Pengaturan Sumber Pembaruan")
         self.btn_toggle_settings.setCheckable(True)
         self.btn_toggle_settings.setChecked(False)
-        self.btn_toggle_settings.setIcon(get_qta_icon("fa5s.sliders-h"))
+        self.btn_toggle_settings.setFixedHeight(36)
+        self.btn_toggle_settings.setIcon(get_qta_icon("fa5s.sliders-h", icon_col))
         self.btn_toggle_settings.clicked.connect(self._toggle_settings_panel)
         root.addWidget(self.btn_toggle_settings)
 
         self.settings_panel = QFrame()
         self.settings_panel.setObjectName("updateSettingsPanel")
+        self.settings_panel.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.settings_panel.hide()
         s_lay = QVBoxLayout(self.settings_panel)
-        s_lay.setContentsMargins(12, 10, 12, 10)
-        s_lay.setSpacing(8)
+        s_lay.setContentsMargins(16, 14, 16, 14)
+        s_lay.setSpacing(12)
 
         form = QFormLayout()
-        form.setSpacing(8)
+        form.setFieldGrowthPolicy(QFormLayout.ExpandingFieldsGrow)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        form.setVerticalSpacing(10)
+        form.setHorizontalSpacing(12)
 
         self.chk_auto_check = QCheckBox("Periksa pembaruan otomatis saat aplikasi dibuka")
         self.chk_auto_check.setChecked(bool(self.config.auto_check))
         form.addRow("", self.chk_auto_check)
 
         self.edit_repo = QLineEdit(self.config.repo or DEFAULT_UPDATE_REPO)
+        self.edit_repo.setMinimumHeight(34)
         self.edit_repo.setPlaceholderText("pemilik/nama-repo (mis. ilhampoetra70-ai/PDPB-BAWASLU)")
         form.addRow("Repositori GitHub:", self.edit_repo)
 
         manifest_row = QHBoxLayout()
+        manifest_row.setSpacing(8)
         self.edit_manifest = QLineEdit(self.config.manifest_url)
+        self.edit_manifest.setMinimumHeight(34)
         self.edit_manifest.setPlaceholderText("Opsional: URL latest.json atau folder jaringan/lokal")
         manifest_row.addWidget(self.edit_manifest, 1)
         self.btn_pick_folder = QPushButton("Pilih Folder...")
+        self.btn_pick_folder.setFixedHeight(34)
         self.btn_pick_folder.clicked.connect(self._pick_manifest_folder)
         manifest_row.addWidget(self.btn_pick_folder)
         form.addRow("Manifest / Folder LAN:", manifest_row)
 
         self.edit_token = QLineEdit(self.config.token)
+        self.edit_token.setMinimumHeight(34)
         self.edit_token.setEchoMode(QLineEdit.Password)
         self.edit_token.setPlaceholderText("Opsional: Token GitHub (untuk repo privat)")
         form.addRow("Token GitHub:", self.edit_token)
@@ -246,6 +260,7 @@ class UpdateDialog(QDialog):
         s_btn_row = QHBoxLayout()
         s_btn_row.addStretch()
         self.btn_save_check = QPushButton("Simpan && Periksa")
+        self.btn_save_check.setFixedHeight(34)
         self.btn_save_check.clicked.connect(self._save_and_check)
         s_btn_row.addWidget(self.btn_save_check)
         s_lay.addLayout(s_btn_row)
@@ -257,12 +272,14 @@ class UpdateDialog(QDialog):
         btn_row.setSpacing(8)
 
         self.btn_check = QPushButton("  Periksa Sekarang")
-        self.btn_check.setIcon(get_qta_icon("fa5s.sync-alt"))
+        self.btn_check.setFixedHeight(36)
+        self.btn_check.setIcon(get_qta_icon("fa5s.sync-alt", icon_col))
         self.btn_check.clicked.connect(self.start_check)
         btn_row.addWidget(self.btn_check)
 
         self.btn_local_zip = QPushButton("  Pasang dari ZIP Lokal...")
-        self.btn_local_zip.setIcon(get_qta_icon("fa5s.file-archive"))
+        self.btn_local_zip.setFixedHeight(36)
+        self.btn_local_zip.setIcon(get_qta_icon("fa5s.file-archive", icon_col))
         self.btn_local_zip.clicked.connect(self._choose_local_zip)
         btn_row.addWidget(self.btn_local_zip)
 
@@ -270,12 +287,14 @@ class UpdateDialog(QDialog):
 
         self.btn_install = QPushButton("  Perbarui && Mulai Ulang")
         self.btn_install.setObjectName("btnPrimary")
+        self.btn_install.setFixedHeight(36)
         self.btn_install.setIcon(get_qta_icon("fa5s.download", "#FFFFFF"))
         self.btn_install.setEnabled(False)
         self.btn_install.clicked.connect(self.start_one_click_update)
         btn_row.addWidget(self.btn_install)
 
         self.btn_close = QPushButton("Tutup")
+        self.btn_close.setFixedHeight(36)
         self.btn_close.clicked.connect(self._handle_close_or_cancel)
         btn_row.addWidget(self.btn_close)
 
@@ -294,13 +313,26 @@ class UpdateDialog(QDialog):
             f" background-color: {tokens['card_bg']};"
             f" border: 1px solid {tokens['border']};"
             f" border-radius: 8px; }}"
+            f" QTextEdit#updateNotesEdit {{"
+            f" font-family: 'Roboto', 'Inter', 'Segoe UI', Arial, sans-serif;"
+            f" font-size: 13px; padding: 10px 12px; }}"
         )
         self.setStyleSheet(card_style)
         self.lbl_install_dir.setStyleSheet(f"color: {tokens['muted']};")
         self.lbl_package_meta.setStyleSheet(f"color: {tokens['muted']};")
 
     def _toggle_settings_panel(self):
-        self.settings_panel.setVisible(self.btn_toggle_settings.isChecked())
+        show = self.btn_toggle_settings.isChecked()
+        if show:
+            self._collapsed_height = self.height()
+            self.settings_panel.show()
+            panel_h = max(210, self.settings_panel.sizeHint().height())
+            screen = QApplication.primaryScreen()
+            max_h = (screen.availableGeometry().height() - 60) if screen else 860
+            self.resize(self.width(), min(max_h, self._collapsed_height + panel_h + 14))
+        else:
+            self.settings_panel.hide()
+            self.resize(self.width(), max(self.minimumHeight(), self._collapsed_height))
 
     def _pick_manifest_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Pilih Folder Rilis Pembaruan", str(self.install_dir))

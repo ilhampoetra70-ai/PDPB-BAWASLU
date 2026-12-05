@@ -190,6 +190,13 @@ def load_bawaslu_emblem_pixmap(size=24):
     return QPixmap()
 
 
+_ASSETS_DIR = Path(__file__).resolve().parent / 'report_assets'
+_CHEVRON_DARK = (_ASSETS_DIR / 'chevron-down-dark.png').as_posix()
+_CHEVRON_LIGHT = (_ASSETS_DIR / 'chevron-down-light.png').as_posix()
+_CHEVRON_UP_DARK = (_ASSETS_DIR / 'chevron-up-dark.png').as_posix()
+_CHEVRON_UP_LIGHT = (_ASSETS_DIR / 'chevron-up-light.png').as_posix()
+
+
 def setup_application_fonts():
     """Mendaftarkan font modern Roboto & Inter ke database font Qt."""
     fonts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
@@ -295,7 +302,7 @@ QPushButton.navBtn {
     background-color: transparent;
     border: none;
     border-radius: 8px;
-    padding: 10px 14px;
+    padding: 8px 12px;
     text-align: left;
     color: #94A3B8;
     font-size: 13px;
@@ -565,6 +572,7 @@ QLineEdit {
     border: 1px solid #233252;
     border-radius: 7px;
     padding: 6px 12px;
+    min-height: 20px;
     color: #F8FAFC;
     selection-background-color: #2563EB;
     selection-color: #FFFFFF;
@@ -583,7 +591,7 @@ QComboBox {
     background-color: #0F172A;
     border: 1px solid #233252;
     border-radius: 7px;
-    padding: 5px 12px;
+    padding: 5px 30px 5px 12px;
     color: #F8FAFC;
     min-height: 22px;
     font-weight: 500;
@@ -598,6 +606,74 @@ QComboBox::drop-down {
     subcontrol-position: top right;
     width: 24px;
     border-left: 1px solid #1E293B;
+    border-top-right-radius: 7px;
+    border-bottom-right-radius: 7px;
+}
+
+QComboBox::down-arrow {
+    image: url("__CHEVRON_DARK__");
+    width: 12px;
+    height: 12px;
+}
+
+QSpinBox {
+    background-color: #0F172A;
+    border: 1px solid #233252;
+    border-radius: 7px;
+    padding: 4px 10px;
+    min-height: 22px;
+    color: #F8FAFC;
+    selection-background-color: #2563EB;
+    selection-color: #FFFFFF;
+}
+
+QSpinBox:focus {
+    border: 1.5px solid #3B82F6;
+}
+
+QSpinBox::up-button, QSpinBox::down-button {
+    background-color: #131C31;
+    border-left: 1px solid #233252;
+    width: 18px;
+}
+
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+    background-color: #1E293B;
+}
+
+QSpinBox::up-arrow {
+    image: url("__CHEVRON_UP_DARK__");
+    width: 10px;
+    height: 10px;
+}
+
+QSpinBox::down-arrow {
+    image: url("__CHEVRON_DARK__");
+    width: 10px;
+    height: 10px;
+}
+
+QCheckBox {
+    color: #E2E8F0;
+    spacing: 8px;
+    font-size: 12px;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid #475569;
+    background-color: #0F172A;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #3B82F6;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #2563EB;
+    border-color: #3B82F6;
 }
 
 QComboBox QAbstractItemView {
@@ -752,7 +828,7 @@ QToolTip {
     padding: 8px 12px;
     font-size: 11px;
 }
-"""
+""".replace("__CHEVRON_DARK__", _CHEVRON_DARK).replace("__CHEVRON_UP_DARK__", _CHEVRON_UP_DARK)
 
 
 LIGHT_APPLE_QSS = """
@@ -797,7 +873,7 @@ QPushButton.navBtn {
     background-color: transparent;
     border: none;
     border-radius: 8px;
-    padding: 10px 14px;
+    padding: 8px 12px;
     text-align: left;
     color: #475569;
     font-size: 13px;
@@ -1061,6 +1137,7 @@ QLineEdit {
     border: 1px solid #CBD5E1;
     border-radius: 7px;
     padding: 6px 12px;
+    min-height: 20px;
     color: #0F172A;
     selection-background-color: #0F2C59;
     selection-color: #FFFFFF;
@@ -1079,7 +1156,7 @@ QComboBox {
     background-color: #FFFFFF;
     border: 1px solid #CBD5E1;
     border-radius: 7px;
-    padding: 5px 12px;
+    padding: 5px 30px 5px 12px;
     color: #0F172A;
     min-height: 22px;
     font-weight: 500;
@@ -1094,6 +1171,74 @@ QComboBox::drop-down {
     subcontrol-position: top right;
     width: 24px;
     border-left: 1px solid #E2E8F0;
+    border-top-right-radius: 7px;
+    border-bottom-right-radius: 7px;
+}
+
+QComboBox::down-arrow {
+    image: url("__CHEVRON_LIGHT__");
+    width: 12px;
+    height: 12px;
+}
+
+QSpinBox {
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-radius: 7px;
+    padding: 4px 10px;
+    min-height: 22px;
+    color: #0F172A;
+    selection-background-color: #0F2C59;
+    selection-color: #FFFFFF;
+}
+
+QSpinBox:focus {
+    border: 1.5px solid #2563EB;
+}
+
+QSpinBox::up-button, QSpinBox::down-button {
+    background-color: #F8FAFC;
+    border-left: 1px solid #E2E8F0;
+    width: 18px;
+}
+
+QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+    background-color: #E2E8F0;
+}
+
+QSpinBox::up-arrow {
+    image: url("__CHEVRON_UP_LIGHT__");
+    width: 10px;
+    height: 10px;
+}
+
+QSpinBox::down-arrow {
+    image: url("__CHEVRON_LIGHT__");
+    width: 10px;
+    height: 10px;
+}
+
+QCheckBox {
+    color: #0F172A;
+    spacing: 8px;
+    font-size: 12px;
+}
+
+QCheckBox::indicator {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid #94A3B8;
+    background-color: #FFFFFF;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #2563EB;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #2563EB;
+    border-color: #1D4ED8;
 }
 
 QComboBox QAbstractItemView {
@@ -1226,7 +1371,7 @@ QToolTip {
     padding: 8px 12px;
     font-size: 11px;
 }
-"""
+""".replace("__CHEVRON_LIGHT__", _CHEVRON_LIGHT).replace("__CHEVRON_UP_LIGHT__", _CHEVRON_UP_LIGHT)
 
 
 class ModernKPICardQt(QFrame):
@@ -1237,7 +1382,7 @@ class ModernKPICardQt(QFrame):
         super().__init__(parent)
         self.setObjectName("kpiCard")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setMinimumHeight(88)
+        self.setMinimumHeight(92)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
 
         self.badge_bg = badge_bg
@@ -1245,12 +1390,12 @@ class ModernKPICardQt(QFrame):
         self.icon_name = icon_char
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 8, 12, 8)
-        lay.setSpacing(3)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(4)
 
-        # Compact scan order: icon + label + trend pill, value, one supporting line.
+        # Row 1: Icon + full-width Title
         top_row = QHBoxLayout()
-        top_row.setSpacing(6)
+        top_row.setSpacing(8)
         top_row.setContentsMargins(0, 0, 0, 0)
 
         self.lbl_icon = QLabel()
@@ -1263,22 +1408,27 @@ class ModernKPICardQt(QFrame):
         self.lbl_title.setWordWrap(True)
         self.lbl_title.setObjectName("kpiCardTitle")
 
+        top_row.addWidget(self.lbl_icon)
+        top_row.addWidget(self.lbl_title, 1)
+        lay.addLayout(top_row)
+
+        # Row 2: Big Value Number + Trend / Category Pill
+        val_row = QHBoxLayout()
+        val_row.setSpacing(6)
+        val_row.setContentsMargins(0, 0, 0, 0)
+
+        self.lbl_value = QLabel(value)
+        self.lbl_value.setObjectName("kpiCardValue")
+
         self.lbl_trend = QLabel(trend_text)
         self.lbl_trend.setObjectName("kpiCardTrend")
         self.lbl_trend.setVisible(bool(trend_text))
 
-        top_row.addWidget(self.lbl_icon)
-        top_row.addWidget(self.lbl_title)
-        top_row.addStretch()
-        top_row.addWidget(self.lbl_trend)
-        lay.addLayout(top_row)
+        val_row.addWidget(self.lbl_value, 1)
+        val_row.addWidget(self.lbl_trend, 0, Qt.AlignVCenter)
+        lay.addLayout(val_row)
 
-        # Row 2: Big Value Number
-        self.lbl_value = QLabel(value)
-        self.lbl_value.setObjectName("kpiCardValue")
-        lay.addWidget(self.lbl_value)
-
-        # One supporting line only.
+        # Row 3: Supporting line
         self.lbl_sub = QLabel(subtitle)
         self.lbl_sub.setObjectName("kpiCardSub")
         lay.addWidget(self.lbl_sub)

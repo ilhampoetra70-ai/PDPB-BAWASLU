@@ -328,6 +328,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         self.text_size = max(12, min(18, self.text_size + delta))
         self.preferences.setValue('text_size', self.text_size)
         self._set_theme_stylesheet()
+        self._update_sidebar_width()
         for table in (self.table_forma, self.table_tms, self.table_baru, self.table_dis, self.table_gender, self.table_growth):
             table.fit_readable_columns()
         self._refresh_analysis_graphs()
@@ -338,7 +339,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         stylesheet = stylesheet.replace('QTableWidget', 'QTableView')
         stylesheet = re.sub(r'font-size:\s*(\d+)px',
                             lambda m: f'font-size: {round(int(m[1]) * self.text_size / 13)}px', stylesheet)
-        stylesheet += '\nQPushButton:focus, QComboBox:focus, QLineEdit:focus { border: 2px solid #2563EB; }'
+        stylesheet += '\nQPushButton:focus:!checked, QComboBox:focus, QLineEdit:focus, QSpinBox:focus { border: 2px solid #2563EB; }'
         QApplication.instance().setStyleSheet(stylesheet)
 
     def show_quick_help(self):
@@ -428,6 +429,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             self.btn_update.style().unpolish(self.btn_update)
             self.btn_update.style().polish(self.btn_update)
         self._update_sidebar_icons()
+        self._update_sidebar_width()
 
     def _wire_region_details(self):
         tables = [(self.table_forma, 1), (self.table_tms, 1), (self.table_baru, 1),
@@ -569,6 +571,20 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                 col = "#94A3B8" if self.is_dark_mode else "#64748B"
                 self.btn_update.setIcon(get_qta_icon("fa5s.sync-alt", col))
             self.btn_update.setIconSize(QSize(16, 16))
+        if hasattr(self, 'btn_help'):
+            col = "#94A3B8" if self.is_dark_mode else "#64748B"
+            self.btn_help.setIcon(get_qta_icon("fa5s.question-circle", col))
+            self.btn_help.setIconSize(QSize(16, 16))
+
+    def _update_sidebar_width(self):
+        if not hasattr(self, 'sidebar'):
+            return
+        buttons = list(getattr(self, 'nav_buttons', []))
+        for extra in ('btn_update', 'btn_help'):
+            if hasattr(self, extra):
+                buttons.append(getattr(self, extra))
+        widest = max((b.sizeHint().width() for b in buttons), default=180)
+        self.sidebar.setFixedWidth(max(228, min(290, widest + 38)))
 
     def _switch_nav_page(self, index):
         if not 0 <= index < self.stacked_pages.count():
@@ -749,6 +765,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
         if hasattr(self, '_update_sidebar_icons'):
             self._update_sidebar_icons()
+        if hasattr(self, '_update_sidebar_width'):
+            self._update_sidebar_width()
         if hasattr(self, '_update_segmented_buttons'):
             self._update_segmented_buttons()
 
@@ -1307,8 +1325,26 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
     def _gender_colors(self):
         return ('#3B82F6', '#EC4899') if self.is_dark_mode else ('#2563EB', '#DB2777')
 
+    def _draw_empty_axes(self, *triples, message='Buka berkas Sidalih untuk melihat grafik'):
+        tokens = get_theme_tokens(self.is_dark_mode)
+        bg, muted = tokens['card_bg'], tokens['muted']
+        for fig, axis, canvas in triples:
+            if fig is None or axis is None or canvas is None:
+                continue
+            axis.clear()
+            axis.set_facecolor(bg)
+            fig.patch.set_facecolor(bg)
+            axis.set_axis_off()
+            axis.text(0.5, 0.5, message, ha='center', va='center',
+                      color=muted, fontsize=10, transform=axis.transAxes)
+            canvas.draw_idle()
+
     def _render_forma_charts(self):
         if not self.summary_stats.get('per_kec'):
+            self._draw_empty_axes(
+                (getattr(self, 'fig_forma_regions', None), getattr(self, 'ax_forma_regions', None), getattr(self, 'canvas_forma_regions', None)),
+                (getattr(self, 'fig_forma_gender', None), getattr(self, 'ax_forma_gender', None), getattr(self, 'canvas_forma_gender', None)),
+            )
             return
         st = self.summary_stats
         tokens = get_theme_tokens(self.is_dark_mode)
@@ -1506,6 +1542,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
     def _render_tms_charts(self):
         if not self.summary_stats.get('per_kec'):
+            self._draw_empty_axes(
+                (getattr(self, 'fig_tms_reason', None), getattr(self, 'ax_tms_reason', None), getattr(self, 'canvas_tms_reason', None)),
+                (getattr(self, 'fig_tms_bar', None), getattr(self, 'ax_tms_bar', None), getattr(self, 'canvas_tms_bar', None)),
+            )
             return
         st = self.summary_stats
         tokens = get_theme_tokens(self.is_dark_mode)
@@ -1548,6 +1588,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
     def _render_baru_charts(self):
         if not self.summary_stats.get('per_kec'):
+            self._draw_empty_axes(
+                (getattr(self, 'fig_baru', None), getattr(self, 'ax_baru', None), getattr(self, 'canvas_baru', None)),
+                (getattr(self, 'fig_baru_pie', None), getattr(self, 'ax_baru_pie', None), getattr(self, 'canvas_baru_pie', None)),
+            )
             return
         rows = sorted(self.summary_stats['per_kec'].items(),
                       key=lambda row: max(row[1].get('total_baru', 0),
@@ -1674,6 +1718,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
     def _render_disabilitas_charts(self):
         if not self.summary_stats.get('per_kec'):
+            self._draw_empty_axes(
+                (getattr(self, 'fig_dis_types', None), getattr(self, 'ax_dis_types', None), getattr(self, 'canvas_dis_types', None)),
+                (getattr(self, 'fig_dis_regions', None), getattr(self, 'ax_dis_regions', None), getattr(self, 'canvas_dis_regions', None)),
+            )
             return
         st = self.summary_stats
         tokens = get_theme_tokens(self.is_dark_mode)
@@ -1822,6 +1870,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
     def _render_gender_charts(self):
         if not self.summary_stats.get('per_kec') or not hasattr(self, 'ax_gender_kec'):
+            self._draw_empty_axes(
+                (getattr(self, 'fig_gender_kec', None), getattr(self, 'ax_gender_kec', None), getattr(self, 'canvas_gender_kec', None)),
+                (getattr(self, 'fig_gender_summary', None), getattr(self, 'ax_gender_summary', None), getattr(self, 'canvas_gender_summary', None)),
+            )
             return
         st = self.summary_stats
         pk = st['per_kec']
@@ -1952,6 +2004,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
     def _render_growth_charts(self):
         if not self.summary_stats.get('per_kec') or not hasattr(self, 'ax_growth_net'):
+            self._draw_empty_axes(
+                (getattr(self, 'fig_growth_net', None), getattr(self, 'ax_growth_net', None), getattr(self, 'canvas_growth_net', None)),
+                (getattr(self, 'fig_growth_progress', None), getattr(self, 'ax_growth_progress', None), getattr(self, 'canvas_growth_progress', None)),
+            )
             return
         st = self.summary_stats
         pk = st['per_kec']
@@ -2141,6 +2197,15 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
     def run_comparison_analysis(self):
         """Menjalankan komparasi mendalam dan regresi linier OLS deret waktu pada rentang periode terpilih."""
         if not hasattr(self, 'table_timeline_repo') or not self.summary_stats:
+            if hasattr(self, 'comp_cards_widget'):
+                self.comp_cards_widget.setVisible(False)
+            self._draw_empty_axes(
+                (getattr(self, 'fig_comp_growth', None), getattr(self, 'ax_comp_growth', None), getattr(self, 'canvas_comp_growth', None)),
+                (getattr(self, 'fig_comp', None), getattr(self, 'ax_comp_trend', None), getattr(self, 'canvas_comp', None)),
+                (getattr(self, 'fig_vol_rank', None), getattr(self, 'ax_vol_rank', None), getattr(self, 'canvas_vol_rank', None)),
+                (getattr(self, 'fig_vol', None), getattr(self, 'ax_vol_matrix', None), getattr(self, 'canvas_vol', None)),
+                message='Buka berkas Sidalih untuk melihat perbandingan',
+            )
             return
 
         slice_data = self.get_active_timeline_slice()

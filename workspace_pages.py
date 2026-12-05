@@ -1,7 +1,7 @@
 # Susunan halaman; perhitungan dan arsip berada di modul terpisah.
 from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QFont, QPainter
-from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QPushButton, QComboBox, QLineEdit, QTextEdit, QStackedWidget, QTabWidget,
     QTableWidget, QHeaderView, QScrollArea, QMenu, QSizePolicy, QButtonGroup)
 import matplotlib.pyplot as plt
@@ -148,7 +148,8 @@ class WorkspacePages:
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
         sidebar.setAttribute(Qt.WA_StyledBackground, True)
-        sidebar.setFixedWidth(200)
+        sidebar.setMinimumWidth(228)
+        self.sidebar = sidebar
 
         lay = QVBoxLayout(sidebar)
         lay.setContentsMargins(16, 20, 16, 16)
@@ -214,9 +215,10 @@ class WorkspacePages:
         self.btn_update.clicked.connect(self.open_update_dialog)
         lay.addWidget(self.btn_update)
 
-        help_button = QPushButton('Panduan singkat')
+        help_button = QPushButton('  Panduan singkat')
         help_button.setIcon(get_qta_icon('fa5s.question-circle', '#64748B'))
         help_button.clicked.connect(self.show_quick_help)
+        self.btn_help = help_button
         lay.addWidget(help_button)
         font_row = QHBoxLayout()
         font_row.addWidget(QLabel('Teks'))
@@ -333,6 +335,7 @@ class WorkspacePages:
         btn_flow.clicked.connect(self._show_reconciliation_flow)
         tb_lay.addWidget(btn_flow)
         btn_comp = QPushButton("  Detail tren")
+        btn_comp.setIcon(get_qta_icon("fa5s.chart-line", "#3B82F6"))
         btn_comp.setFixedHeight(32)
         btn_comp.clicked.connect(self._open_trend_detail)
         tb_lay.addWidget(btn_comp)
@@ -926,12 +929,13 @@ class WorkspacePages:
         rc_lay.addLayout(range_row)
         lay.addWidget(repo_card)
 
-        # 2. Enam Kartu Metrik Delta & Proyeksi (Compact & Elegant)
+        # 2. Enam Kartu Metrik Delta & Proyeksi (Grid 3x2 agar label dan badge selalu lega)
         cards_widget = QWidget()
         self.comp_cards_widget = cards_widget
-        cards_lay = QHBoxLayout(cards_widget)
+        cards_lay = QGridLayout(cards_widget)
         cards_lay.setContentsMargins(0, 0, 0, 0)
-        cards_lay.setSpacing(8)
+        cards_lay.setHorizontalSpacing(10)
+        cards_lay.setVerticalSpacing(10)
 
         self.kpi_c_aktif = ModernKPICardQt("Pertumbuhan Bersih", "0", "TW Awal → TW Lanjutan", "fa5s.chart-line", "#1E1B4B", "#818CF8", "Net Growth")
         self.kpi_c_rate  = ModernKPICardQt("Pertumbuhan (%)", "0.00%", "Rata-rata per triwulan", "fa5s.percentage", "#0C4A6E", "#38BDF8", "CQGR")
@@ -940,10 +944,13 @@ class WorkspacePages:
         self.kpi_c_proj  = ModernKPICardQt("Perkiraan berikutnya", "0", "Perkiraan sementara", "fa5s.magic", "#3B0764", "#C084FC", "T+1")
         self.kpi_c_tps   = ModernKPICardQt("Rata-rata per TPS", "Aman", "Rekap kecamatan", "fa5s.exclamation-triangle", "#78350F", "#FBBF24", "Beban TPS")
 
-        for c in [self.kpi_c_aktif, self.kpi_c_rate, self.kpi_c_baru,
-                  self.kpi_c_tms, self.kpi_c_proj, self.kpi_c_tps]:
-            c.setFixedHeight(112)
-            cards_lay.addWidget(c)
+        comp_cards = [self.kpi_c_aktif, self.kpi_c_rate, self.kpi_c_baru,
+                      self.kpi_c_tms, self.kpi_c_proj, self.kpi_c_tps]
+        for idx, c in enumerate(comp_cards):
+            c.setMinimumHeight(92)
+            cards_lay.addWidget(c, idx // 3, idx % 3)
+        for col_idx in range(3):
+            cards_lay.setColumnStretch(col_idx, 1)
         lay.addWidget(cards_widget)
 
         # 3. Inner Tabs: Tabel, Grafik, Perubahan wilayah, Narasi
@@ -1107,7 +1114,7 @@ class WorkspacePages:
         self.btn_sampling_plan.clicked.connect(lambda: self._open_uji_petik_tab(0))
         hdr_row.addWidget(self.btn_sampling_plan)
 
-        self.btn_district_notes = QPushButton("  Catatan & TPS")
+        self.btn_district_notes = QPushButton("  Catatan && TPS")
         self.btn_district_notes.setIcon(get_qta_icon("fa5s.tasks", "#F59E0B" if self.is_dark_mode else "#D97706"))
         self.btn_district_notes.setFixedHeight(32)
         self.btn_district_notes.setToolTip("Buka Kepadatan TPS & Catatan Tindak Lanjut di halaman Uji Petik & Skrining")

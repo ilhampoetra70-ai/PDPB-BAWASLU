@@ -73,6 +73,32 @@ def build_icons(
     return emblem_out, app_icon_out, ico_out
 
 
+def build_ui_chevrons(assets_dir=ROOT / "report_assets"):
+    """Generate crisp 16x16 anti-aliased chevron-down and chevron-up PNGs for light and dark themes."""
+    assets = Path(assets_dir)
+    assets.mkdir(parents=True, exist_ok=True)
+    outputs = []
+    specs = (
+        ("chevron-down-light.png", (71, 85, 105, 255), False),
+        ("chevron-down-dark.png", (148, 163, 184, 255), False),
+        ("chevron-up-light.png", (71, 85, 105, 255), True),
+        ("chevron-up-dark.png", (148, 163, 184, 255), True),
+    )
+    for filename, color, is_up in specs:
+        hi = 64
+        img = Image.new("RGBA", (hi, hi), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        pts = [(14, 40), (32, 22), (50, 40)] if is_up else [(14, 24), (32, 42), (50, 24)]
+        draw.line(pts, fill=color, width=7, joint="curve")
+        for px, py in pts:
+            draw.ellipse([px - 3, py - 3, px + 3, py + 3], fill=color)
+        out = assets / filename
+        img.resize((16, 16), Image.Resampling.LANCZOS).save(out, format="PNG")
+        outputs.append(out)
+    return outputs
+
+
 if __name__ == "__main__":
     e_out, a_out, i_out = build_icons()
-    print(f"Generated:\n- {e_out}\n- {a_out}\n- {i_out}")
+    c_outs = build_ui_chevrons()
+    print("Generated:\n" + "\n".join(f"- {p}" for p in (e_out, a_out, i_out, *c_outs)))

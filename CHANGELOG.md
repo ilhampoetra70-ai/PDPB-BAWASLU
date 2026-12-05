@@ -5,6 +5,13 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-05
+### Diperbaiki
+- Memperbaiki panel **Pengaturan Sumber Pembaruan** agar seluruh input tetap proporsional (`34px`) tanpa tumpang-tindih tombol, sekaligus memperbaiki warna ikon dan kotak centang pada Mode Gelap.
+- Membuat lebar bilah navigasi kiri adaptif (`>= 228px`) sehingga label menu panjang dan tombol **Pembaruan** tidak terpotong pada ukuran teks besar (`A+`).
+- Mengubah 6 kartu metrik halaman **Perbandingan** menjadi grid `3×2` dan memindahkan lencana tren ke baris nilai agar judul kartu tidak terpotong.
+- Menambahkan ikon panah pada `QComboBox`, styling `QSpinBox` & `QCheckBox`, ikon tombol `Detail tren`, perbaikan escape `Catatan && TPS`, penghapusan garis fokus ganda pada sidebar aktif, serta tampilan placeholder rapi pada grafik kosong.
+
 ## [1.0.2] - 2026-12-05
 ### Diperbaiki
 - Mengatasi galat `Akses ditolak oleh server (HTTP 403)` saat memeriksa pembaruan pada repositori GitHub publik dengan mengunduh `latest.json` langsung melalui jalur rilis publik tanpa batas kuota API `api.github.com`.

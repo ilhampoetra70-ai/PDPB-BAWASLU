@@ -30,7 +30,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PDPB_DISABLE_AUTO_UPDATE_CHECK: "1"
-        run: python -m unittest tests/updater_tests.py tests/portable_tests.py tests/period_library_tests.py -v
+          PDPB_DISABLE_SETUP_WIZARD: "1"
+        run: python -m unittest tests/updater_tests.py tests/portable_tests.py tests/period_library_tests.py tests/profile_wizard_tests.py -v
 
       - name: Build portable & source release packages
         run: python packaging/rilis_versi.py current --ci-build

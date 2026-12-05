@@ -20,7 +20,16 @@ from data_analysis import (
     TMS_NAMES, DIS_NAMES, stratified_sampling_plan, number, percent, decimal
 )
 from app_language import format_angka, signed_angka, decimal_angka, DIVISION_NAME
+from app_profile import default_profile
 from period_library import period_label
+
+
+def _resolve_profile(owner=None, profile=None):
+    if profile is not None:
+        return profile
+    if owner is not None and hasattr(owner, '_active_profile'):
+        return owner._active_profile()
+    return default_profile()
 
 
 FOLLOWUP_STATUSES = (
@@ -80,9 +89,10 @@ class SamplingPlanDialog(QDialog):
 
         layout.addLayout(ctrl)
 
+        prof = _resolve_profile(owner=owner)
         self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels([
-            "Kecamatan", "Prioritas", "Bobot (%)", "Total Sampel",
+            prof.sub_unit_label, "Prioritas", "Bobot (%)", "Total Sampel",
             "Sampel Baru", "Sampel TMS", "Sampel Ubah", "Fokus Uji Petik Lapangan"
         ])
         self.table.verticalHeader().hide()
@@ -133,9 +143,10 @@ class SamplingPlanDialog(QDialog):
                     it.setFont(f)
                 self.table.setItem(i, j, it)
         if rows:
+            prof = _resolve_profile(owner=self.owner)
             tot_idx = len(rows)
             totals = [
-                "TOTAL KABUPATEN", "12 Kecamatan", "100,0%",
+                f"TOTAL {prof.scope_title.upper()}", f"{len(rows)} {prof.sub_unit_label}", "100,0%",
                 str(plan['total_samples']), str(plan['tot_sample_baru']),
                 str(plan['tot_sample_tms']), str(plan['tot_sample_ubah']),
                 "Distribusi sampel berstrata proporsional risiko & mutasi"
@@ -173,7 +184,8 @@ class SamplingPlanDialog(QDialog):
             ws.title = "Alokasi Uji Petik"
             ws.append([f"MATRIKS RENCANA SAMPEL UJI PETIK PENGAWASAN PDPB — {self.owner.current_period_label().upper()}"])
             ws["A1"].font = Font(bold=True, size=12)
-            ws.append([f"Bawaslu Kabupaten Tojo Una-Una · {DIVISION_NAME}"])
+            prof = _resolve_profile(owner=self.owner)
+            ws.append([f"{prof.institution_short} · {prof.division_name}"])
             ws.append([])
             headers = [self.table.horizontalHeaderItem(c).text() for c in range(self.table.columnCount())]
             ws.append(headers)
@@ -205,10 +217,13 @@ class DistrictNotesDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
+        prof = _resolve_profile(owner=owner)
+        self.unit_label = prof.sub_unit_label
+        self.unit_plural = prof.sub_unit_plural
         info = QLabel(
-            f"<b>Catatan Pengawasan & Status Tindak Lanjut Kecamatan ({owner.current_period_label()})</b><br>"
+            f"<b>Catatan Pengawasan & Status Tindak Lanjut {self.unit_label} ({owner.current_period_label()})</b><br>"
             "<span style='font-size:12px;'>Simpan status hasil klarifikasi KPU, referensi Berita Acara (BA), "
-            "dan temuan lapangan tiap kecamatan. Tersimpan otomatis di pustaka periode dan disertakan pada Surat Saran.</span>"
+            f"dan temuan lapangan tiap {self.unit_plural}. Tersimpan otomatis di pustaka periode dan disertakan pada Surat Saran.</span>"
         )
         info.setWordWrap(True)
         layout.addWidget(info)
@@ -216,7 +231,7 @@ class DistrictNotesDialog(QDialog):
         regions = list(owner.summary_stats.get('per_kec', {}).keys())
         self.table = QTableWidget(len(regions), 5)
         self.table.setHorizontalHeaderLabels([
-            "Kecamatan", "Prioritas Sistem", "Status Tindak Lanjut", "Nomor BA / Surat", "Catatan Hasil Pengawasan"
+            self.unit_label, "Prioritas Sistem", "Status Tindak Lanjut", "Nomor BA / Surat", "Catatan Hasil Pengawasan"
         ])
         self.table.verticalHeader().hide()
         self.table.setAlternatingRowColors(True)
@@ -275,7 +290,7 @@ class DistrictNotesDialog(QDialog):
                 ba_ref = self.table.item(i, 3).text().strip() if self.table.item(i, 3) else ''
                 note = self.table.item(i, 4).text().strip() if self.table.item(i, 4) else ''
                 self.owner.period_library.set_district_note(self.period, name, status, note, ba_ref)
-            self.owner.statusBar().showMessage("Catatan tindak lanjut kecamatan berhasil disimpan.", 6000)
+            self.owner.statusBar().showMessage(f"Catatan tindak lanjut {self.unit_plural} berhasil disimpan.", 6000)
             self.accept()
         except Exception as exc:
             QMessageBox.critical(self, "Gagal menyimpan catatan", str(exc))
@@ -362,13 +377,16 @@ class RevisionDiffDialog(QDialog):
         if not self.sources:
             self.lbl_diff_summary.setText("Belum ada berkas sumber untuk dibandingkan.")
             return
+        prof = _resolve_profile(owner=self.owner)
+        unit_lbl = prof.sub_unit_label
+        unit_pl = prof.sub_unit_plural
         label_a, data_a = self.sources[self.combo_a.currentIndex()]
         label_b, data_b = self.sources[self.combo_b.currentIndex()]
         mode = self.combo_table.currentIndex()
         regions = sorted(set(data_a.get('aktif', {})) | set(data_b.get('aktif', {})))
         if mode == 0:
             fields = [('TPS', 'tps'), ('Laki-laki', 'lk'), ('Perempuan', 'pr'), ('Total Aktif', 'total')]
-            headers = ['Kecamatan'] + [f"{lbl} (A / B / Δ)" for lbl, _ in fields]
+            headers = [unit_lbl] + [f"{lbl} (A / B / Δ)" for lbl, _ in fields]
             rows = []
             changed_regions = 0
             for reg in regions:
@@ -385,7 +403,7 @@ class RevisionDiffDialog(QDialog):
                     changed_regions += 1
                 rows.append(row_cells)
         elif mode == 1:
-            headers = ['Kecamatan'] + [f"{name} (Δ)" for name in TMS_NAMES] + ['Total TMS (A → B / Δ)']
+            headers = [unit_lbl] + [f"{name} (Δ)" for name in TMS_NAMES] + ['Total TMS (A → B / Δ)']
             rows = []
             changed_regions = 0
             for reg in regions:
@@ -411,7 +429,7 @@ class RevisionDiffDialog(QDialog):
         elif mode == 2:
             fields = [('Baru Lk', 'baru_lk'), ('Baru Pr', 'baru_pr'), ('Total Baru', 'total_baru'),
                       ('Ubah Lk', 'ubah_lk'), ('Ubah Pr', 'ubah_pr'), ('Total Ubah', 'total_ubah')]
-            headers = ['Kecamatan'] + [f"{lbl} (A → B / Δ)" for lbl, _ in fields]
+            headers = [unit_lbl] + [f"{lbl} (A → B / Δ)" for lbl, _ in fields]
             rows = []
             changed_regions = 0
             for reg in regions:
@@ -429,7 +447,7 @@ class RevisionDiffDialog(QDialog):
                     changed_regions += 1
                 rows.append(row_cells)
         else:
-            headers = ['Kecamatan'] + [f"{name} (Δ)" for name in DIS_NAMES] + ['Total Disabilitas (A → B / Δ)']
+            headers = [unit_lbl] + [f"{name} (Δ)" for name in DIS_NAMES] + ['Total Disabilitas (A → B / Δ)']
             rows = []
             changed_regions = 0
             for reg in regions:
@@ -455,7 +473,7 @@ class RevisionDiffDialog(QDialog):
 
         self.lbl_diff_summary.setText(
             f"Membandingkan <b>{label_a}</b> dengan <b>{label_b}</b> · "
-            f"Ditemukan perubahan angka pada <b>{changed_regions}</b> dari {len(regions)} kecamatan."
+            f"Ditemukan perubahan angka pada <b>{changed_regions}</b> dari {len(regions)} {unit_pl}."
         )
         self.table.setColumnCount(len(headers))
         self.table.setHorizontalHeaderLabels(headers)
@@ -485,12 +503,49 @@ class RevisionDiffDialog(QDialog):
         self.owner.statusBar().showMessage("Tabel perbandingan (diff) disalin ke clipboard.", 5000)
 
 
-def build_saran_perbaikan_docx(destination, summary, analysis_result, period_label_text, mode_text, district_notes=None):
+def _set_kop_cell_borders(cell, *, bottom_rule=False):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    tc_pr = cell._tc.get_or_add_tcPr()
+    borders = OxmlElement('w:tcBorders')
+    for edge in ('top', 'left', 'right', 'insideH', 'insideV'):
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:val'), 'none')
+        borders.append(el)
+    bot = OxmlElement('w:bottom')
+    if bottom_rule:
+        bot.set(qn('w:val'), 'single')
+        bot.set(qn('w:sz'), '18')
+        bot.set(qn('w:space'), '4')
+        bot.set(qn('w:color'), '0F2C59')
+    else:
+        bot.set(qn('w:val'), 'none')
+    borders.append(bot)
+    tc_pr.append(borders)
+
+
+def build_saran_perbaikan_docx(destination, summary, analysis_result, period_label_text, mode_text,
+                               district_notes=None, profile=None):
     """Membangun dokumen resmi Draf Surat Saran Perbaikan / Imbauan Bawaslu beserta Lampiran Matriks Uji Petik (.docx)."""
     import docx
     from docx.shared import Inches, Pt, RGBColor
     from docx.enum.text import WD_ALIGN_PARAGRAPH
-    from docx.enum.table import WD_TABLE_ALIGNMENT
+    from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
+
+    prof = _resolve_profile(profile=profile)
+    unit_label = prof.sub_unit_label
+    unit_l = prof.sub_unit_plural
+    scope_title = prof.scope_title
+    scope_upper = scope_title.upper()
+    scope_lower = prof.scope_lower
+    inst_line2_upper = (prof.institution_line2 or 'Kabupaten Tojo Una-Una').upper()
+    inst_bawaslu = f"Bawaslu {prof.institution_line2 or 'Kabupaten Tojo Una-Una'}"
+    div_name = prof.division_name or DIVISION_NAME
+    office_addr = (prof.office_address or '').strip()
+    letter_code = (prof.letter_code or 'K.ST').strip()
+    partner_kpu = prof.partner_kpu or f"KPU {prof.institution_line2 or 'Kabupaten Tojo Una-Una'}"
+    sig_city = prof.signing_city or 'Ampana'
 
     doc = docx.Document()
     for section in doc.sections:
@@ -503,43 +558,67 @@ def build_saran_perbaikan_docx(destination, summary, analysis_result, period_lab
     style.font.name = 'Arial'
     style.font.size = Pt(10.5)
 
-    # Kop Surat Resmi Bawaslu
-    kop = doc.add_paragraph()
+    # Kop Surat Resmi Bawaslu (2 kolom: logo polos + teks lembaga dinamis)
+    kop_tbl = doc.add_table(rows=1, cols=2)
+    kop_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    kop_tbl.autofit = False
+    logo_cell, text_cell = kop_tbl.rows[0].cells
+    logo_cell.width = Inches(1.05)
+    text_cell.width = Inches(5.75)
+    logo_cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    text_cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+    _set_kop_cell_borders(logo_cell, bottom_rule=True)
+    _set_kop_cell_borders(text_cell, bottom_rule=True)
+
+    logo_p = logo_cell.paragraphs[0]
+    logo_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    logo_p.paragraph_format.space_before = Pt(0)
+    logo_p.paragraph_format.space_after = Pt(4)
+    emblem_path = Path(__file__).resolve().parent / 'report_assets' / 'logo-bawaslu-emblem.png'
+    if emblem_path.is_file():
+        logo_p.add_run().add_picture(str(emblem_path), width=Inches(0.82))
+
+    kop = text_cell.paragraphs[0]
     kop.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r1 = kop.add_run("BADAN PENGAWAS PEMILIHAN UMUM\nKABUPATEN TOJO UNA-UNA\n")
+    kop.paragraph_format.space_before = Pt(0)
+    kop.paragraph_format.space_after = Pt(4)
+    r1 = kop.add_run(f"BADAN PENGAWAS PEMILIHAN UMUM\n{inst_line2_upper}\n")
     r1.bold = True
-    r1.font.size = Pt(13)
+    r1.font.size = Pt(12.5)
     r1.font.color.rgb = RGBColor(15, 44, 89)
-    r2 = kop.add_run(f"{DIVISION_NAME}\nJl. Merdeka Kompleks Perkantoran Bumi Mas Uemalingku, Ampana")
+    r2_text = f"{div_name}\n{office_addr}" if office_addr else div_name
+    r2 = kop.add_run(r2_text)
     r2.font.size = Pt(9.5)
 
-    doc.add_paragraph("_" * 76)
+    spacer_p = doc.add_paragraph()
+    spacer_p.paragraph_format.space_before = Pt(2)
+    spacer_p.paragraph_format.space_after = Pt(4)
 
     discreps = summary.get('discrepancies', [])
     jenis_dok = "SARAN PERBAIKAN" if discreps else "IMBAUAN DAN HASIL PENGAWASAN"
     now_str = datetime.now().strftime("%d-%m-%Y")
 
     meta_p = doc.add_paragraph()
-    meta_p.add_run(f"Nomor     : ___/PM.00.02/K.ST-10/{datetime.now().strftime('%m/%Y')}\n").bold = False
+    meta_p.add_run(f"Nomor     : ___/PM.00.02/{letter_code}/{datetime.now().strftime('%m/%Y')}\n").bold = False
     meta_p.add_run("Sifat     : Penting\n")
     meta_p.add_run("Lampiran  : 1 (satu) berkas matriks pengawasan & uji petik\n")
     r_hal = meta_p.add_run(f"Perihal   : {jenis_dok.title()} Pengawasan Data Pemilih Berkelanjutan ({period_label_text})")
     r_hal.bold = True
 
     tujuan = doc.add_paragraph()
-    tujuan.add_run("Kepada Yth.\nKetua KPU Kabupaten Tojo Una-Una\ndi -\n    Ampana")
+    tujuan.add_run(f"Kepada Yth.\nKetua {partner_kpu}\ndi -\n    {sig_city}")
 
     p_intro = doc.add_paragraph(
         f"Dalam rangka melaksanakan tugas pengawasan Pemutakhiran Data Pemilih Berkelanjutan (PDPB) "
-        f"pada {period_label_text} ({mode_text}), Bawaslu Kabupaten Tojo Una-Una telah melakukan pencocokan "
+        f"pada {period_label_text} ({mode_text}), {inst_bawaslu} telah melakukan pencocokan "
         f"rekapitulasi, pemeriksaan kelengkapan elemen tabel, analisis beban TPS, serta skrining demografis "
-        f"terhadap data Sidalih KPU Kabupaten Tojo Una-Una dengan rincian hasil sebagai berikut:"
+        f"terhadap data Sidalih {partner_kpu} dengan rincian hasil sebagai berikut:"
     )
     p_intro.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
 
-    # 1. Ringkasan Angka Kabupaten
+    # 1. Ringkasan Angka Wilayah Induk
     h1 = doc.add_paragraph()
-    h1.add_run("I. RINGKASAN PENCOCOKAN REKAPITULASI KABUPATEN").bold = True
+    h1.add_run(f"I. RINGKASAN PENCOCOKAN REKAPITULASI {scope_upper}").bold = True
     bullets_1 = [
         f"Pemilih Awal (Acuan C3): {format_angka(summary.get('tot_c3', 0))} pemilih",
         f"Penambahan Pemilih Baru: {format_angka(summary.get('tot_baru', 0))} pemilih",
@@ -547,7 +626,7 @@ def build_saran_perbaikan_docx(destination, summary, analysis_result, period_lab
         f"Perbaikan Elemen Data: {format_angka(summary.get('tot_ubah', 0))} pemilih",
         f"Hasil Hitung Pengawasan (Awal - TMS + Baru): {format_angka(summary.get('tot_hasil', 0))} pemilih",
         f"Pemilih Aktif Tercatat Sidalih KPU: {format_angka(summary.get('tot_kpu', 0))} pemilih ({format_angka(summary.get('tot_tps', 0))} TPS; Disabilitas: {format_angka(summary.get('tot_dis_cats', [0]*7)[6])})",
-        f"Status Rekonsiliasi: {'Terdapat selisih pada ' + str(len(discreps)) + ' kecamatan' if discreps else 'Jumlah agregat cocok di seluruh kecamatan (tetap memerlukan uji petik dokumen pendukung)'}."
+        f"Status Rekonsiliasi: {'Terdapat selisih pada ' + str(len(discreps)) + ' ' + unit_l if discreps else 'Jumlah agregat cocok di seluruh ' + unit_l + ' (tetap memerlukan uji petik dokumen pendukung)'}."
     ]
     for b in bullets_1:
         doc.add_paragraph(b, style='List Bullet')
@@ -562,9 +641,9 @@ def build_saran_perbaikan_docx(destination, summary, analysis_result, period_lab
 
     if tms_scr.get('zero_mortality_regions'):
         doc.add_paragraph(
-            f"Skrining Kematian Nol (Zero-Mortality): Terdapat {tms_scr['zero_mortality_count']} kecamatan berpenduduk ≥3.000 pemilih "
+            f"Skrining Kematian Nol (Zero-Mortality): Terdapat {tms_scr['zero_mortality_count']} {unit_l} berpenduduk ≥3.000 pemilih "
             f"dengan 0 (nol) pencoretan pemilih meninggal dunia pada periode ini, yaitu: "
-            f"{', '.join(tms_scr['zero_mortality_regions'])}. Diperlukan koordinasi sinkronisasi akta kematian bersama Dukcapil dan pemerintah desa/kelurahan.",
+            f"{', '.join(tms_scr['zero_mortality_regions'])}. Diperlukan koordinasi sinkronisasi akta kematian bersama Dukcapil dan instansi terkait.",
             style='List Bullet'
         )
     p_exc = tps_cap.get('pemilu_exceeded_count', 0)
@@ -585,19 +664,19 @@ def build_saran_perbaikan_docx(destination, summary, analysis_result, period_lab
                 detail_parts.append(f"mendekati acuan Pilkada 500 pemilih/TPS: {', '.join(near_pilkada)}")
         if detail_parts:
             doc.add_paragraph(
-                f"Analisis Kepadatan Pemilih per TPS: Kecamatan dengan rata-rata pemilih {'; '.join(detail_parts)}.",
+                f"Analisis Kepadatan Pemilih per TPS: {unit_label} dengan rata-rata pemilih {'; '.join(detail_parts)}.",
                 style='List Bullet'
             )
     if demog.get('county_sex_ratio') is not None:
         doc.add_paragraph(
-            f"Profil Demografi Pemilih Aktif: Rasio jenis kelamin kabupaten tercatat {decimal(demog['county_sex_ratio'])} "
+            f"Profil Demografi Pemilih Aktif: Rasio jenis kelamin tingkat {scope_lower} tercatat {decimal(demog['county_sex_ratio'])} "
             f"laki-laki per 100 perempuan (proporsi perempuan {percent(demog['county_female_share'])}).",
             style='List Bullet'
         )
 
     # 3. Tabel Prioritas & Alokasi Sampel Uji Petik
     h3 = doc.add_paragraph()
-    h3.add_run("III. MATRIKS PRIORITAS PEMERIKSAAN & RENCANA SAMPEL UJI PETIK KECAMATAN").bold = True
+    h3.add_run(f"III. MATRIKS PRIORITAS PEMERIKSAAN & RENCANA SAMPEL UJI PETIK {unit_label.upper()}").bold = True
 
     plan = (analysis_result or {}).get('sampling_plan') or stratified_sampling_plan(
         summary, (analysis_result or {}).get('priorities', []), tms_scr, tps_cap
@@ -607,7 +686,7 @@ def build_saran_perbaikan_docx(destination, summary, analysis_result, period_lab
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     table.style = 'Table Grid'
     hdr_cells = table.rows[0].cells
-    for idx, text in enumerate(["Kecamatan", "Status Pemeriksaan", "Sampel Total", "Baru", "TMS", "Ubah", "Fokus Pemeriksaan & Tindak Lanjut"]):
+    for idx, text in enumerate([unit_label, "Status Pemeriksaan", "Sampel Total", "Baru", "TMS", "Ubah", "Fokus Pemeriksaan & Tindak Lanjut"]):
         hdr_cells[idx].text = text
         for run in hdr_cells[idx].paragraphs[0].runs:
             run.bold = True
@@ -631,7 +710,7 @@ def build_saran_perbaikan_docx(destination, summary, analysis_result, period_lab
     doc.add_paragraph()
     sign = doc.add_paragraph()
     sign.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-    sign.add_run(f"Ampana, {now_str}\nBADAN PENGAWAS PEMILIHAN UMUM\nKABUPATEN TOJO UNA-UNA\n\n\n\n").bold = True
+    sign.add_run(f"{sig_city}, {now_str}\nBADAN PENGAWAS PEMILIHAN UMUM\n{inst_line2_upper}\n\n\n\n").bold = True
     sign.add_run("____________________________________\nKetua / Koordinator Divisi")
 
     doc.save(destination)
@@ -715,11 +794,33 @@ class UjiPetikPage(QWidget):
         self._build_tab_saran()
         root.addWidget(self.tabs, 1)
 
+        self.refresh_profile_labels()
         self.reset()
 
-    def _make_segmented(self, stack, title):
+    def refresh_profile_labels(self):
+        prof = _resolve_profile(owner=self.owner)
+        u_lbl = prof.sub_unit_label
+        self.kpi_zero.lbl_sub.setText(f"{u_lbl} ≥3.000 pemilih")
+        if hasattr(self, 'lbl_seg_sampling'):
+            self.lbl_seg_sampling.setText(f"<b>Alokasi Sampel Uji Petik Berstrata per {u_lbl}</b>")
+        if hasattr(self, 'table_sample'):
+            self.table_sample.setHorizontalHeaderLabels([
+                "No", u_lbl, "Prioritas", "Bobot (%)", "Total Sampel", "Baru", "TMS", "Ubah · Fokus Lapangan"
+            ])
+        if hasattr(self, 'table_demog'):
+            self.table_demog.setHorizontalHeaderLabels([
+                "No", u_lbl, "Laki-laki", "Perempuan", "Rasio L/P", "% Pr", "Meninggal", "Ref. Kematian", "Status Skrining"
+            ])
+        if hasattr(self, 'table_tps_notes'):
+            self.table_tps_notes.setHorizontalHeaderLabels([
+                u_lbl, "TPS", "Rata-rata/TPS", "Status TPS", "Status Tindak Lanjut", "Nomor BA / Surat", "Catatan Lapangan"
+            ])
+
+    def _make_segmented(self, stack, title, *, title_attr=None):
         toolbar = QHBoxLayout()
         lbl = QLabel(f"<b>{title}</b>")
+        if title_attr:
+            setattr(self, title_attr, lbl)
         toolbar.addWidget(lbl)
         toolbar.addStretch()
         seg = QFrame()
@@ -757,7 +858,7 @@ class UjiPetikPage(QWidget):
         lay.setContentsMargins(8, 8, 8, 8)
         lay.setSpacing(8)
         stack = QStackedWidget()
-        lay.addLayout(self._make_segmented(stack, "Alokasi Sampel Uji Petik Berstrata per Kecamatan"))
+        lay.addLayout(self._make_segmented(stack, "Alokasi Sampel Uji Petik Berstrata per Kecamatan", title_attr="lbl_seg_sampling"))
 
         self.fig_sample = Figure(figsize=(10, 5.2), dpi=100)
         self.ax_sample = self.fig_sample.add_subplot(111)
@@ -894,6 +995,10 @@ class UjiPetikPage(QWidget):
             "1. WILAYAH YANG SEBAIKNYA DIDAHULUKAN",
         ]
         active_rows = sorted([r for r in rows if r["total_sample"] > 0], key=lambda r: r["total_sample"], reverse=True)
+        prof = _resolve_profile(owner=self.owner)
+        unit_l = prof.sub_unit_plural
+        scope_l = prof.scope_lower
+        kpu_partner = prof.partner_kpu or "KPU"
         top_list = active_rows[:3]
         if top_list:
             top_txt = ", ".join(f"{r['region'].title()} ({r['total_sample']} sampel)" for r in top_list)
@@ -904,14 +1009,14 @@ class UjiPetikPage(QWidget):
         if len(active_rows) < len(rows):
             zero_names = [r["region"].title() for r in rows if r["total_sample"] == 0]
             lines.append(
-                f"   Karena target sampel kecil ({format_angka(total_s)}), sampel difokuskan ke {len(active_rows)} kecamatan utama. "
-                f"Kecamatan lain ({', '.join(zero_names[:5])}{' dst.' if len(zero_names) > 5 else ''}) cukup dipantau lewat pengecekan dokumen rutin."
+                f"   Karena target sampel kecil ({format_angka(total_s)}), sampel difokuskan ke {len(active_rows)} {unit_l} utama. "
+                f"{prof.sub_unit_label} lain ({', '.join(zero_names[:5])}{' dst.' if len(zero_names) > 5 else ''}) cukup dipantau lewat pengecekan dokumen rutin."
             )
         if discreps:
             d_names = ", ".join(r[0].title() for r in discreps)
             lines.append(
                 f"   PERHATIAN KHUSUS: Ada selisih hitungan antara data awal dan Sidalih di {d_names}. "
-                "Pastikan kecamatan ini dicek lebih dulu bersama KPU."
+                f"Pastikan {unit_l} ini dicek lebih dulu bersama {kpu_partner}."
             )
 
         lines += ["", "2. PENGECEKAN PEMILIH MENINGGAL"]
@@ -919,7 +1024,7 @@ class UjiPetikPage(QWidget):
         if zero_deaths:
             z_names = ", ".join(n.title() for n in zero_deaths)
             lines.append(
-                f"   Ada {len(zero_deaths)} kecamatan berpemilih cukup banyak yang belum mencatat satu pun warga meninggal "
+                f"   Ada {len(zero_deaths)} {unit_l} berpemilih cukup banyak yang belum mencatat satu pun warga meninggal "
                 f"pada periode ini, yaitu: {z_names}."
             )
             lines.append(
@@ -928,7 +1033,7 @@ class UjiPetikPage(QWidget):
             )
         else:
             lines.append(
-                "   Pencatatan pemilih meninggal sudah berjalan di kecamatan besar. "
+                f"   Pencatatan pemilih meninggal sudah berjalan di {unit_l} berpenduduk padat. "
                 "Tetap cek surat keterangan kematian saat uji petik dokumen pencoretan."
             )
 
@@ -940,11 +1045,11 @@ class UjiPetikPage(QWidget):
             p_txt = ", ".join(f"{r['region'].title()} (rata-rata {decimal(r['average'])}/TPS)" for r in pemilu_tps)
             p_extra = tps_cap.get("pemilu_total_extra_tps", 0)
             lines.append(
-                f"   Acuan Pemilu (maksimal 300 pemilih/TPS): {len(pemilu_tps)} kecamatan melebihi 300/TPS, yaitu {p_txt} "
+                f"   Acuan Pemilu (maksimal 300 pemilih/TPS): {len(pemilu_tps)} {unit_l} melebihi 300/TPS, yaitu {p_txt} "
                 f"(perkiraan kebutuhan penataan +{p_extra} TPS)."
             )
         else:
-            lines.append("   Acuan Pemilu (maksimal 300 pemilih/TPS): seluruh kecamatan masih di bawah 300 pemilih/TPS.")
+            lines.append(f"   Acuan Pemilu (maksimal 300 pemilih/TPS): seluruh {unit_l} masih di bawah 300 pemilih/TPS.")
         if pilkada_tps:
             k_txt = ", ".join(f"{r['region'].title()} (rata-rata {decimal(r['average'])} pemilih/TPS)" for r in pilkada_tps)
             k_extra = tps_cap.get("pilkada_total_extra_tps", tps_cap.get("total_extra_tps", 0))
@@ -957,7 +1062,7 @@ class UjiPetikPage(QWidget):
             lines.append(f"   Acuan Pilkada (maksimal 500 pemilih/TPS): wilayah yang mulai mendekati batas padat adalah {n_txt}. Sebaiknya ikut dipantau.")
         else:
             lines.append(
-                "   Acuan Pilkada (maksimal 500 pemilih/TPS): rata-rata seluruh kecamatan masih di bawah 450 pemilih/TPS. "
+                f"   Acuan Pilkada (maksimal 500 pemilih/TPS): rata-rata seluruh {unit_l} masih di bawah 450 pemilih/TPS. "
                 "Tetap pastikan tidak ada satu TPS tertentu yang terlalu padat."
             )
 
@@ -970,11 +1075,11 @@ class UjiPetikPage(QWidget):
         if demog_alerts:
             a_names = ", ".join(r["region"].title() for r in demog_alerts)
             lines.append(
-                f"   Di {a_names}, perbandingan jumlah laki-laki dan perempuannya agak berbeda dari kecamatan lain. "
+                f"   Di {a_names}, perbandingan jumlah laki-laki dan perempuannya agak berbeda dari {unit_l} lain di {scope_l}. "
                 "Sebaiknya ikut dicek sekilas saat pemeriksaan data."
             )
         else:
-            lines.append("   Perbandingan jumlah laki-laki dan perempuan di seluruh kecamatan terlihat wajar dan seimbang.")
+            lines.append(f"   Perbandingan jumlah laki-laki dan perempuan di seluruh {unit_l} terlihat wajar dan seimbang.")
 
         lines += [
             "",
@@ -1061,8 +1166,9 @@ class UjiPetikPage(QWidget):
             ax.set_yticks(y, labels=names)
             ax.invert_yaxis()
             ax.set_xlim(0, max(totals.max(), 1) * 1.25)
+            prof = _resolve_profile(owner=self.owner)
             ax.set_title(f"Distribusi Kuota Sampel Uji Petik ({plan['total_samples']} Responden)", loc='left', fontsize=12, fontweight='bold', color=fg, pad=10)
-            ax.set_xlabel("Jumlah sampel responden per kecamatan", fontsize=9, color=muted)
+            ax.set_xlabel(f"Jumlah sampel responden per {prof.sub_unit_plural}", fontsize=9, color=muted)
             ax.legend(loc='lower right', frameon=False, labelcolor=fg, fontsize=9)
             hover = []
             for idx, r in enumerate(ordered):
@@ -1101,7 +1207,8 @@ class UjiPetikPage(QWidget):
                     f = it.font(); f.setBold(True); it.setFont(f)
                 self.table_sample.setItem(i, j, it)
         if rows:
-            tot = ["—", "TOTAL KABUPATEN", "12 Kecamatan", "100,0%",
+            prof = _resolve_profile(owner=self.owner)
+            tot = ["—", f"TOTAL {prof.scope_title.upper()}", f"{len(rows)} {prof.sub_unit_label}", "100,0%",
                    str(plan['total_samples']), str(plan['tot_sample_baru']), str(plan['tot_sample_tms']),
                    f"{plan['tot_sample_ubah']} · Alokasi berstrata proporsional"]
             for j, v in enumerate(tot):
@@ -1128,8 +1235,10 @@ class UjiPetikPage(QWidget):
             f"{len(demog.get('alerts', []))} tinjau" if demog.get("alerts") else "Wajar"
         )
         z_cnt = tms_scr.get("zero_mortality_count", 0)
+        prof = _resolve_profile(owner=self.owner)
+        unit_short = "Kab/Kota" if prof.is_provinsi else "Kec"
         self.kpi_zero.update_metrics(
-            f"{z_cnt} Kec",
+            f"{z_cnt} {unit_short}",
             "Populasi ≥3.000 dgn 0 kematian",
             "Periksa" if z_cnt > 0 else "Aman"
         )
@@ -1354,7 +1463,10 @@ class UjiPetikPage(QWidget):
                 ba_ref = self.table_tps_notes.item(i, 5).text().strip() if self.table_tps_notes.item(i, 5) else ''
                 note = self.table_tps_notes.item(i, 6).text().strip() if self.table_tps_notes.item(i, 6) else ''
                 self.owner.period_library.set_district_note(period, name, status, note, ba_ref)
-            self.owner.statusBar().showMessage("Catatan tindak lanjut 12 kecamatan berhasil disimpan.", 6000)
+            prof = _resolve_profile(owner=self.owner)
+            self.owner.statusBar().showMessage(
+                f"Catatan tindak lanjut {len(self.note_regions)} {prof.sub_unit_plural} berhasil disimpan.", 6000
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Gagal menyimpan catatan", str(exc))
 
@@ -1396,7 +1508,8 @@ class UjiPetikPage(QWidget):
             ws.title = "Alokasi Uji Petik"
             ws.append([f"MATRIKS RENCANA SAMPEL UJI PETIK PENGAWASAN PDPB — {self.owner.current_period_label().upper()}"])
             ws["A1"].font = Font(bold=True, size=12)
-            ws.append([f"Bawaslu Kabupaten Tojo Una-Una · {DIVISION_NAME}"])
+            prof = _resolve_profile(owner=self.owner)
+            ws.append([f"{prof.institution_short} · {prof.division_name}"])
             ws.append([])
             headers = [self.table_sample.horizontalHeaderItem(c).text() for c in range(self.table_sample.columnCount())]
             ws.append(headers)

@@ -172,8 +172,9 @@ class WorkspacePages:
         brand_text_col.setSpacing(1)
         b_title = QLabel("REKAP PDPB")
         b_title.setObjectName("brandTitle")
-        b_sub = QLabel("Bawaslu Tojo Una-Una")
+        b_sub = QLabel("Bawaslu Kab. Tojo Una-Una")
         b_sub.setObjectName("brandSubtitle")
+        self.lbl_brand_sub = b_sub
         brand_text_col.addWidget(b_title)
         brand_text_col.addWidget(b_sub)
 
@@ -208,6 +209,12 @@ class WorkspacePages:
             self.nav_buttons[0].setChecked(True)
 
         lay.addStretch()
+
+        self.btn_profile = QPushButton("  Pengaturan Lembaga")
+        self.btn_profile.setIcon(get_qta_icon('fa5s.building', '#94A3B8' if self.is_dark_mode else '#64748B'))
+        self.btn_profile.setToolTip('Atur tingkat Bawaslu (Provinsi / Kab-Kota), wilayah pengawasan, dan Kop Surat')
+        self.btn_profile.clicked.connect(self.open_profile_settings)
+        lay.addWidget(self.btn_profile)
 
         self.btn_update = QPushButton(f"  Pembaruan · {format_version_label()}")
         self.btn_update.setIcon(get_qta_icon('fa5s.sync-alt', '#94A3B8' if self.is_dark_mode else '#64748B'))

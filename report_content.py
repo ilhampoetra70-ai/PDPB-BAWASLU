@@ -7,6 +7,7 @@ from pathlib import Path
 from data_analysis import sections as analysis_sections, quarter, quarter_name
 from report_charts import number, decimal
 from app_language import DIVISION_NAME
+from app_profile import default_profile
 
 ROOT = Path(__file__).resolve().parent
 DESIGNS = {
@@ -27,10 +28,21 @@ REPORT_SECTIONS = (
     ('antartriwulan', 'Analisis antartriwulan dan perkiraan', True),
     ('riwayat', 'Lampiran riwayat dan kelengkapan arsip', False),
 )
-DISCLAIMER = ('Kami dari Bawaslu Kabupaten Tojo Una-Una menyadari sepenuhnya bahwa dokumen analisis ini '
-              'masih jauh dari kata sempurna dan memiliki keterbatasan, terutama pada ruang lingkup sampel data yang dimiliki. '
-              'Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta sebenarnya di lapangan. '
-              'Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-Una agar hak pilih masyarakat tetap terjaga dengan baik.')
+
+
+def build_disclaimer(profile=None):
+    prof = profile or default_profile()
+    jur = getattr(prof, 'institution_line2', '') or 'Kabupaten Tojo Una-Una'
+    inst = f'Bawaslu {jur}'
+    return (
+        f'Kami dari {inst} menyadari sepenuhnya bahwa dokumen analisis ini '
+        'masih jauh dari kata sempurna dan memiliki keterbatasan, terutama pada ruang lingkup sampel data yang dimiliki. '
+        'Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta sebenarnya di lapangan. '
+        f'Harapan kami sebagai pengawas pemilihan umum di {jur} agar hak pilih masyarakat tetap terjaga dengan baik.'
+    )
+
+
+DISCLAIMER = build_disclaimer(None)
 GROUPS = {'Q1': 'Mutasi tinggi, naik', 'Q2': 'Mutasi tinggi, turun',
           'Q3': 'Mutasi rendah, turun', 'Q4': 'Stabil'}
 WITA = timezone(timedelta(hours=8), 'WITA')
@@ -187,8 +199,11 @@ def gender_stack_bars(key, items, *, visual=False, row=30):
 
 
 def _build_key_points(st, regions, *, available, total, population, new, removed,
-                      gross, net, disabled, reasons, differences, result, max_items=4):
+                      gross, net, disabled, reasons, differences, result, max_items=4,
+                      scope_label='kabupaten', unit_label='kecamatan'):
     """Build concise, factual executive key points highlighting quarterly data movements."""
+    scope_l = (scope_label or 'kabupaten').lower()
+    unit_l = (unit_label or 'kecamatan').lower()
     points = []
     valid_movers = []
     for name, row in regions:
@@ -208,10 +223,10 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
     c3_tot = st.get('tot_c3')
     if net is None:
         if valid_movers:
-            g_text = (f'Sebagian data perubahan belum lengkap. Pada {len(valid_movers)} kecamatan terbaca, '
-                      f'{len(up_list)} kecamatan naik, {len(down_list)} turun, dan {len(flat_list)} tetap.')
+            g_text = (f'Sebagian data perubahan belum lengkap. Pada {len(valid_movers)} {unit_l} terbaca, '
+                      f'{len(up_list)} {unit_l} naik, {len(down_list)} turun, dan {len(flat_list)} tetap.')
         else:
-            g_text = 'Pergerakan bersih kabupaten belum dapat dirangkum karena sebagian data kecamatan belum lengkap.'
+            g_text = f'Pergerakan bersih {scope_l} belum dapat dirangkum karena sebagian data {unit_l} belum lengkap.'
         points.append(('Pergerakan wilayah', g_text))
     elif net > 0:
         top_up = ', '.join(f"{escape(r['name'].title())} ({signed(r['delta'])})" for r in up_list[:2])
@@ -219,14 +234,14 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
         if len(down_list) == 1:
             d = down_list[0]
             d_pct = f" ({percent(d['pct'], 2, signed=True)})" if d['pct'] is not None else ''
-            g_text = (f"{len(up_list)} dari {len(valid_movers)} kecamatan naik (tertinggi {top_up}), "
+            g_text = (f"{len(up_list)} dari {len(valid_movers)} {unit_l} naik (tertinggi {top_up}), "
                       f"sedangkan hanya {escape(d['name'].title())} yang turun ({signed(d['delta'])}{d_pct}).")
         elif len(down_list) > 1:
             d = down_list[0]
-            g_text = (f"{len(up_list)} kecamatan bertambah (tertinggi {top_up}) dan "
-                      f"{len(down_list)} kecamatan berkurang, terdalam di {escape(d['name'].title())} ({signed(d['delta'])}).")
+            g_text = (f"{len(up_list)} {unit_l} bertambah (tertinggi {top_up}) dan "
+                      f"{len(down_list)} {unit_l} berkurang, terdalam di {escape(d['name'].title())} ({signed(d['delta'])}).")
         elif up_list:
-            g_text = (f"Seluruh {len(up_list)} kecamatan yang berubah bergerak naik "
+            g_text = (f"Seluruh {len(up_list)} {unit_l} yang berubah bergerak naik "
                       f"(total {signed(net)} atau {net_pct}), dipimpin {top_up}.")
         else:
             g_text = f'Pemilih bertambah {fmt(net)} orang ({net_pct}).'
@@ -237,14 +252,14 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
         if len(up_list) == 1:
             u = up_list[0]
             u_pct = f" ({percent(u['pct'], 2, signed=True)})" if u['pct'] is not None else ''
-            g_text = (f"{len(down_list)} dari {len(valid_movers)} kecamatan turun (terdalam {top_dn}), "
+            g_text = (f"{len(down_list)} dari {len(valid_movers)} {unit_l} turun (terdalam {top_dn}), "
                       f"sedangkan hanya {escape(u['name'].title())} yang naik ({signed(u['delta'])}{u_pct}).")
         elif len(up_list) > 1:
             u = up_list[0]
-            g_text = (f"{len(down_list)} kecamatan berkurang (terdalam {top_dn}) dan "
-                      f"{len(up_list)} kecamatan bertambah, tertinggi di {escape(u['name'].title())} ({signed(u['delta'])}).")
+            g_text = (f"{len(down_list)} {unit_l} berkurang (terdalam {top_dn}) dan "
+                      f"{len(up_list)} {unit_l} bertambah, tertinggi di {escape(u['name'].title())} ({signed(u['delta'])}).")
         elif down_list:
-            g_text = (f"Seluruh {len(down_list)} kecamatan yang berubah bergerak turun "
+            g_text = (f"Seluruh {len(down_list)} {unit_l} yang berubah bergerak turun "
                       f"(total {signed(net)} atau {net_pct}), terdalam di {top_dn}.")
         else:
             g_text = f'Pemilih berkurang {fmt(abs(net))} orang ({net_pct}).'
@@ -253,10 +268,10 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
         top_gross = [r for r in sorted(valid_movers, key=lambda r: (-r['gross'], r['name']))[:3] if r['gross'] > 0]
         g_names = ', '.join(f"{escape(r['name'].title())} ({fmt(r['gross'])})" for r in top_gross)
         if up_list or down_list:
-            g_text = f'Penambahan ({fmt(new)}) dan pencoretan ({fmt(removed)}) kabupaten saling menutup' + (
+            g_text = f'Penambahan ({fmt(new)}) dan pencoretan ({fmt(removed)}) {scope_l} saling menutup' + (
                 f', dengan mutasi terbesar di {g_names}.' if g_names else '.')
         else:
-            g_text = f'Tidak ada mutasi penambahan maupun pencoretan tercatat di {len(valid_movers)} kecamatan.'
+            g_text = f'Tidak ada mutasi penambahan maupun pencoretan tercatat di {len(valid_movers)} {unit_l}.'
         points.append(('Keseimbangan wilayah', g_text))
 
     # 2. New voters & updates (concentration + zero updates or gender contrast)
@@ -267,7 +282,7 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
     new_lk_pct = ratio(new_lk, new) if gender_ok else None
     new_pr_pct = ratio(new_pr, new) if gender_ok else None
     if new is None:
-        b_text = 'Rekap pemilih baru belum dapat dirangkum karena sebagian data kecamatan belum lengkap.'
+        b_text = f'Rekap pemilih baru belum dapat dirangkum karena sebagian data {unit_l} belum lengkap.'
     elif new == 0:
         b_text = 'Tidak ada penambahan pemilih baru tercatat pada periode ini' + (
             ', sementara perbaikan data tercatat nihil (0 catatan).' if ubah == 0
@@ -297,7 +312,7 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
     if removed is None:
         points.append(('Pencoretan (TMS)', 'Rekap pencoretan belum dapat dirangkum karena sebagian data TMS belum lengkap.'))
     elif removed == 0:
-        points.append(('Pencoretan (TMS)', 'Tidak ada pencoretan pemilih (TMS) yang tercatat pada seluruh kecamatan.'))
+        points.append(('Pencoretan (TMS)', f'Tidak ada pencoretan pemilih (TMS) yang tercatat pada seluruh {unit_l}.'))
     else:
         tms_ranked = sorted([(n, r.get('tms_sum') or 0) for n, r in regions if available(n, 'tms')],
                             key=lambda kv: (-kv[1], kv[0]))
@@ -313,15 +328,15 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
         if concentrated:
             t_text = f"{cause_part}, dengan {percent(top_tms_share, 1)} ({fmt(top_tms_val)} orang) terpusat di {escape(top_tms_name.title())}"
             if all_zero_death:
-                t_text += ' dan tanpa catatan meninggal di seluruh kecamatan.'
+                t_text += f' dan tanpa catatan meninggal di seluruh {unit_l}.'
             elif zero_mort_cnt:
-                t_text += f' serta {zero_mort_cnt} kecamatan berpenduduk >=3.000 tercatat 0 kematian.'
+                t_text += f' serta {zero_mort_cnt} {unit_l} berpenduduk >=3.000 tercatat 0 kematian.'
             else:
                 t_text += '.'
         elif all_zero_death:
-            t_text = f"{cause_part}, tertinggi di {escape(top_tms_name.title())} ({fmt(top_tms_val)} orang), tanpa catatan meninggal di seluruh kecamatan."
+            t_text = f"{cause_part}, tertinggi di {escape(top_tms_name.title())} ({fmt(top_tms_val)} orang), tanpa catatan meninggal di seluruh {unit_l}."
         elif zero_mort_cnt:
-            t_text = f'{cause_part}, dengan {zero_mort_cnt} kecamatan berpenduduk >=3.000 tercatat tanpa TMS meninggal.'
+            t_text = f'{cause_part}, dengan {zero_mort_cnt} {unit_l} berpenduduk >=3.000 tercatat tanpa TMS meninggal.'
         elif len(reasons) > 1 and (ratio(reasons[1][1], removed) or 0) >= 15.0:
             r2_lbl, r2_val = reasons[1][0].lower(), reasons[1][1]
             t_text = (f"{cause_part} dan {escape(r2_lbl)} ({percent(ratio(r2_val, removed), 1)}), "
@@ -337,7 +352,7 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
             diff_sample = ', '.join(f'{escape(n.title())} {signed(d)}' for n, d in differences[:3])
             more = f' dan {len(differences) - 3} lainnya' if len(differences) > 3 else ''
             extra = ('Catatan kecocokan angka',
-                     f"Terdapat {len(differences)} kecamatan dengan selisih Form A dan Sidalih ({diff_sample}{more}; selisih bersih kabupaten {signed(st.get('tot_diff'))}).")
+                     f"Terdapat {len(differences)} {unit_l} dengan selisih Form A dan Sidalih ({diff_sample}{more}; selisih bersih {scope_l} {signed(st.get('tot_diff'))}).")
         elif result.get('unusual'):
             unusual_list = result['unusual']
             u0 = unusual_list[0]
@@ -353,17 +368,17 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
             if tps_over_500:
                 hi_tps = max(tps_over_500, key=lambda x: x[1])
                 extra = ('Kepadatan TPS',
-                         f"Rata-rata {decimal(county_avg, 1)} pemilih/TPS, dengan {len(tps_over_500)} kecamatan melampaui acuan Pilkada 500 (tertinggi {escape(hi_tps[0].title())} {decimal(hi_tps[1], 1)}/TPS).")
+                         f"Rata-rata {decimal(county_avg, 1)} pemilih/TPS, dengan {len(tps_over_500)} {unit_l} melampaui acuan Pilkada 500 (tertinggi {escape(hi_tps[0].title())} {decimal(hi_tps[1], 1)}/TPS).")
             elif tps_over_300:
                 hi_tps = max(tps_over_300, key=lambda x: x[1])
                 extra = ('Kepadatan TPS',
-                         f"Rata-rata {decimal(county_avg, 1)} pemilih/TPS; seluruh kecamatan di bawah acuan Pilkada 500, dan {len(tps_over_300)} kecamatan di atas acuan Pemilu 300 (tertinggi {escape(hi_tps[0].title())} {decimal(hi_tps[1], 1)}/TPS).")
+                         f"Rata-rata {decimal(county_avg, 1)} pemilih/TPS; seluruh {unit_l} di bawah acuan Pilkada 500, dan {len(tps_over_300)} {unit_l} di atas acuan Pemilu 300 (tertinggi {escape(hi_tps[0].title())} {decimal(hi_tps[1], 1)}/TPS).")
             elif (result.get('demographics') or {}).get('alerts'):
                 d_alerts = result['demographics']['alerts']
                 c_sr = result['demographics'].get('county_sex_ratio')
                 top_a = max(d_alerts, key=lambda a: abs((a.get('sex_ratio') or 0) - (c_sr or 100.0)))
                 extra = ('Komposisi demografi',
-                         f"Rasio jenis kelamin di {escape(top_a['region'].title())} tercatat {decimal(top_a['sex_ratio'], 1)} dibanding rata-rata kabupaten {decimal(c_sr, 1)}.")
+                         f"Rasio jenis kelamin di {escape(top_a['region'].title())} tercatat {decimal(top_a['sex_ratio'], 1)} dibanding rata-rata {scope_l} {decimal(c_sr, 1)}.")
             elif disabled is not None and disabled > 0:
                 dis_labels = ('Fisik', 'Intelektual', 'Mental', 'Wicara', 'Rungu', 'Netra')
                 dis_cats = st.get('tot_dis_cats', [0] * 6)[:6]
@@ -379,9 +394,24 @@ def _build_key_points(st, regions, *, available, total, population, new, removed
 
 def build_html(summary, volatility, period, design, charts=None, *, history=(), projection=None,
                non_stage=True, now=None, analysis=None, report_context=None, include_sampling=False,
-               included_sections=None):
+               included_sections=None, profile=None):
     if design not in DESIGNS:
         raise ValueError('Pilihan desain PDF tidak dikenal.')
+    prof = profile or default_profile()
+    unit_label = getattr(prof, 'sub_unit_label', 'Kecamatan') or 'Kecamatan'
+    unit_l = (getattr(prof, 'sub_unit_plural', '') or unit_label).lower()
+    unit_short = 'kab/kota' if unit_l.startswith('kab') else 'kec.'
+    scope_label = getattr(prof, 'scope_title', 'Kabupaten') or 'Kabupaten'
+    scope_l = (getattr(prof, 'scope_lower', '') or scope_label).lower()
+    scope_short = 'prov.' if scope_l == 'provinsi' else ('kota' if scope_l == 'kota' else 'kab.')
+    inst_line2 = getattr(prof, 'institution_line2', '') or 'Kabupaten Tojo Una-Una'
+    inst_upper = f'BAWASLU {inst_line2.upper()}'
+    inst_short = f'Bawaslu {inst_line2}'
+    partner_monitor = getattr(prof, 'sub_supervisor_label', '') or 'Panwaslu Kecamatan'
+    sig_city = getattr(prof, 'signing_city', '') or 'Ampana'
+    div_name = getattr(prof, 'division_name', '') or DIVISION_NAME
+    disclaimer_text = build_disclaimer(prof)
+
     selected_sections = (set(included_sections) if included_sections is not None
                          else {k for k, _, default_on in REPORT_SECTIONS if default_on})
     if 'layanan' in selected_sections:
@@ -392,7 +422,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
     st, vol = summary, volatility
     regions = list(st.get('per_kec',{}).items())
     if not regions:
-        raise ValueError('Belum ada data kecamatan untuk membuat PDF.')
+        raise ValueError(f'Belum ada data {unit_l} untuk membuat PDF.')
     now = (now or datetime.now(WITA)).astimezone(WITA)
     context, result = report_context or {}, analysis or {}
     presence = result.get('presence',{})
@@ -411,8 +441,8 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
     net = new-removed if gross is not None else None
     disabled = sum(st['tot_dis_cats'][:6]) if all(available(n,'disabilitas') for n,_ in regions) else None
     differences = [(name,row['diff']) for name,row in regions if row['diff'] != 0]
-    matching = (f'Ada {len(differences)} kecamatan dengan selisih jumlah. Periksa tiap wilayah meski selisih kabupaten saling menutup.' if differences else
-                'Kecocokan jumlah belum dapat dipastikan karena sebagian data belum lengkap.' if incomplete else f'Seluruh {len(regions)} kecamatan sudah cocok antara hitungan Form A dan Sidalih.')
+    matching = (f'Ada {len(differences)} {unit_l} dengan selisih jumlah. Periksa tiap wilayah meski selisih {scope_l} saling menutup.' if differences else
+                'Kecocokan jumlah belum dapat dipastikan karena sebagian data belum lengkap.' if incomplete else f'Seluruh {len(regions)} {unit_l} sudah cocok antara hitungan Form A dan Sidalih.')
     priorities = result.get('priorities')
     if priorities is None:
         ranked_gross = sorted(regions,key=lambda item:-(item[1]['total_baru']+item[1]['tms_sum']))
@@ -421,7 +451,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             why='',action='Periksa sampel dokumen pemilih baru, TMS, dan perbaikan data.') for i,(n,r) in enumerate(ranked_gross)]
     reasons = sorted([(name,v) for name,v in zip(TMS_NAMES,st['tot_tms_cats'][:8]) if v>0],key=lambda item:-item[1])
     mode = 'Non-tahapan' if non_stage else 'Tahapan pemilihan'
-    actor = 'Bawaslu Kabupaten Tojo Una-Una' if non_stage else 'Bawaslu bersama Panwaslu Kecamatan'
+    actor = inst_short if non_stage else f'Bawaslu bersama {partner_monitor}'
     status = context.get('status','Draf')
     archive_label = ('Arsip final' + (f" · versi {context['revision']}" if context.get('revision') else '')) if status=='Final' else status
     source_name = context.get('source_name','Berkas data periode yang dipilih')
@@ -431,13 +461,13 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
     def split(left,right,cls):
         return f'<div class="visual-split {cls}"><section class="visual-column">{left}</section><section class="visual-column">{right}</section></div>' if visual else left+right
     def sheet(title,body,cls=''):
-        pages.append(f'<article class="sheet paper {cls}" data-section="{escape(title)}"><header class="running"><span>BAWASLU KABUPATEN TOJO UNA-UNA</span><span>{escape(period)}</span></header><div class="page-content">{body}</div><footer><span>Pengawasan data pemilih · {escape(period)}</span><span class="page-number"></span></footer></article>')
+        pages.append(f'<article class="sheet paper {cls}" data-section="{escape(title)}"><header class="running"><span>{escape(inst_upper)}</span><span>{escape(period)}</span></header><div class="page-content">{body}</div><footer><span>Pengawasan data pemilih · {escape(period)}</span><span class="page-number"></span></footer></article>')
 
-    institution = f'<div class="institution"><img src="{(ROOT/"report_assets/logo-bawaslu-ri.png").as_uri()}" alt="Logo Bawaslu Republik Indonesia"><p>Badan Pengawas Pemilihan Umum<br><b>Kabupaten Tojo Una-Una</b></p></div>'
+    institution = f'<div class="institution"><img src="{(ROOT/"report_assets/logo-bawaslu-ri.png").as_uri()}" alt="Logo Bawaslu Republik Indonesia"><p>Badan Pengawas Pemilihan Umum<br><b>{escape(inst_line2)}</b></p></div>'
     selected = [r for r in priorities if r['status']!='Pemantauan rutin'][:3]
     names = ', '.join(r['region'].title() for r in selected)
     share = ratio(sum(r['gross'] for r in selected if r['gross'] is not None),gross)
-    division_html = escape(DIVISION_NAME).replace(', Partisipasi', ',<br>Partisipasi')
+    division_html = escape(div_name).replace(', Partisipasi', ',<br>Partisipasi')
     stamp = f'{date_text(now)}, Pukul {now:%H:%M} WITA'
 
     if selected_sections == {'lembar_pleno'}:
@@ -468,6 +498,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             st, regions, available=available, total=total, population=population,
             new=new, removed=removed, gross=gross, net=net, disabled=disabled,
             reasons=reasons, differences=differences, result=result, max_items=3,
+            scope_label=scope_l, unit_label=unit_l,
         )
         pleno_findings = '<h2>Poin kunci pergerakan data</h2><ol class="findings">' + ''.join(
             f'<li><b>{escape(lbl)}:</b> {body}</li>' for lbl, body in pleno_points
@@ -475,18 +506,18 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         samp_total = (result.get('sampling_plan') or {}).get('total_samples', 120)
         dec_rows = [
             ['1. Pencocokan Form A',
-             'Minta klarifikasi KPU atas selisih kecamatan sebelum penetapan.' if differences else 'Terima hasil pencocokan Form A dan Sidalih (seluruh kecamatan cocok).',
+             f'Minta klarifikasi KPU atas selisih {unit_l} sebelum penetapan.' if differences else f'Terima hasil pencocokan Form A dan Sidalih (seluruh {unit_l} cocok).',
              'Rapat pleno'],
             ['2. Uji petik lapangan',
-             f'Tetapkan target {fmt(samp_total)} sampel berstrata dengan fokus awal di {names or "seluruh kecamatan"}.',
+             f'Tetapkan target {fmt(samp_total)} sampel berstrata dengan fokus awal di {names or f"seluruh {unit_l}"}.',
              'Tim pengawasan'],
             ['3. Saran perbaikan',
              'Kirim saran perbaikan tertulis terkait bukti TMS, pemilih baru, dan layanan TPS.' if (differences or readiness.get('cautions')) else 'Catat hasil pengawasan pada arsip final untuk pembanding triwulan depan.',
              actor],
         ]
         pleno_decisions = '<h2>Keputusan rapat pleno yang dibutuhkan</h2>' + table('keputusan-pleno', ['Agenda', 'Usulan keputusan', 'Pelaksana'], dec_rows, widths=[22, 58, 20], text=True)
-        pleno_sig = f'<section class="signature"><p>Ampana, {date_text(now)}</p><b>BAWASLU KABUPATEN TOJO UNA-UNA</b><div class="sign-space"></div><p>{division_html}</p></section>'
-        pleno_disc = f'<aside class="report-disclaimer"><h3>Catatan:</h3><p>{escape(DISCLAIMER)}</p><p>(Dicetak pada tanggal: {stamp}).</p></aside>'
+        pleno_sig = f'<section class="signature"><p>{escape(sig_city)}, {date_text(now)}</p><b>{escape(inst_upper)}</b><div class="sign-space"></div><p>{division_html}</p></section>'
+        pleno_disc = f'<aside class="report-disclaimer"><h3>Catatan:</h3><p>{escape(disclaimer_text)}</p><p>(Dicetak pada tanggal: {stamp}).</p></aside>'
         pleno_foot = f'<div class="pleno-foot">{pleno_disc}{pleno_sig}</div>'
         pleno_body = (
             pleno_head + f'<div class="pleno-grid"><div>{pleno_hero}{pleno_strip}</div><div>{pleno_findings}{pleno_decisions}</div></div>' + pleno_foot
@@ -497,7 +528,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         cover = institution+'<h1 class="cover-title">Laporan pengawasan<br>data pemilih berkelanjutan</h1>'+f'<p class="period">{escape(period)} · {mode}</p>'
         if design=='formal':
             cover += '<dl class="formal-record">'+''.join(f'<div><dt>{label}</dt><dd>{escape(str(val))}</dd></div>' for label,val in
-                [('Periode',period),('Status arsip',archive_label),('Cakupan',f'{len(regions)} kecamatan'),('Konteks',mode)])+'</dl>'
+                [('Periode',period),('Status arsip',archive_label),('Cakupan',f'{len(regions)} {unit_l}'),('Konteks',mode)])+'</dl>'
         pop_lk, pop_pr = total("tot_lk","aktif"), total("tot_pr","aktif")
         lead = f'<div class="lead-number'+(' incomplete' if population is None else '')+'">'+(fmt(population) if population is not None else 'Belum lengkap')+f'<span>pemilih aktif di Sidalih (Laki-laki {fmt(pop_lk)} · {percent(ratio(pop_lk, population), 1)}, Perempuan {fmt(pop_pr)} · {percent(ratio(pop_pr, population), 1)})</span></div>'
         net_pct = percent(ratio(net, st.get('tot_c3')), 2, signed=True) if (net is not None and st.get('tot_c3')) else None
@@ -506,7 +537,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
                   else f'Pemilih berkurang {fmt(abs(net))} orang{pct_part}' if net
                   else 'Jumlah pemilih tetap' if net == 0
                   else 'Perubahan jumlah belum dapat dipastikan')
-        cover_matching = f'Ada {len(differences)} kecamatan dengan selisih jumlah antara Form A dan Sidalih.' if differences else matching
+        cover_matching = f'Ada {len(differences)} {unit_l} dengan selisih jumlah antara Form A dan Sidalih.' if differences else matching
         explanation = f'<p class="cover-summary">{change} dari awal triwulan. {escape(cover_matching)}</p>'
         strip = '<dl class="summary-strip">'+''.join(f'<div class="metric-{kind}"><dt>{label}</dt><dd>{fmt(val)}</dd></div>' for kind,label,val in
             [('addition','Pemilih baru',new),('removal','Dicoret (TMS)',removed),('correction','Perbaikan data',total('tot_ubah','baru_ubah')),('information','Jumlah TPS',total('tot_tps','aktif'))])+'</dl>'
@@ -515,13 +546,14 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             new=new, removed=removed, gross=gross, net=net, disabled=disabled,
             reasons=reasons, differences=differences, result=result,
             max_items=3 if incomplete else 4,
+            scope_label=scope_l, unit_label=unit_l,
         )
         findings = '<h2>Poin kunci pergerakan data</h2><ol class="findings">' + ''.join(
             f'<li><b>{escape(lbl)}:</b> {body}</li>' for lbl, body in cover_points
         ) + '</ol>'
         scope = note(
             'Tentang data laporan',
-            f'{escape(archive_label)} · {escape(period)}. Ringkasan disusun dari rekap jumlah Sidalih tanpa data identitas perorangan untuk menggambarkan pergerakan pemilih tingkat kabupaten dan kecamatan.',
+            f'{escape(archive_label)} · {escape(period)}. Ringkasan disusun dari rekap jumlah Sidalih tanpa data identitas perorangan untuk menggambarkan pergerakan pemilih tingkat {scope_l} dan {unit_l}.',
         )
         cover += split(lead+explanation+strip,findings+scope,'cover-split') if visual else ('<div class="formal-summary">'+lead+explanation+'</div>' if design=='formal' else lead+explanation)+strip+findings+scope
         if incomplete:
@@ -535,19 +567,19 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
 
     # 1. Pencocokan Form A dan Sidalih
     if 'pencocokan' in selected_sections:
-        body = heading('Pencocokan Form A dan Sidalih',f'{matching} Hasil hitung berasal dari pemilih awal dikurangi TMS lalu ditambah pemilih baru di tiap kecamatan.')
+        body = heading('Pencocokan Form A dan Sidalih',f'{matching} Hasil hitung berasal dari pemilih awal dikurangi TMS lalu ditambah pemilih baru di tiap {unit_l}.')
         flow = '<div class="equation">'+''.join((f'<i>{sign}</i>' if sign else '')+f'<div class="metric-{kind}"><b>{fmt(val)}</b><span>{label}</span></div>' for sign,kind,val,label in
             [('', 'information',st['tot_c3'],'Pemilih awal'),('−','removal',removed,'TMS (−)' if visual else 'TMS'),('+','addition',new,'Pemilih baru (+)' if visual else 'Pemilih baru'),('=','information',st['tot_hasil'] if gross is not None else None,'Hasil hitung')])+'</div>'
         flow += f'<p class="result-line">Sidalih <b>{fmt(population)}</b> · Selisih <b>{signed(st["tot_diff"]) if not incomplete else "—"}</b></p>'
-        recon = '<h2>Hasil pencocokan seluruh kecamatan</h2>'+table('pencocokan',['Kecamatan','Awal','TMS −','Baru +','Hasil hitung','Sidalih','Selisih'],
+        recon = f'<h2>Hasil pencocokan seluruh {unit_l}</h2>'+table('pencocokan',[unit_label,'Awal','TMS −','Baru +','Hasil hitung','Sidalih','Selisih'],
             [[n.title(),fmt(r['c3']),fmt(value(n,r,'tms_sum','tms')),fmt(value(n,r,'total_baru','baru_ubah')),fmt(r['hasil_form_a']) if all(available(n,g) for g in ('tms','baru_ubah')) else '—',fmt(value(n,r,'total_kpu','aktif')),signed(r['diff']) if all(available(n,g) for g in ('aktif','tms','baru_ubah')) else '—'] for n,r in regions],
-            total=['Kabupaten',fmt(st['tot_c3']),fmt(removed),fmt(new),fmt(st['tot_hasil']) if gross is not None else '—',fmt(population),signed(st['tot_diff']) if not incomplete else '—'],first=24,kinds={2:'removal',3:'addition'})
-        outcome = note('Hasil pencocokan',escape(matching)+' Jika ada kecamatan yang berselisih, cocokkan Form A dengan rekap Sidalih pada kecamatan tersebut sebelum penetapan.')
+            total=[scope_label,fmt(st['tot_c3']),fmt(removed),fmt(new),fmt(st['tot_hasil']) if gross is not None else '—',fmt(population),signed(st['tot_diff']) if not incomplete else '—'],first=24,kinds={2:'removal',3:'addition'})
+        outcome = note('Hasil pencocokan',escape(matching)+f' Jika ada {unit_l} yang berselisih, cocokkan Form A dengan rekap Sidalih pada {unit_l} tersebut sebelum penetapan.')
         sheet('Pencocokan jumlah',body+(split(recon,flow+outcome,'reconciliation-split') if visual else flow+recon+outcome))
 
     # Bukti kelengkapan data (kondisional jika ada data kurang atau tidak cocok)
     if selected_sections != {'lembar_pleno'} and quality:
-        sheet('Rincian kelengkapan data',heading('Rincian kelengkapan dan kecocokan data')+table('quality',['Status','Kecamatan','Pemeriksaan','Rincian'],
+        sheet('Rincian kelengkapan data',heading('Rincian kelengkapan dan kecocokan data')+table('quality',['Status',unit_label,'Pemeriksaan','Rincian'],
             [[plain(r[k]) for k in ('status','region','check','detail')] for r in quality],widths=[14,20,22,44],text=True)+note('Batas pemeriksaan','Data yang belum lengkap tidak dianggap nol. Cocokkan setiap catatan dengan berkas sumber.'))
 
     # 2. Penyebab pencoretan pemilih (TMS)
@@ -557,7 +589,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         else:
             tms_intro = f'Tercatat {fmt(removed)} pemilih dicoret (TMS) pada periode ini.'
         if tms_scr.get('zero_mortality_count'):
-            tms_intro += f' Skrining kewajaran: {tms_scr["zero_mortality_count"]} kecamatan berpenduduk >=3.000 tercatat 0 kematian dan perlu dicek di lapangan.'
+            tms_intro += f' Skrining kewajaran: {tms_scr["zero_mortality_count"]} {unit_l} berpenduduk >=3.000 tercatat 0 kematian dan perlu dicek di lapangan.'
         else:
             tms_intro += ' Fokuskan pengecekan lapangan pada bukti kategori terbesar.'
         body = heading('Penyebab pencoretan pemilih (TMS)',tms_intro)
@@ -583,9 +615,9 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             cause = ', '.join(TMS_NAMES[i] for i,v in enumerate(cats) if v==peak and v>0) or 'Tidak ada TMS'
             reason_rows.append([name.title(),fmt(value(name,row,'tms_sum','tms')),plain(found['cause']) if found else cause,
                 fmt(found['count'] if found else peak if available(name,'tms') else None),percent(found['share'] if found else ratio(peak,value(name,row,'tms_sum','tms')))])
-        right = '<h2>Penyebab terbesar di tiap kecamatan</h2>'+table('tms-kecamatan',['Kecamatan','Total TMS','Penyebab utama','Jumlah','% dari TMS kec.'],reason_rows,
+        right = f'<h2>Penyebab terbesar di tiap {unit_l}</h2>'+table('tms-kecamatan',[unit_label,'Total TMS','Penyebab utama','Jumlah',f'% dari TMS {unit_short}'],reason_rows,
             widths=[26,12,25,13,24] if visual else [27,12,25,13,23],kinds={1:'removal',3:'removal'})
-        proof = note('Bukti yang perlu dicek','Minta sampel surat keterangan kematian, dokumen pindah alamat, dan bukti pencoretan ganda di kecamatan dengan jumlah TMS tertinggi.')
+        proof = note('Bukti yang perlu dicek',f'Minta sampel surat keterangan kematian, dokumen pindah alamat, dan bukti pencoretan ganda di {unit_l} dengan jumlah TMS tertinggi.')
         sheet('Penyebab TMS',body+(split(left+proof,right,'reasons-split') if visual else left+right+proof))
 
     # 3. Rincian perubahan tiap wilayah
@@ -603,13 +635,13 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         top3_share = ratio(sum(r['gross_mutasi'] for _, r in top3_vol), gross)
         if top3_vol and gross and top3_share is not None:
             top3_names = ', '.join(n.title() for n, _ in top3_vol)
-            perubahan_intro = f'Tiga kecamatan dengan mutasi terbesar ({top3_names}) mencakup {percent(top3_share, 1)} dari {fmt(gross)} total mutasi kabupaten, dengan perubahan bersih {signed(net)} pemilih. Perbaikan data dihitung terpisah.'
+            perubahan_intro = f'Tiga {unit_l} dengan mutasi terbesar ({top3_names}) mencakup {percent(top3_share, 1)} dari {fmt(gross)} total mutasi {scope_l}, dengan perubahan bersih {signed(net)} pemilih. Perbaikan data dihitung terpisah.'
         else:
             perubahan_intro = 'Perbaikan data dihitung terpisah dari penambahan dan pencoretan.'
         body = heading('Rincian perubahan tiap wilayah',perubahan_intro)
-        first = '<h2>Penambahan, pencoretan, dan perbaikan</h2>'+table('perubahan',['Kecamatan','Pemilih kini','Baru','TMS','Perbaikan','Baru + TMS','% dari pemilih kini'],
+        first = '<h2>Penambahan, pencoretan, dan perbaikan</h2>'+table('perubahan',[unit_label,'Pemilih kini','Baru','TMS','Perbaikan','Baru + TMS','% dari pemilih kini'],
             [[n.title(),fmt(r['aktif']) if available(n,'aktif') else '—',fmt(r['baru']) if available(n,'baru_ubah') else '—',fmt(r['tms']) if available(n,'tms') else '—',fmt(r['ubah']) if available(n,'baru_ubah') else '—',fmt(r['gross_mutasi']) if available(n,'tms') and available(n,'baru_ubah') else '—',percent(r['churn_rate']) if all(available(n,g) for g in ('aktif','tms','baru_ubah')) else '—'] for n,r in rank],
-            total=['Kabupaten',fmt(population),fmt(new),fmt(removed),fmt(total('tot_ubah','baru_ubah')),fmt(gross),percent(ratio(gross,population))],kinds={2:'addition',3:'removal'})
+            total=[scope_label,fmt(population),fmt(new),fmt(removed),fmt(total('tot_ubah','baru_ubah')),fmt(gross),percent(ratio(gross,population))],kinds={2:'addition',3:'removal'})
         growth_rank = sorted(
             vol.items(),
             key=lambda item: (
@@ -619,13 +651,13 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
                 item[0],
             ),
         )
-        second = '<h2>Perubahan bersih dari jumlah awal</h2>'+table('pertumbuhan',['Kecamatan','Pemilih awal','Naik / turun','% dari awal','Arah mutasi'],
+        second = '<h2>Perubahan bersih dari jumlah awal</h2>'+table('pertumbuhan',[unit_label,'Pemilih awal','Naik / turun','% dari awal','Arah mutasi'],
             [[n.title(),fmt(r['aktif_prev']),signed(r['delta_aktif']) if available(n,'tms') and available(n,'baru_ubah') else '—',percent(r['net_growth_pct']) if all(available(n,g) for g in ('aktif','tms','baru_ubah')) else '—',GROUPS.get(r['q_code'],'Stabil') if all(available(n,g) for g in ('aktif','tms','baru_ubah')) else 'Belum lengkap'] for n,r in growth_rank],
-            total=['Kabupaten',fmt(st['tot_c3']),signed(net),percent(ratio(net,st['tot_c3'])),'—'],widths=[24,18,16,16,26])
+            total=[scope_label,fmt(st['tot_c3']),signed(net),percent(ratio(net,st['tot_c3'])),'—'],widths=[24,18,16,16,26])
         captions = '<p class="caption">% perubahan = (Baru + TMS) ÷ pemilih kini × 100%. % naik/turun = (Baru − TMS) ÷ pemilih awal × 100%. Satu pemilih dapat tercatat pada lebih dari satu jenis mutasi.</p>'
         sheet('Rincian perubahan',body+split(first,second,'changes-split')+captions,'dense')
 
-    # 3b. Pemilih baru: komposisi jenis kelamin dan sebaran antarkecamatan
+    # 3b. Pemilih baru: komposisi jenis kelamin dan sebaran antarwilayah
     if 'pemilih_baru' in selected_sections:
         new_lk, new_pr = total('tot_baru_lk', 'baru_ubah'), total('tot_baru_pr', 'baru_ubah')
         gender_ok = new is not None and new_lk is not None and new_pr is not None and new_lk + new_pr == new
@@ -649,10 +681,10 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         g_items = sorted([it for it in valid_b if it['pr_pct'] is not None and it['total'] > 0], key=lambda it: (-it['pr_pct'], it['name']))
 
         if new is None:
-            baru_intro = 'Sebagian data pemilih baru kecamatan belum lengkap pada berkas sumber.'
+            baru_intro = f'Sebagian data pemilih baru {unit_l} belum lengkap pada berkas sumber.'
         else:
             baru_intro = f'Tercatat {fmt(new)} pemilih baru'
-            baru_intro += f', setara {percent(ratio(new, population), 2)} dari {fmt(population)} pemilih aktif kabupaten.' if population else '.'
+            baru_intro += f', setara {percent(ratio(new, population), 2)} dari {fmt(population)} pemilih aktif {scope_l}.' if population else '.'
             if gender_ok:
                 baru_intro += f' Laki-laki {fmt(new_lk)} orang ({percent(lk_pct, 1)}) dan perempuan {fmt(new_pr)} orang ({percent(pr_pct, 1)}).'
         body = heading('Pemilih baru: komposisi dan sebaran', baru_intro)
@@ -689,31 +721,31 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
 
         if by_total and new:
             top3_b = by_total[:3]
-            b1 = (f"Tiga kecamatan dengan pemilih baru terbanyak: {escape(', '.join(f'{it['name'].title()} ({fmt(it['total'])})' for it in top3_b))}, "
-                  f"mencakup {percent(ratio(sum(it['total'] for it in top3_b), new), 1)} dari seluruh pemilih baru kabupaten.")
+            b1 = (f"Tiga {unit_l} dengan pemilih baru terbanyak: {escape(', '.join(f'{it['name'].title()} ({fmt(it['total'])})' for it in top3_b))}, "
+                  f"mencakup {percent(ratio(sum(it['total'] for it in top3_b), new), 1)} dari seluruh pemilih baru {scope_l}.")
         else:
-            b1 = 'Sebaran pemilih baru antarkecamatan belum dapat dihitung karena data belum lengkap atau tidak ada penambahan.'
+            b1 = f'Sebaran pemilih baru antar{unit_l} belum dapat dihitung karena data belum lengkap atau tidak ada penambahan.'
         if len(g_items) >= 2:
             b2 = (f"Persentase perempuan tertinggi di {escape(g_items[0]['name'].title())} ({percent(g_items[0]['pr_pct'], 1)}) "
                   f"dan terendah di {escape(g_items[-1]['name'].title())} ({percent(g_items[-1]['pr_pct'], 1)}). "
-                  'Pada kecamatan dengan angka kecil, persentase mudah berubah tajam.')
+                  f'Pada {unit_l} dengan angka kecil, persentase mudah berubah tajam.')
         else:
-            b2 = 'Perbandingan laki-laki dan perempuan antarkecamatan belum dapat disusun dari data yang tersedia.'
+            b2 = f'Perbandingan laki-laki dan perempuan antar{unit_l} belum dapat disusun dari data yang tersedia.'
         if by_rate_b and by_rate_b[0]['total'] > 0:
             hi_b = by_rate_b[0]
             b3 = (f"Dibanding pemilih aktif di wilayahnya, penambahan tertinggi berada di {escape(hi_b['name'].title())} "
-                  f"({percent(hi_b['rate'], 2)}; kabupaten {percent(ratio(new, population), 2)}). Periksa dokumen KTP-el atau KK pemilih baru di wilayah ini lebih dahulu.")
+                  f"({percent(hi_b['rate'], 2)}; {scope_l} {percent(ratio(new, population), 2)}). Periksa dokumen KTP-el atau KK pemilih baru di wilayah ini lebih dahulu.")
         else:
             b3 = 'Persentase penambahan terhadap pemilih aktif belum dapat dihitung dari data yang tersedia.'
         baru_highlights = f'<h2>Sorotan pemilih baru</h2><ol class="findings compact-findings"><li>{b1}</li><li>{b2}</li><li>{b3}</li></ol>'
         baru_rows = [[it['name'].title(), fmt(it['total']), fmt(it['lk']), fmt(it['pr']), percent(it['lk_pct'], 1), percent(it['pr_pct'], 1),
                       percent(it['share'], 1), percent(it['rate'], 2)]
                      for it in sorted(baru_items, key=lambda it: (-(it['total'] if it['total'] is not None else -1), it['name']))]
-        baru_total = ['Kabupaten', fmt(new), fmt(new_lk) if gender_ok else '—', fmt(new_pr) if gender_ok else '—',
+        baru_total = [scope_label, fmt(new), fmt(new_lk) if gender_ok else '—', fmt(new_pr) if gender_ok else '—',
                       percent(lk_pct, 1), percent(pr_pct, 1), percent(100.0, 1) if new else '—', percent(ratio(new, population), 2)]
-        baru_details = table('pemilih-baru', ['Kecamatan', 'Baru', 'Laki-laki', 'Perempuan', '% Lk', '% Pr', '% dari total baru', '% dari pemilih kini'],
+        baru_details = table('pemilih-baru', [unit_label, 'Baru', 'Laki-laki', 'Perempuan', '% Lk', '% Pr', '% dari total baru', '% dari pemilih kini'],
                              baru_rows, total=baru_total, widths=[22, 9, 11, 11, 9, 9, 14, 15], kinds={1: 'addition'})
-        baru_caption = '<p class="caption">% Lk dan % Pr dihitung dari pemilih baru di kecamatan itu. % dari total baru dihitung dari seluruh pemilih baru kabupaten. % dari pemilih kini dihitung dari pemilih aktif Sidalih di kecamatan itu.</p>'
+        baru_caption = f'<p class="caption">% Lk dan % Pr dihitung dari pemilih baru di {unit_l} itu. % dari total baru dihitung dari seluruh pemilih baru {scope_l}. % dari pemilih kini dihitung dari pemilih aktif Sidalih di {unit_l} itu.</p>'
         sheet('Pemilih baru', body + baru_strip + (split(gender_chart + baru_highlights, baru_details + baru_caption, 'services-split') if visual
                                                   else gender_chart + baru_highlights + baru_details + baru_caption), 'services')
 
@@ -756,15 +788,15 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
 
         avg_txt = decimal(county_avg, 1) if county_avg is not None else '—'
         tps_intro = (
-            f'Rata-rata kabupaten {avg_txt} pemilih per TPS ({fmt(population)} pemilih pada {fmt(tot_tps)} TPS). '
+            f'Rata-rata {scope_l} {avg_txt} pemilih per TPS ({fmt(population)} pemilih pada {fmt(tot_tps)} TPS). '
             'Regulasi membatasi maksimal 300 pemilih per TPS untuk tahapan Pemilu dan 500 untuk Pilkada.'
         )
         if pilkada_over:
-            tps_intro += f' Saat ini {pilkada_over} kecamatan melampaui acuan Pilkada 500 (indikasi +{fmt(pilkada_extra)} TPS) dan {pemilu_over} kecamatan melampaui acuan Pemilu 300 (indikasi +{fmt(pemilu_extra)} TPS).'
+            tps_intro += f' Saat ini {pilkada_over} {unit_l} melampaui acuan Pilkada 500 (indikasi +{fmt(pilkada_extra)} TPS) dan {pemilu_over} {unit_l} melampaui acuan Pemilu 300 (indikasi +{fmt(pemilu_extra)} TPS).'
         elif pemilu_over:
-            tps_intro += f' Seluruh kecamatan di bawah acuan Pilkada 500, namun {pemilu_over} kecamatan melampaui acuan Pemilu 300 (indikasi +{fmt(pemilu_extra)} TPS).'
+            tps_intro += f' Seluruh {unit_l} di bawah acuan Pilkada 500, namun {pemilu_over} {unit_l} melampaui acuan Pemilu 300 (indikasi +{fmt(pemilu_extra)} TPS).'
         else:
-            tps_intro += ' Seluruh kecamatan berada pada kisaran aman di bawah acuan Pemilu 300 maupun Pilkada 500.'
+            tps_intro += f' Seluruh {unit_l} berada pada kisaran aman di bawah acuan Pemilu 300 maupun Pilkada 500.'
 
         body = heading('Kepadatan TPS', tps_intro)
         tps_chart = bars(
@@ -789,16 +821,16 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             for it in tps_items
         ]
         tps_total = [
-            'Kabupaten',
+            scope_label,
             fmt(population),
             fmt(tot_tps),
             decimal(county_avg, 1) if county_avg is not None else '—',
-            f'{pemilu_over} kec. (+{fmt(pemilu_extra)} TPS)' if pemilu_over else 'Seluruh sesuai',
-            f'{pilkada_over} kec. (+{fmt(pilkada_extra)} TPS)' if pilkada_over else 'Seluruh sesuai',
+            f'{pemilu_over} {unit_short} (+{fmt(pemilu_extra)} TPS)' if pemilu_over else 'Seluruh sesuai',
+            f'{pilkada_over} {unit_short} (+{fmt(pilkada_extra)} TPS)' if pilkada_over else 'Seluruh sesuai',
         ]
         tps_table = table(
             'kepadatan-tps',
-            ['Kecamatan', 'Pemilih aktif', 'TPS', 'Pemilih/TPS', 'Acuan Pemilu (300)', 'Acuan Pilkada (500)'],
+            [unit_label, 'Pemilih aktif', 'TPS', 'Pemilih/TPS', 'Acuan Pemilu (300)', 'Acuan Pilkada (500)'],
             tps_rows,
             total=tps_total,
             widths=[24, 14, 8, 12, 21, 21],
@@ -810,7 +842,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         )
         tps_note = note(
             'Sorotan kepadatan TPS',
-            range_note + 'Angka di atas adalah rata-rata kecamatan; TPS padat di satu desa atau kelurahan dapat tertutup oleh TPS renggang di desa lain, sehingga rincian tiap TPS tetap perlu diperiksa.',
+            range_note + f'Angka di atas adalah rata-rata {unit_l}; TPS padat di satu wilayah bawahan dapat tertutup oleh TPS renggang di wilayah lain, sehingga rincian tiap TPS tetap perlu diperiksa.',
         )
         sheet('Kepadatan TPS', body + (split(tps_chart + tps_note, tps_table, 'tps-split') if visual else tps_chart + tps_table + tps_note), 'dense')
 
@@ -844,7 +876,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         zero_dis_regions = [it['name'].title() for it in valid_dis if it['dtot'] == 0]
 
         if disabled is not None:
-            dis_intro = f'Tercatat {fmt(disabled)} pemilih disabilitas ({percent(dis_pop_pct, 2)} dari {fmt(population)} pemilih aktif kabupaten).'
+            dis_intro = f'Tercatat {fmt(disabled)} pemilih disabilitas ({percent(dis_pop_pct, 2)} dari {fmt(population)} pemilih aktif {scope_l}).'
             if non_zero_cats:
                 top_cat, top_val = non_zero_cats[0]
                 dis_intro += f' Jenis terbanyak adalah disabilitas {top_cat.lower()} sebanyak {fmt(top_val)} orang ({percent(ratio(top_val, disabled), 1)} dari total disabilitas).'
@@ -852,9 +884,9 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
                 dis_intro += ' Tidak ada pemilih disabilitas yang tercatat pada data ini.'
             if by_count and by_count[0]['dtot'] > 0:
                 top_d = by_count[0]
-                dis_intro += f" Kecamatan dengan jumlah terbanyak adalah {top_d['name'].title()} ({fmt(top_d['dtot'])} orang atau {percent(top_d['share_kab'], 1)})."
+                dis_intro += f" {unit_label} dengan jumlah terbanyak adalah {top_d['name'].title()} ({fmt(top_d['dtot'])} orang atau {percent(top_d['share_kab'], 1)})."
         else:
-            dis_intro = 'Sebagian data pemilih disabilitas kecamatan belum lengkap pada berkas sumber.'
+            dis_intro = f'Sebagian data pemilih disabilitas {unit_l} belum lengkap pada berkas sumber.'
 
         body = heading('Pemilih disabilitas dan akses layanan', dis_intro)
         chart_dis = cat_ranked if disabled is not None else [(lbl, None) for lbl in dis_labels]
@@ -869,16 +901,16 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             top3_d = by_count[:3]
             top3_d_names = ', '.join(f"{it['name'].title()} ({fmt(it['dtot'])})" for it in top3_d)
             top3_d_share = percent(ratio(sum(it['dtot'] for it in top3_d), disabled), 1)
-            b1 = f'Tiga kecamatan dengan pemilih disabilitas terbanyak: {escape(top3_d_names)}, mencakup {top3_d_share} dari total kabupaten.'
+            b1 = f'Tiga {unit_l} dengan pemilih disabilitas terbanyak: {escape(top3_d_names)}, mencakup {top3_d_share} dari total {scope_l}.'
         else:
-            b1 = 'Data sebaran pemilih disabilitas antarkecamatan belum lengkap.'
+            b1 = f'Data sebaran pemilih disabilitas antar{unit_l} belum lengkap.'
         if by_rate:
             hi = by_rate[0]
-            b2 = f"Secara proporsi terhadap pemilih kecamatan, angka tertinggi berada di {escape(hi['name'].title())} ({percent(hi['share_pop'], 2)} atau {fmt(hi['dtot'])} dari {fmt(hi['active'])} pemilih)."
+            b2 = f"Secara proporsi terhadap pemilih {unit_l}, angka tertinggi berada di {escape(hi['name'].title())} ({percent(hi['share_pop'], 2)} atau {fmt(hi['dtot'])} dari {fmt(hi['active'])} pemilih)."
             if zero_dis_regions:
                 b2 += f" Sementara {', '.join(escape(n) for n in zero_dis_regions[:3])} tercatat 0 pemilih disabilitas dan perlu dicek pendataannya."
         else:
-            b2 = 'Rasio pemilih disabilitas per kecamatan belum dapat dihitung karena sebagian data belum lengkap.'
+            b2 = f'Rasio pemilih disabilitas per {unit_l} belum dapat dihitung karena sebagian data belum lengkap.'
         focus_map = {
             'Fisik': 'prioritaskan pemeriksaan lokasi TPS yang rata, tidak bertangga curam, dan mudah dilalui kursi roda.',
             'Netra': 'pastikan ketersediaan alat bantu huruf Braille (template) dan pendampingan resmi di TPS.',
@@ -891,7 +923,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             second_part = f' dan {non_zero_cats[1][0].lower()} ({fmt(non_zero_cats[1][1])})' if len(non_zero_cats) > 1 else ''
             b3 = f'Karena ragam terbanyak adalah {non_zero_cats[0][0].lower()} ({fmt(non_zero_cats[0][1])}){second_part}, {focus_map.get(non_zero_cats[0][0], "pastikan akses TPS sesuai kebutuhan warga.")}'
         else:
-            b3 = 'Pastikan pendataan ulang pemilih disabilitas bersama pemerintah desa dan komunitas lokal.'
+            b3 = 'Pastikan pendataan ulang pemilih disabilitas bersama pemerintah setempat dan komunitas lokal.'
         highlights = f'<h2>Sorotan data disabilitas</h2><ol class="findings compact-findings"><li>{b1}</li><li>{b2}</li><li>{b3}</li></ol>'
 
         sorted_dis = sorted(dis_items, key=lambda it: (-(it['dtot'] if it['dtot'] is not None else -1), it['name']))
@@ -904,10 +936,10 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             ]
             for it in sorted_dis
         ]
-        dis_total = ['Kabupaten', *[fmt(v) if disabled is not None else '—' for v in st['tot_dis_cats'][:6]], fmt(disabled), percent(dis_pop_pct, 2)]
+        dis_total = [scope_label, *[fmt(v) if disabled is not None else '—' for v in st['tot_dis_cats'][:6]], fmt(disabled), percent(dis_pop_pct, 2)]
         details = table(
             'disabilitas',
-            ['Kecamatan', 'Fisik', 'Intelektual', 'Mental', 'Wicara', 'Rungu', 'Netra', 'Total', '% kec.'],
+            [unit_label, 'Fisik', 'Intelektual', 'Mental', 'Wicara', 'Rungu', 'Netra', 'Total', f'% {unit_short}'],
             dis_rows,
             total=dis_total,
             widths=[24, 9, 12, 9, 9, 9, 9, 10, 9],
@@ -917,11 +949,11 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
     # 5. Prioritas pemeriksaan wilayah
     if 'prioritas' in selected_sections:
         if selected and share is not None:
-            prio_intro = f'{names} menjadi prioritas awal karena menampung {percent(share, 1)} dari total mutasi kabupaten.'
+            prio_intro = f'{names} menjadi prioritas awal karena menampung {percent(share, 1)} dari total mutasi {scope_l}.'
         elif selected:
             prio_intro = f'{names} menjadi prioritas awal berdasarkan hasil pemeriksaan angka dan mutasi.'
         else:
-            prio_intro = 'Seluruh kecamatan berada dalam status pemantauan rutin pada periode ini.'
+            prio_intro = f'Seluruh {unit_l} berada dalam status pemantauan rutin pada periode ini.'
         cont_flag = sum(1 for r in result.get('continuity', []) if r.get('status') == 'Periksa')
         unusual_flag = len(result.get('unusual', []))
         if cont_flag and unusual_flag:
@@ -934,17 +966,17 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         chart = bars('prioritas-pemeriksaan',[r['region'].title() for r in priorities],[r['gross'] for r in priorities],visual=visual,
             statuses=[r['status'] for r in priorities],colors=['#94A3B8' if r['status']=='Pemantauan rutin' else '#1B365D' for r in priorities],row=30)
         chart += '<p class="caption">Batang menunjukkan jumlah catatan penambahan dan pencoretan (Baru + TMS). Biru gelap menandai fokus pemeriksaan awal; abu-abu menandai pemantauan rutin.</p>'
-        priority_detail = '<h2>Ringkasan wilayah prioritas</h2>'+table('alasan-prioritas',['Kecamatan','% dari pemilih kec.','% dari mutasi kab.'],
+        priority_detail = '<h2>Ringkasan wilayah prioritas</h2>'+table('alasan-prioritas',[unit_label,f'% dari pemilih {unit_short}',f'% dari mutasi {scope_short}'],
             [[r['region'].title(),percent(r['rate']),percent(r['contribution'])] for r in selected])
         shared = (actions[0] if len(actions)==1 else
-                  'Mulai pemeriksaan dokumen di wilayah prioritas. Langkah khusus tiap kecamatan tercantum pada halaman berikutnya.'
+                  f'Mulai pemeriksaan dokumen di wilayah prioritas. Langkah khusus tiap {unit_l} tercantum pada halaman berikutnya.'
                   if 'langkah_wilayah' in selected_sections else 'Mulai pemeriksaan dokumen di wilayah prioritas.')
-        priority_detail += note('Arah uji petik',escape(shared)+' Kecamatan dengan status pemantauan rutin tetap dipantau berkala.')
+        priority_detail += note('Arah uji petik',escape(shared)+f' {unit_label} dengan status pemantauan rutin tetap dipantau berkala.')
         sheet('Prioritas pemeriksaan',body+split(chart,priority_detail,'priority-split'))
 
     # 6. Langkah pemeriksaan tiap wilayah
     if 'langkah_wilayah' in selected_sections and (len(actions)>1 or any(r['status'] in ('Periksa angka','Periksa perubahan') for r in priorities)):
-        sheet('Langkah khusus tiap wilayah',heading('Langkah pemeriksaan tiap wilayah')+table('priority-actions',['Kecamatan','Pemeriksaan','Alasan','Langkah'],
+        sheet('Langkah khusus tiap wilayah',heading('Langkah pemeriksaan tiap wilayah')+table('priority-actions',[unit_label,'Pemeriksaan','Alasan','Langkah'],
             [[r['region'].title(),r['status'],plain(r['why']),plain(r['action'])] for r in priorities],widths=[18,17,33,32],text=True))
 
     # 7. Rencana uji petik lapangan (1 hal)
@@ -952,17 +984,17 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
         plan = result['sampling_plan']
         s_rows = [[r['region'].title(), r['status'], fmt(r['total_sample']), fmt(r['sample_baru']),
                    fmt(r['sample_tms']), fmt(r['sample_ubah']), plain(r['focus'])] for r in plan['rows']]
-        s_tot = ['Kabupaten', '12 kecamatan', fmt(plan['total_samples']), fmt(plan['tot_sample_baru']),
+        s_tot = [scope_label, f'{len(plan["rows"])} {unit_l}', fmt(plan['total_samples']), fmt(plan['tot_sample_baru']),
                  fmt(plan['tot_sample_tms']), fmt(plan['tot_sample_ubah']), 'Alokasi sampel berstrata']
         s_body = heading('Rencana uji petik lapangan',
                          f'Alokasi {fmt(plan["total_samples"])} sampel berstrata berdasarkan prioritas pemeriksaan, volume mutasi, skrining kematian nol, dan kepadatan TPS.')
-        s_body += table('uji-petik', ['Kecamatan', 'Prioritas', 'Total', 'Baru', 'TMS', 'Ubah', 'Fokus lapangan'],
+        s_body += table('uji-petik', [unit_label, 'Prioritas', 'Total', 'Baru', 'TMS', 'Ubah', 'Fokus lapangan'],
                         s_rows, total=s_tot, widths=[20, 15, 7, 7, 7, 7, 37], text=True)
         extra_notes = []
         if tms_scr.get('zero_mortality_regions'):
-            extra_notes.append(f"Terdapat {tms_scr['zero_mortality_count']} kecamatan berpenduduk ≥3.000 dengan 0 kematian tercatat.")
+            extra_notes.append(f"Terdapat {tms_scr['zero_mortality_count']} {unit_l} berpenduduk ≥3.000 dengan 0 kematian tercatat.")
         if tps_cap.get('exceeded_count'):
-            extra_notes.append(f"Terdapat {tps_cap['exceeded_count']} kecamatan dengan rata-rata ≥500 pemilih/TPS (indikasi +{tps_cap.get('total_extra_tps', 0)} TPS).")
+            extra_notes.append(f"Terdapat {tps_cap['exceeded_count']} {unit_l} dengan rata-rata ≥500 pemilih/TPS (indikasi +{tps_cap.get('total_extra_tps', 0)} TPS).")
         s_body += note('Catatan uji petik', escape(' '.join(extra_notes) or 'Matriks lengkap tersedia pada ekspor Excel/Word aplikasi.'))
         sheet('Rencana uji petik', s_body, 'dense')
 
@@ -1005,14 +1037,14 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
                         else:
                             condensed_rows.append(row)
                     summary_prefix = [
-                        [p_lbl, 'Kabupaten (ringkas)', 'Sesuai', '0',
-                         f'Seluruh {cnt} kecamatan sesuai pada transisi ini (rincian tersedia di aplikasi).']
+                        [p_lbl, f'{scope_label} (ringkas)', 'Sesuai', '0',
+                         f'Seluruh {cnt} {unit_l} sesuai pada transisi ini (rincian tersedia di aplikasi).']
                         for p_lbl, cnt in older_ok.items()
                     ]
                     if summary_prefix:
                         display_rows = summary_prefix + condensed_rows
                         display_notes.append(
-                            f'{len(summary_prefix)} transisi triwulan lama yang seluruh kecamatannya sesuai diringkas 1 baris per transisi; '
+                            f'{len(summary_prefix)} transisi triwulan lama yang seluruh wilayahnya sesuai diringkas 1 baris per transisi; '
                             'seluruh baris berstatus Periksa atau Belum lengkap tetap ditampilkan. Lihat aplikasi untuk rincian lengkap.'
                         )
             elif index == 5 and len(display_rows) > 6:
@@ -1047,32 +1079,32 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             ['Kecocokan perkiraan','Perkiraan yang pernah disimpan dan data final untuk triwulan yang diperkirakan.'],
             ['Perubahan layanan','Jumlah TPS serta jumlah dan jenis disabilitas pada triwulan tepat sebelumnya.'],
         ],first=26,text=True)
-        sources = '<h2>Sumber dan cakupan data</h2>'+f'<p>Laporan memakai rekap jumlah Sidalih dari {escape(archive_label.lower())} untuk {len(regions)} kecamatan: jumlah pemilih, penambahan, pencoretan, perbaikan data, dan pemilih disabilitas. Laki-laki {fmt(total("tot_lk","aktif"))}; perempuan {fmt(total("tot_pr","aktif"))}.</p><p>Sumber berkas: <span class="source-name">{escape(source_name)}</span>. Jumlah awal dan data final mengikuti arsip aplikasi.</p>'
+        sources = '<h2>Sumber dan cakupan data</h2>'+f'<p>Laporan memakai rekap jumlah Sidalih dari {escape(archive_label.lower())} untuk {len(regions)} {unit_l}: jumlah pemilih, penambahan, pencoretan, perbaikan data, dan pemilih disabilitas. Laki-laki {fmt(total("tot_lk","aktif"))}; perempuan {fmt(total("tot_pr","aktif"))}.</p><p>Sumber berkas: <span class="source-name">{escape(source_name)}</span>. Jumlah awal dan data final mengikuti arsip aplikasi.</p>'
         limit = note('Batas kesimpulan','Data yang belum ada tidak dianggap nol. Perubahan besar belum membuktikan pelanggaran. Nama ganda dan dasar pencoretan tetap perlu diperiksa melalui dokumen pendukung.')
         sheet('Data dan riwayat pemeriksaan',body+(split(archive+limit,requirements+sources,'history-split') if visual else archive+requirements+sources+limit),'history-page')
 
     if selected_sections != {'lembar_pleno'}:
         body = heading('Tindak lanjut dan pengesahan',f'{actor} menetapkan petugas uji petik, jadwal pengecekan lapangan, dan catatan untuk rapat pleno berikutnya.')
-        focus_area = names if names else 'seluruh kecamatan'
+        focus_area = names if names else f'seluruh {unit_l}'
         top_tms_lbl = reasons[0][0].lower() if reasons else 'kematian dan pindah alamat'
         action_rows = [
             ['Pemilih baru',f'Mulai uji petik di {focus_area} untuk memastikan dasar pencatatan pemilih baru.','Sampel KTP-el atau KK dan catatan uji petik.'],
             ['Pemilih TMS',f'Periksa sampel bukti dukung kategori terbesar ({top_tms_lbl}) serta catatan nama ganda.','Surat kematian, pindah alamat, dan hasil pencocokan.'],
-            ['Perbaikan data','Cek dasar perubahan elemen data pemilih pada kecamatan dengan perbaikan tinggi.','Dokumen perbaikan dan berita acara pemutakhiran.'],
+            ['Perbaikan data',f'Cek dasar perubahan elemen data pemilih pada {unit_l} dengan perbaikan tinggi.','Dokumen perbaikan dan berita acara pemutakhiran.'],
             ['Layanan pemilih','Pastikan akses bagi pemilih disabilitas dan cek kepadatan TPS terhadap batas 300 pemilih (Pemilu) dan 500 (Pilkada).','Catatan kondisi TPS dan kebutuhan warga.'],
-            ['Pencocokan jumlah','Cocokkan ulang angka tiap kecamatan setelah pembaruan Sidalih sebelum penetapan.','Form A, rekap Sidalih, dan catatan selisih.'],
+            ['Pencocokan jumlah',f'Cocokkan ulang angka tiap {unit_l} setelah pembaruan Sidalih sebelum penetapan.','Form A, rekap Sidalih, dan catatan selisih.'],
         ]
         actions_table = table('tindak-lanjut',['Hal yang diperiksa','Fokus lapangan','Bukti yang disiapkan'],action_rows,first=22,text=True)
         for label,kind in [('Pemilih baru','addition'),('Pemilih TMS','removal'),('Perbaikan data','correction'),('Layanan pemilih','information'),('Pencocokan jumlah','information')]:
             actions_table = actions_table.replace('<td>'+label+'</td>',f'<td class="action-label metric-{kind}">{label}</td>')
         archive_meta = (
             f'<div class="archive-meta">'
-            f'<p><b>Info arsip:</b> {escape(archive_label)} · {escape(period)} · {len(regions)} kecamatan.</p>'
+            f'<p><b>Info arsip:</b> {escape(archive_label)} · {escape(period)} · {len(regions)} {unit_l}.</p>'
             f'<p><b>Sumber berkas:</b> <span class="source-name">{escape(source_name)}</span>.</p>'
             f'</div>'
         )
-        signature = f'<section class="signature"><p>Ampana, {date_text(now)}</p><b>BAWASLU KABUPATEN TOJO UNA-UNA</b><div class="sign-space"></div><p>{division_html}</p></section>'
-        disclaimer = f'<aside class="report-disclaimer"><h3>Catatan:</h3><p>{escape(DISCLAIMER)}</p><p>(Dicetak pada tanggal: {stamp}).</p></aside>'
+        signature = f'<section class="signature"><p>{escape(sig_city)}, {date_text(now)}</p><b>{escape(inst_upper)}</b><div class="sign-space"></div><p>{division_html}</p></section>'
+        disclaimer = f'<aside class="report-disclaimer"><h3>Catatan:</h3><p>{escape(disclaimer_text)}</p><p>(Dicetak pada tanggal: {stamp}).</p></aside>'
         sheet('Tindak lanjut dan catatan',body+(split(actions_table,archive_meta+signature,'closing-split') if visual else actions_table+archive_meta+signature)+disclaimer,'closing-page')
 
     css = (ROOT/'report_assets/print_report.css').read_text(encoding='utf-8')
@@ -1084,7 +1116,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
     css = css.replace('fill:var(--ink)', '').replace('fill:var(--muted)', '')
     pagination = (ROOT/'report_assets/weasyprint.css').read_text(encoding='utf-8')
     orientation = 'landscape' if visual else 'portrait'
-    header = f'<header id="report-header" class="running"><span>BAWASLU KABUPATEN TOJO UNA-UNA</span><span>{escape(period)}</span></header>'
+    header = f'<header id="report-header" class="running"><span>{escape(inst_upper)}</span><span>{escape(period)}</span></header>'
     footer = f'<footer id="report-footer"><span>Pengawasan data pemilih · {escape(period)}</span><span class="page-number"></span></footer>'
     return f'<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan PDPB · {escape(period)} · {DESIGNS[design][0]}</title><style>{fonts}{css}{PRINT_CSS}{pagination}@page{{size:A4 {orientation}}}</style></head><body class="{design}">{header}{footer}<main class="design-version {design}">{"".join(pages)}</main></body></html>'
 

@@ -114,6 +114,7 @@ class PeriodLibrary:
         self.reopened = {}
         self.forecasts = []
         self.district_notes = {}
+        self.scope_id = ""
         self._loaded_version = 2
         if self.path.exists():
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -130,6 +131,7 @@ class PeriodLibrary:
             self.reopened = data.get('reopened', {})
             self.forecasts = data.get('forecasts', [])
             self.district_notes = data.get('district_notes', {})
+            self.scope_id = str(data.get('scope_id') or '')
             if not isinstance(self.forecasts, list):
                 raise ValueError('Riwayat perkiraan tidak valid.')
             if any(not isinstance(value, dict) for value in (self.primary, self.baselines, self.baseline_sources, self.finals, self.reopened, self.district_notes)):
@@ -171,6 +173,8 @@ class PeriodLibrary:
                 "forecasts": self.forecasts}
         if self.district_notes:
             data["district_notes"] = self.district_notes
+        if self.scope_id:
+            data["scope_id"] = self.scope_id
         if self.portable:
             data = map_library_paths(data, self.path.parent, encode=True)
             data['portable_paths'] = True

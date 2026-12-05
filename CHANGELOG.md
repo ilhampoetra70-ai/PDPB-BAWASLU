@@ -5,6 +5,14 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+### Ditambahkan
+- **Edisi Multi-Wilayah Sulawesi Tengah**: mendukung penuh **Bawaslu Provinsi Sulawesi Tengah** (13 Kabupaten/Kota) dan seluruh **13 Bawaslu Kabupaten/Kota** di Sulawesi Tengah beserta 176 kecamatan melalui preset resmi di `app_profile.py`.
+- **Wizard Pengaturan Awal & Pengaturan Lembaga** (`setup_wizard.py`): dialog 3 langkah saat pemasangan baru serta tombol **Pengaturan Lembaga** di sidebar untuk memilih tingkat (Provinsi / Kabupaten-Kota), menyesuaikan identitas/alamat sekretariat, dan pratinjau Kop Surat secara langsung.
+- **Kop Surat Otomatis Dinamis**: Surat Saran (`.docx`) memakai tata letak 2 kolom (emblem Bawaslu polos + teks lembaga dinamis; alamat sekretariat disembunyikan bila kosong), sementara PDF, Word eksekutif, Excel Form A.DPB3, dan antarmuka tabel/narasi menyesuaikan profil aktif secara otomatis.
+- **Parser Sidalih Berbasis Header & Normalisasi Wilayah**: pemetaan kolom `extract_sidalih_tables()` kini membaca judul kolom terlepas dari urutan tabel, membaca metadata `LOKASI:` multi-baris (mis. `SULAWESI TENGAH`), mengabaikan nilai kosong `[]`, dan menyamakan penulisan nama daerah seperti `TOLI TOLI` / `TOLITOLI` dan `TOJO UNA UNA` / `TOJO UNA-UNA`.
+- Menambahkan rangkaian pengujian otomatis `tests/profile_wizard_tests.py`.
+
 ## [1.0.3] - 2026-12-05
 ### Diperbaiki
 - Memperbaiki panel **Pengaturan Sumber Pembaruan** agar seluruh input tetap proporsional (`34px`) tanpa tumpang-tindih tombol, sekaligus memperbaiki warna ikon dan kotak centang pada Mode Gelap.

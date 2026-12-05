@@ -38,6 +38,7 @@ class ReportWorkspace(QWidget):
         self.mode = QComboBox()
         self.mode.addItems(['Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kab)',
                             'Tahapan Pemilihan (Melibatkan Panwaslu Kecamatan)'])
+        self.refresh_profile_labels()
         self.mode.setMinimumWidth(220)
         self.mode.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         settings.addWidget(self.mode, 1)
@@ -215,6 +216,15 @@ class ReportWorkspace(QWidget):
             self.view.setZoomFactor(1.0)
         self.view.setZoomFactor(max(0.5, min(2.5, self.view.zoomFactor() + delta)))
 
+    def refresh_profile_labels(self):
+        prof = self.owner._active_profile() if hasattr(self.owner, '_active_profile') else None
+        if prof and getattr(prof, 'level', 'kabupaten') == 'provinsi':
+            self.mode.setItemText(0, 'Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Prov)')
+            self.mode.setItemText(1, 'Tahapan Pemilihan (Melibatkan Bawaslu Kab/Kota)')
+        else:
+            self.mode.setItemText(0, 'Non-Tahapan (Pemutakhiran Berkelanjutan / Bawaslu Kab/Kota)')
+            self.mode.setItemText(1, 'Tahapan Pemilihan (Melibatkan Panwaslu Kecamatan)')
+
     def invalidate(self):
         self.valid = False
         self.generation += 1
@@ -249,6 +259,7 @@ class ReportWorkspace(QWidget):
             analysis=self.owner.analysis_result or (self.owner._calculate_analysis() if self.owner.summary_stats else None),
             period=self.owner.current_period_label(), design=self.design.currentData(),
             archive=self.owner._report_context(),
+            profile=self.owner._active_profile().to_dict() if hasattr(self.owner, '_active_profile') else None,
             sections=self.selected_sections(),
             mode=self.mode.currentIndex()), sort_keys=True, default=str).encode('utf-8')).hexdigest()
         if self.valid and key == self.key:

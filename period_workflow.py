@@ -10,18 +10,27 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout, QHBoxLayo
     QLabel, QLineEdit, QSpinBox, QComboBox, QTextEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QPushButton, QFileDialog, QMessageBox)
 import Aplikasi_Rekap_PDPB_Bawaslu as core
+from app_profile import (
+    default_profile,
+    detect_scope_from_lokasi,
+    match_region_list,
+    regions_match,
+    save_profile,
+)
 from app_style import get_qta_icon
 from app_language import format_angka, decimal_angka, signed_angka, plain_language
 from period_library import (PeriodLibrary, period_key, period_label, period_from_text,
     fingerprint, previous_period, analysis_from_summary, default_library_path)
 
 class BaselineEditorDialog(QDialog):
-    """Dialog modal untuk mengedit angka Pemilih Awal per kecamatan."""
+    """Dialog modal untuk mengedit angka Pemilih Awal per wilayah bawahan."""
 
-    def __init__(self, baseline_dict, period_text="", parent=None):
+    def __init__(self, baseline_dict, period_text="", parent=None, regions=None, unit_label="Kecamatan"):
         super().__init__(parent)
         self.setWindowTitle(f"Pemilih Awal · {period_text}")
         self.resize(520, 560)
+        self.regions = list(regions) if regions else [k for k, _ in core.DEFAULT_KECAMATAN]
+        self.unit_label = unit_label or "Kecamatan"
         self.baseline_dict = dict(baseline_dict)
         self.updated_dict   = dict(baseline_dict)
 
@@ -34,8 +43,8 @@ class BaselineEditorDialog(QDialog):
         lbl.setWordWrap(True)
         root.addWidget(lbl)
 
-        self.table = QTableWidget(len(core.DEFAULT_KECAMATAN), 3)
-        self.table.setHorizontalHeaderLabels(["No", "Nama Kecamatan", "Pemilih Awal (C3)"])
+        self.table = QTableWidget(len(self.regions), 3)
+        self.table.setHorizontalHeaderLabels(["No", f"Nama {self.unit_label}", "Pemilih Awal (C3)"])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
@@ -43,7 +52,7 @@ class BaselineEditorDialog(QDialog):
         self.table.verticalHeader().setVisible(False)
         self.table.setShowGrid(True)
 
-        for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        for i, kec in enumerate(self.regions):
             it_no  = QTableWidgetItem(str(i + 1))
             it_no.setFlags(it_no.flags() & ~Qt.ItemIsEditable)
             it_no.setTextAlignment(Qt.AlignCenter)
@@ -78,12 +87,12 @@ class BaselineEditorDialog(QDialog):
         root.addLayout(btn_row)
 
     def reset_to_default(self):
-        for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        for i, kec in enumerate(self.regions):
             self.table.item(i, 2).setText(str(self.baseline_dict.get(kec, 0)))
 
     def save_and_apply(self):
         try:
-            for i, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+            for i, kec in enumerate(self.regions):
                 txt = self.table.item(i, 2).text().replace(',', '').strip()
                 value = int(txt)
                 if value < 0:
@@ -93,10 +102,22 @@ class BaselineEditorDialog(QDialog):
                 raise ValueError
             self.accept()
         except ValueError:
-            QMessageBox.warning(self, "Peringatan", "Isi angka bulat nol atau positif untuk seluruh kecamatan; total pemilih awal harus lebih dari nol.")
+            QMessageBox.warning(self, "Peringatan", f"Isi angka bulat nol atau positif untuk seluruh {self.unit_label.lower()}; total pemilih awal harus lebih dari nol.")
 
 
 class PeriodWorkflow:
+    def _active_profile(self):
+        return getattr(self, 'app_profile', None) or default_profile()
+
+    def _active_region_names(self):
+        prof = self._active_profile()
+        extracted_keys = list((getattr(self, 'extracted_data', None) or {}).get('aktif', {}).keys())
+        if extracted_keys:
+            return match_region_list(extracted_keys, prof.expected_regions)
+        if prof.expected_regions:
+            return list(prof.expected_regions)
+        return [name for name, _ in core.DEFAULT_KECAMATAN]
+
     def _recover_period_library(self, error):
         from period_backup import inspect_backup, restore_backup, restore_previous
         message = QMessageBox(self)
@@ -212,6 +233,14 @@ class PeriodWorkflow:
             extracted = core.extract_sidalih_tables(tables_raw)
             if not extracted.get('aktif'):
                 raise ValueError("Berkas tidak memuat tabel pemilih aktif Sidalih.")
+            detected_scope = detect_scope_from_lokasi(meta.get('lokasi', ''))
+            prof = self._active_profile()
+            if detected_scope and detected_scope != prof.scope_id:
+                self.statusBar().showMessage(
+                    f"Catatan: Berkas berasal dari lokasi '{meta.get('lokasi', '')}', "
+                    f"sedangkan profil aktif adalah {prof.institution_short}.",
+                    12000,
+                )
             suggestion = period_from_text(meta.get('tahapan') or meta.get('periode'))
             filename_period = period_from_text(os.path.basename(file_path))
             conflict = bool(suggestion and filename_period and suggestion != filename_period)
@@ -299,14 +328,16 @@ class PeriodWorkflow:
         primary = library.primary_record(previous)
         if primary and library.status(primary) == "Siap":
             prior = core.parse_dataset_summary(primary['path'])
-            values = {kec: prior['per_kec'][kec]['aktif'] for kec, _ in core.DEFAULT_KECAMATAN}
+            regions = self._active_region_names()
+            values = {name: prior['per_kec'].get(name, {}).get('aktif', 0) for name in regions}
             library.set_baseline(period, values, {'kind': 'draft', 'period': previous, 'record_id': primary['id']})
             return values
-        if period == "2026-3":
+        prof = self._active_profile()
+        if period == "2026-3" and prof.scope_id == "kab_tojo_una_una":
             values = dict(core.DEFAULT_KECAMATAN)
             library.set_baseline(period, values, {'kind': 'default'})
             return values
-        return {kec: 0 for kec, _ in core.DEFAULT_KECAMATAN}
+        return {name: 0 for name in self._active_region_names()}
 
 
     def _read_period_source(self, path):
@@ -420,7 +451,8 @@ class PeriodWorkflow:
                 raise ValueError("Tipe snapshot tidak dikenali.")
 
             extracted_data = snap.get('extracted_data', {})
-            baseline = snap.get('pemilih_awal_dict', {kec: val for kec, val in core.DEFAULT_KECAMATAN})
+            fallback_regions = list(extracted_data.get('aktif', {}).keys()) or self._active_region_names()
+            baseline = snap.get('pemilih_awal_dict', {name: 0 for name in fallback_regions})
             if not isinstance(extracted_data, dict) or not isinstance(extracted_data.get('aktif', {}), dict):
                 raise ValueError("Data snapshot tidak memiliki struktur pemilih aktif yang valid.")
             if not isinstance(baseline, dict):
@@ -470,8 +502,9 @@ class PeriodWorkflow:
 
             self.statusBar().showMessage(f"Berhasil memuat Snapshot: {os.path.basename(fn)}", 6000)
             if notify:
+                prof = self._active_profile()
                 QMessageBox.information(self, "Snapshot Berhasil Dimuat",
-                    f"Snapshot berhasil dimuat:\n{os.path.basename(fn)}\nTotal: {len(self.extracted_data.get('aktif', {}))} Kecamatan.")
+                    f"Snapshot berhasil dimuat:\n{os.path.basename(fn)}\nTotal: {len(self.extracted_data.get('aktif', {}))} {prof.sub_unit_label}.")
         except Exception as e:
             if notify:
                 QMessageBox.critical(self, "Error", f"Gagal membaca berkas snapshot PDPB:\n{e}")
@@ -522,15 +555,24 @@ class PeriodWorkflow:
         if self.period_library.is_final(period):
             QMessageBox.information(self, "Data final terkunci", "Gunakan Buka Perbaikan di Data & Periode sebelum mengubah pemilih awal.")
             return
-        dlg = BaselineEditorDialog(self.pemilih_awal_dict, self.current_period_label(), self)
+        prof = self._active_profile()
+        regions = self._active_region_names()
+        dlg = BaselineEditorDialog(
+            self.pemilih_awal_dict,
+            self.current_period_label(),
+            self,
+            regions=regions,
+            unit_label=prof.sub_unit_label,
+        )
         previous = previous_period(period)
         final = self.period_library.final_snapshot(previous)
         if final:
             use_final = QPushButton("Gunakan Final Triwulan Sebelumnya")
             use_final.setToolTip(f"{period_label(previous)} · final versi {final['revision']}")
             def fill_final():
-                for i, (name, _) in enumerate(core.DEFAULT_KECAMATAN):
-                    dlg.table.item(i, 2).setText(str(final['summary']['per_kec'][name]['total_kpu']))
+                for i, name in enumerate(dlg.regions):
+                    val = final['summary']['per_kec'].get(name, {}).get('total_kpu', 0)
+                    dlg.table.item(i, 2).setText(str(val))
             use_final.clicked.connect(fill_final)
             dlg.layout().insertWidget(1, use_final)
         if dlg.exec():
@@ -651,9 +693,25 @@ class PeriodWorkflow:
         if library.is_final(period):
             QMessageBox.information(self, 'Sudah final', 'Buka Perbaikan sebelum menetapkan versi final baru.')
             return
-        if set(self.extracted_data.get('aktif', {})) != {name for name, _ in core.DEFAULT_KECAMATAN}:
-            QMessageBox.warning(self, 'Data belum lengkap', 'Data final harus memuat seluruh 12 kecamatan. Periksa kembali berkas yang dimuat.')
+        prof = self._active_profile()
+        actual_regions = list(self.extracted_data.get('aktif', {}).keys())
+        if not actual_regions:
+            QMessageBox.warning(self, 'Data belum lengkap', f'Belum ada data {prof.sub_unit_plural} yang dimuat.')
             return
+        if not prof.auto_detect_regions and prof.expected_regions and not regions_match(actual_regions, prof.expected_regions):
+            ans = QMessageBox.question(
+                self,
+                f'Daftar {prof.sub_unit_label} Berbeda dengan Profil',
+                f"Berkas Sidalih memuat {len(actual_regions)} {prof.sub_unit_plural}, sedangkan profil {prof.institution_short} "
+                f"mengharapkan {len(prof.expected_regions)} {prof.sub_unit_plural}.\n\n"
+                f"Sesuaikan daftar {prof.sub_unit_plural} pada profil mengikuti berkas Sidalih ini?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if ans != QMessageBox.Yes:
+                return
+            prof.expected_regions = list(actual_regions)
+            save_profile(prof)
         note = self._review_finalization(period)
         if note is None:
             return
@@ -942,7 +1000,7 @@ class PeriodWorkflow:
         self.txt_file.clear()
         self.txt_file.setToolTip("")
         self.lbl_dashboard_period.setText("Buka data atau pilih periode yang tersimpan")
-        self.pemilih_awal_dict = {name: 0 for name, _ in core.DEFAULT_KECAMATAN}
+        self.pemilih_awal_dict = {name: 0 for name in self._active_region_names()}
         self.correction_history = []
         self.is_data_revised = False
         self.snapshot_fingerprint = None

@@ -97,9 +97,10 @@ def _validate_pdf(path, soup, design):
             if value and value not in text: missing.append(node.get_text(' ',strip=True)[:90])
         if missing:
             errors.append('Isi belum terbaca lengkap: '+'; '.join(dict.fromkeys(missing))[:400])
-        if soup.select_one('.report-disclaimer'):
-            note=normal(DISCLAIMER)
-            if text.count(note)!=1 or note not in pages[-1] or 'WITA' not in pages[-1]:
+        disc_node = soup.select_one('.report-disclaimer p')
+        if disc_node:
+            note = normal(disc_node.get_text()) or normal(DISCLAIMER)
+            if text.count(note) != 1 or note not in pages[-1] or 'WITA' not in pages[-1]:
                 errors.append('Catatan akhir dan waktu cetak harus berada di halaman terakhir.')
         return dict(ready=True,pages=count,errors=list(dict.fromkeys(errors)),engine='WeasyPrint',engine_version=ENGINE_VERSION)
     finally:
@@ -188,7 +189,7 @@ def print_html_pdf(html_path, destination, design, *, parent=None, progress=None
 
 def export_pdf(destination, summary, volatility, period, design='editorial', *, parent=None,
                history=(), projection=None, non_stage=True, analysis=None, report_context=None,
-               include_sampling=False, included_sections=None):
+               include_sampling=False, included_sections=None, profile=None):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication, QProgressDialog
     if design not in DESIGNS:raise ValueError('Pilihan desain PDF tidak dikenal.')
@@ -200,7 +201,8 @@ def export_pdf(destination, summary, volatility, period, design='editorial', *, 
             if progress.wasCanceled():return None
             html=build_html(summary,volatility,period,design,history=history,projection=projection,
                             non_stage=non_stage,analysis=analysis,report_context=report_context,
-                            include_sampling=include_sampling,included_sections=included_sections)
+                            include_sampling=include_sampling,included_sections=included_sections,
+                            profile=profile)
             source=Path(folder)/'laporan.html';source.write_text(html,encoding='utf-8')
             progress.setLabelText('Menata halaman laporan…')
             return print_html_pdf(source,destination,design,parent=parent,progress=progress)

@@ -7,6 +7,7 @@ import sys
 
 def run(destination):
     os.environ['PDPB_DISABLE_AUTO_UPDATE_CHECK'] = '1'
+    os.environ['PDPB_DISABLE_SETUP_WIZARD'] = '1'
     from PySide6.QtCore import QSettings
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox

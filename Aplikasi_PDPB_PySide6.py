@@ -37,8 +37,10 @@ from app_language import format_angka, plain_language, decimal_angka, signed_ang
 from app_charts import draw_composition
 from app_paths import portable_root, data_directory
 from app_version import APP_VERSION, format_version_label
+from app_profile import default_profile, load_profile, save_profile
 from app_updater import (cleanup_old_update_artifacts, consume_last_update_result,
                          detect_install_mode, load_update_config)
+from setup_wizard import SetupWizardDialog
 from update_dialog import UpdateCheckWorker, UpdateDialog
 
 # PySide6
@@ -165,6 +167,14 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             self.period_library = PeriodLibrary()
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             self.period_library = self._recover_period_library(exc)
+        has_existing = bool(self.period_library.records or self.period_library.finals)
+        self.app_profile, self._needs_setup_wizard = load_profile(has_existing_data=has_existing)
+        if not self.period_library.scope_id:
+            self.period_library.scope_id = self.app_profile.scope_id
+        if self.app_profile.scope_id == 'kab_tojo_una_una':
+            self.pemilih_awal_dict = {kec: val for kec, val in core.DEFAULT_KECAMATAN}
+        else:
+            self.pemilih_awal_dict = {reg: 0 for reg in self.app_profile.expected_regions}
         self.current_time_start_idx = 0
         self.current_time_end_idx   = 0
         self.nav_buttons       = []
@@ -177,7 +187,9 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         self._init_ui()
         self._setup_shortcuts()
         self._apply_active_theme()
+        self._apply_profile_to_ui()
         self.autoload_initial_file()
+        QTimer.singleShot(250, self._maybe_run_setup_wizard)
         QTimer.singleShot(300, self._check_post_update_status)
         QTimer.singleShot(4000, self._maybe_auto_check_updates)
 
@@ -287,6 +299,85 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         from supervision_tools import DistrictNotesDialog
         DistrictNotesDialog(self, initial_region=initial_region if isinstance(initial_region, str) else None).exec()
 
+    def _active_profile(self):
+        return getattr(self, 'app_profile', None) or default_profile()
+
+    def _apply_profile_to_ui(self):
+        prof = self._active_profile()
+        self.setWindowTitle(f"Rekap PDPB — {prof.institution_short} ({format_version_label()})")
+        if hasattr(self, 'lbl_brand_sub'):
+            self.lbl_brand_sub.setText(prof.institution_short)
+        u_lbl = prof.sub_unit_label
+        for tbl_attr, col in (
+            ('table_forma', 1), ('table_tms', 1), ('table_baru', 1),
+            ('table_dis', 1), ('table_gender', 1), ('table_growth', 1),
+            ('table_volatility', 1), ('table_quality', 1), ('table_comp', 0),
+        ):
+            tbl = getattr(self, tbl_attr, None)
+            if tbl is not None:
+                hdr_item = tbl.horizontalHeaderItem(col)
+                if hdr_item is not None:
+                    hdr_item.setText(u_lbl)
+        if hasattr(self, 'report_workspace') and hasattr(self.report_workspace, 'refresh_profile_labels'):
+            self.report_workspace.refresh_profile_labels()
+        if hasattr(self, 'uji_petik_page') and hasattr(self.uji_petik_page, 'refresh_profile_labels'):
+            self.uji_petik_page.refresh_profile_labels()
+        self._update_sidebar_width()
+
+    def _set_active_profile(self, prof):
+        save_profile(prof)
+        self.app_profile = prof
+        self._needs_setup_wizard = False
+        if hasattr(self, 'period_library') and self.period_library is not None:
+            self.period_library.scope_id = prof.scope_id
+            try:
+                self.period_library.save()
+            except Exception:
+                pass
+        if not self.extracted_data:
+            if prof.scope_id == 'kab_tojo_una_una':
+                self.pemilih_awal_dict = {kec: val for kec, val in core.DEFAULT_KECAMATAN}
+            else:
+                self.pemilih_awal_dict = {reg: 0 for reg in prof.expected_regions}
+        self._apply_profile_to_ui()
+        if self.extracted_data:
+            self._recalculate_and_refresh()
+        if hasattr(self, 'report_workspace'):
+            self.report_workspace.invalidate()
+
+    def _maybe_run_setup_wizard(self):
+        if not getattr(self, '_needs_setup_wizard', False):
+            return
+        if os.environ.get('PDPB_DISABLE_SETUP_WIZARD') == '1':
+            return
+        if os.environ.get('QT_QPA_PLATFORM', '').lower() == 'offscreen':
+            return
+        if '--self-test' in sys.argv:
+            return
+        dlg = SetupWizardDialog(
+            self,
+            current_profile=self._active_profile(),
+            is_dark_mode=self.is_dark_mode,
+            is_first_run=True,
+        )
+        if dlg.exec() == QDialog.Accepted:
+            self._set_active_profile(dlg.selected_profile())
+
+    def open_profile_settings(self):
+        dlg = SetupWizardDialog(
+            self,
+            current_profile=self._active_profile(),
+            is_dark_mode=self.is_dark_mode,
+            is_first_run=False,
+        )
+        if dlg.exec() == QDialog.Accepted:
+            prof = dlg.selected_profile()
+            self._set_active_profile(prof)
+            self.statusBar().showMessage(
+                f"Pengaturan lembaga diperbarui: {prof.institution_short} ({len(prof.expected_regions)} {prof.sub_unit_plural}).",
+                8000,
+            )
+
     def show_revision_diff_dialog(self):
         from supervision_tools import RevisionDiffDialog
         RevisionDiffDialog(self).exec()
@@ -311,7 +402,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                 self.analysis_result or self._calculate_analysis(),
                 self.current_period_label(),
                 self.combo_mode_tahapan.currentText(),
-                district_notes=notes_map
+                district_notes=notes_map,
+                profile=self._active_profile(),
             )
             reply = QMessageBox.question(
                 self, "Surat Saran Tersimpan",
@@ -563,6 +655,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                     col = "#1E40AF" if is_active else "#64748B"
                 btn.setIcon(get_qta_icon(icon_name, col))
                 btn.setIconSize(QSize(16, 16))
+        if hasattr(self, 'btn_profile'):
+            col = "#94A3B8" if self.is_dark_mode else "#64748B"
+            self.btn_profile.setIcon(get_qta_icon("fa5s.building", col))
+            self.btn_profile.setIconSize(QSize(16, 16))
         if hasattr(self, 'btn_update'):
             has_update = bool(self._latest_update_result and self._latest_update_result.update_available)
             if has_update:
@@ -580,7 +676,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         if not hasattr(self, 'sidebar'):
             return
         buttons = list(getattr(self, 'nav_buttons', []))
-        for extra in ('btn_update', 'btn_help'):
+        for extra in ('btn_profile', 'btn_update', 'btn_help'):
             if hasattr(self, extra):
                 buttons.append(getattr(self, extra))
         widest = max((b.sizeHint().width() for b in buttons), default=180)
@@ -863,7 +959,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         if not ext:
             return
 
-        self.summary_stats = build_summary(ext, self.pemilih_awal_dict, [name for name, _ in core.DEFAULT_KECAMATAN])
+        regions = self._active_region_names()
+        self.summary_stats = build_summary(ext, self.pemilih_awal_dict, regions)
         st = self.summary_stats
         tot_kpu, tot_c3 = st['tot_kpu'], st['tot_c3']
         tot_tms, tot_baru, tot_ubah = st['tot_tms'], st['tot_baru'], st['tot_ubah']
@@ -873,11 +970,13 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         discrepancies = st['discrepancies']
 
         # Update Badge Style
+        prof = self._active_profile()
+        unit_short_badge = "KAB/KOTA" if prof.is_provinsi else "KEC"
         if not discrepancies:
             self.lbl_audit_badge.setText("JUMLAH COCOK")
             self._apply_badge_style("success")
         else:
-            self.lbl_audit_badge.setText(f"{len(discrepancies)} KEC SELISIH")
+            self.lbl_audit_badge.setText(f"{len(discrepancies)} {unit_short_badge} SELISIH")
             self._apply_badge_style("danger")
         if (self.period_library.active and not self.preview_period and
                 self.period_library.active not in self.period_library.baselines):
@@ -910,8 +1009,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                        if tot_ubah and (ubah_lk + ubah_pr) else "Periode ini")
         self.kpi_ubah.update_metrics(f"{format_angka(tot_ubah)}", ubah_gender, "Perbaikan")
         self.kpi_ubah.setToolTip(f"Perbaikan data: laki-laki {format_angka(ubah_lk)}, perempuan {format_angka(ubah_pr)}.")
-        audit_str = "Sesuai" if not discrepancies else f"{len(discrepancies)} kecamatan"
-        self.kpi_audit.update_metrics(audit_str, f"{len(st['per_kec'])} kecamatan", "100% Klop" if not discrepancies else "SELISIH")
+        audit_str = "Sesuai" if not discrepancies else f"{len(discrepancies)} {prof.sub_unit_plural}"
+        self.kpi_audit.update_metrics(audit_str, f"{len(st['per_kec'])} {prof.sub_unit_plural}", "100% Klop" if not discrepancies else "SELISIH")
         self.kpi_audit.setToolTip(f"Hasil hitung {format_angka(tot_hasil)} · Sidalih {format_angka(tot_kpu)}. Pemeriksaan ini mencocokkan jumlah, belum memeriksa bukti perseorangan.")
         self.kpi_dis.update_metrics(f"{format_angka(tot_disabilitas)}", f"{decimal_angka(dis_pct, 2)}% dari pemilih", f"{decimal_angka(dis_pct, 1)}%")
 
@@ -957,9 +1056,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             item.setFlags(item.flags() & ~Qt.ItemIsEditable)
             return item
 
+        regions = list(pk.keys())
         # 1. Form A
-        self.table_forma.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        self.table_forma.setRowCount(len(regions))
+        for ri, kec in enumerate(regions):
             d = pk[kec]
             vals = [
                 str(ri + 1), kec,
@@ -980,8 +1080,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         self.table_forma.fit_readable_columns()
 
         # 2. TMS Table
-        self.table_tms.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        self.table_tms.setRowCount(len(regions))
+        for ri, kec in enumerate(regions):
             t_row = list(tms_data.get(kec, [0]*9)) if isinstance(tms_data.get(kec), list) else [0]*9
             if not isinstance(t_row, list): t_row = [0]*9
             while len(t_row) < 9: t_row.append(0)
@@ -993,8 +1093,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         self.table_tms.fit_readable_columns()
 
         # 3. Baru & Ubah Table
-        self.table_baru.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        self.table_baru.setRowCount(len(regions))
+        for ri, kec in enumerate(regions):
             b = baru_data.get(kec, {})
             if isinstance(b, dict):
                 row = [b.get('baru_lk',0), b.get('baru_pr',0), b.get('total_baru',0),
@@ -1018,8 +1118,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         self.table_baru.fit_readable_columns()
 
         # 4. Disabilitas Table
-        self.table_dis.setRowCount(len(core.DEFAULT_KECAMATAN))
-        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        self.table_dis.setRowCount(len(regions))
+        for ri, kec in enumerate(regions):
             d_row = list(dis_data.get(kec, [])) if isinstance(dis_data.get(kec), list) else []
             if not isinstance(d_row, list): d_row = []
             while len(d_row) < 6: d_row.append(0)
@@ -1816,9 +1916,10 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                     self.table_gender.setItem(ri, ci, it)
             self.table_gender.fit_readable_columns()
 
-        # 6. Pertumbuhan Kecamatan Table
+        # 6. Pertumbuhan Wilayah Table
         if hasattr(self, 'table_growth'):
             proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+            proxy.app_profile = self._active_profile()
             proxy.summary_stats = st
             vol_data = proxy.calculate_volatility_dataset()
             plain_groups = {
@@ -2252,7 +2353,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             critical_count = 0
             critical_kec_list = []
 
-            for kec, _ in core.DEFAULT_KECAMATAN:
+            comp_regions = list(target_data.get('per_kec', {}).keys()) or list(base_data.get('per_kec', {}).keys()) or self._active_region_names()
+            for kec in comp_regions:
                 kb = base_data['per_kec'].get(kec, {})
                 kt = target_data['per_kec'].get(kec, {})
 
@@ -2336,8 +2438,9 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             print(f"Error running comparison analysis: {e}")
 
     def render_comp_table(self, base, target, deltas_kec, d_aktif, d_baru, d_tms, d_dis):
-        self.table_comp.setRowCount(len(core.DEFAULT_KECAMATAN) + 1)
-        for ri, (kec, _) in enumerate(core.DEFAULT_KECAMATAN):
+        comp_regions = list(deltas_kec.keys())
+        self.table_comp.setRowCount(len(comp_regions) + 1)
+        for ri, kec in enumerate(comp_regions):
             d = deltas_kec[kec]
             pct_str = f"{decimal_angka(d['pct'], 2, True)}%" if d['pct'] != 0 else "0.00%"
             status_str = "Tumbuh (+)" if d['delta_aktif'] > 0 else ("Menyusut (-)" if d['delta_aktif'] < 0 else "Tetap")
@@ -2378,7 +2481,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             item.setTextAlignment(al)
             item.setFlags(item.flags() & ~Qt.ItemIsEditable)
             fnt = item.font(); fnt.setBold(True); item.setFont(fnt)
-            self.table_comp.setItem(len(core.DEFAULT_KECAMATAN), ci, item)
+            self.table_comp.setItem(len(comp_regions), ci, item)
 
         self.table_comp.fit_readable_columns(name_column=0)
 
@@ -2482,6 +2585,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             return
 
         proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+        proxy.app_profile = self._active_profile()
         proxy.summary_stats = self.summary_stats
         vol_data = proxy.calculate_volatility_dataset(slice_data)
         if not vol_data:
@@ -2661,14 +2765,17 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                               m, c, r2, proj_kons_1, proj_mod_1, proj_agr_1,
                               exp_deaths, actual_deaths, death_gap, critical_kec_list, projection_ready):
         tgl = core.format_tanggal_indonesia(include_time=True)
+        prof = self._active_profile() if hasattr(self, '_active_profile') else (getattr(self, 'app_profile', None) or default_profile())
+        inst_bawaslu = f"Bawaslu {prof.institution_line2}"
+        unit_l = prof.sub_unit_plural
         lines = [
             "=" * 92,
-            "             BAWASLU KABUPATEN TOJO UNA-UNA | LAPORAN KOMPARASI & ANALISIS PREDIKTIF",
+            f"             {inst_bawaslu.upper()} | LAPORAN KOMPARASI & ANALISIS PREDIKTIF",
             "             PENGAWASAN DATA PEMILIH BERKELANJUTAN (PDPB) & PROYEKSI PERTUMBUHAN",
             "=" * 92,
             f"WAKTU PENARIKAN     : {tgl}",
             f"RENTANG ANALISIS    : {base['label']} s/d {target['label']} ({len(slice_data)} Periode Pengamatan)",
-            f"LEMBAGA PENGAWAS    : Bawaslu Kabupaten Tojo Una-Una ({DIVISION_NAME})",
+            f"LEMBAGA PENGAWAS    : {inst_bawaslu} ({prof.division_name or DIVISION_NAME})",
             "FOKUS ANALISIS      : Dinamika Pertumbuhan Wilayah, Deret Waktu, Anomali Kematian, Proyeksi & Beban TPS",
             "=" * 92,
             "",
@@ -2732,12 +2839,12 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
         lines += [
             "",
-            "5. REKOMENDASI TAKTIS PENGAWASAN BAWASLU KABUPATEN TOJO UNA-UNA",
+            f"5. REKOMENDASI TAKTIS PENGAWASAN {inst_bawaslu.upper()}",
             "-" * 92,
-            "1. Menjadikan kecamatan dengan laju volatilitas mutasi tertinggi sebagai wilayah yang didahulukan untuk pemeriksaan sampel.",
+            f"1. Menjadikan {unit_l} dengan laju volatilitas mutasi tertinggi sebagai wilayah yang didahulukan untuk pemeriksaan sampel.",
             "2. Berkoordinasi intensif dengan Dinas Kependudukan dan Pencatatan Sipil terkait sinkronisasi data kematian (akta kematian).",
-            "3. Memberikan atensi khusus terhadap wilayah kepulauan / perairan terkait pemutakhiran elemen data dan pemilih pemula.",
-            "4. Menyiapkan mitigasi restrukturisasi TPS di wilayah yang beban TPS-nya mendekati acuan pemeriksaan rata-rata kecamatan.",
+            "3. Memberikan atensi khusus terhadap wilayah dengan mobilitas penduduk tinggi terkait pemutakhiran elemen data dan pemilih pemula.",
+            f"4. Menyiapkan mitigasi restrukturisasi TPS di {unit_l} yang beban TPS-nya mendekati acuan pemeriksaan.",
             "=" * 92,
         ]
         selected = analyze(self.summary_stats, self.extracted_data, slice_data)
@@ -2901,9 +3008,12 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         tgl       = core.format_tanggal_indonesia(include_time=True)
         mode      = self.combo_mode_tahapan.currentText()
 
+        prof = self._active_profile() if hasattr(self, '_active_profile') else (getattr(self, 'app_profile', None) or default_profile())
+        inst_bawaslu = f"Bawaslu {prof.institution_line2}"
+        unit_l = prof.sub_unit_plural
         lines = [
             "=" * 88,
-            "      SARAN PERBAIKAN & REKOMENDASI PENGAWASAN BAWASLU KABUPATEN TOJO UNA-UNA",
+            f"      SARAN PERBAIKAN & REKOMENDASI PENGAWASAN {inst_bawaslu.upper()}",
             "=" * 88,
             f"Waktu Penarikan Data : {tgl}",
             f"Konteks Pengawasan   : {mode}",
@@ -2912,21 +3022,21 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
         if not discreps:
             lines += [
-                "1. HASIL PENCOCOKAN: Tidak ada selisih jumlah pada kecamatan yang dihitung.",
+                f"1. HASIL PENCOCOKAN: Tidak ada selisih jumlah pada {unit_l} yang dihitung.",
                 "   Kesesuaian jumlah tetap memerlukan pemeriksaan kelengkapan dan bukti pendukung.",
             ]
         else:
             lines += [
-                f"1. PERBEDAAN JUMLAH DI {len(discreps)} KECAMATAN:",
-                f"   Selisih bersih kabupaten {signed_angka(tot_diff)}; jumlah selisih mutlak {format_angka(sum(abs(r[1]) for r in discreps))}.",
+                f"1. PERBEDAAN JUMLAH DI {len(discreps)} {prof.sub_unit_label.upper()}:",
+                f"   Selisih bersih {prof.scope_lower} {signed_angka(tot_diff)}; jumlah selisih mutlak {format_angka(sum(abs(r[1]) for r in discreps))}.",
                 f"   Hasil BA {format_angka(tot_hasil)}; angka pemilih aktif Sidalih KPU {format_angka(tot_kpu)}.\n",
-                "   Rincian sebaran kecamatan:",
+                f"   Rincian sebaran {unit_l}:",
             ]
             for kec, diff, c3, kpu, tms, baru in discreps:
                 lines.append(f"   - {kec:<20}: BA Seharusnya {format_angka(c3-tms+baru)} | Sidalih {format_angka(kpu)} | Selisih {signed_angka(diff)}")
 
             lines += [
-                "\n2. SARAN PERBAIKAN KEPADA KPU KABUPATEN TOJO UNA-UNA:",
+                f"\n2. SARAN PERBAIKAN KEPADA {prof.partner_kpu.upper()}:",
                 "   a. Melakukan audit by name by address terhadap pemilih yang menjadi sumber selisih.",
                 "   b. Memberikan penjelasan tertulis mengenai status data dalam Berita Acara Pleno.",
                 "   c. Memastikan data telah disinkronkan sebelum penetapan resmi.",
@@ -2969,6 +3079,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             return
 
         proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+        proxy.app_profile       = self._active_profile()
         proxy.summary_stats     = self.summary_stats
         proxy.timeline_datasets = self.timeline_datasets
         proxy.analysis_result   = self.analysis_result
@@ -3042,6 +3153,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
     def _write_pdf(self, destination, design):
         from report_pdf import export_pdf
         proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+        proxy.app_profile = self._active_profile()
         proxy.summary_stats = self.summary_stats
         history = self._dashboard_history()
         projection = None
@@ -3056,7 +3168,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         return export_pdf(destination, self.summary_stats, proxy.calculate_volatility_dataset(),
             self.current_period_label(), design, parent=self, history=history, projection=projection,
             non_stage=self.combo_mode_tahapan.currentIndex() == 0, analysis=self._calculate_analysis(),
-            report_context=self._report_context(), included_sections=included_sections)
+            report_context=self._report_context(), included_sections=included_sections,
+            profile=self._active_profile())
 
 
     def export_docx_action(self):
@@ -3071,6 +3184,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         temp_dir = tempfile.mkdtemp()
         try:
             proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+            proxy.app_profile       = self._active_profile()
             proxy.summary_stats     = self.summary_stats
             proxy.timeline_datasets = self._dashboard_history()
             proxy.analysis_result = self._calculate_analysis()
@@ -3107,6 +3221,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
         try:
             proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
+            proxy.app_profile       = self._active_profile()
             proxy.summary_stats     = self.summary_stats
             proxy.extracted_data    = self.extracted_data
             proxy.pemilih_awal_dict = self.pemilih_awal_dict

@@ -31,7 +31,7 @@ if %errorlevel% neq 0 (
 
 :: 2. Periksa kelengkapan dependensi pustaka (termasuk PySide6)
 echo [1/2] Memeriksa kelengkapan pustaka dependensi (PySide6, OpenPyXL, Docx, ReportLab, Matplotlib)...
-%PY_CMD% -c "import openpyxl,bs4,matplotlib,reportlab,docx,PySide6" >nul 2>&1
+%PY_CMD% -c "import openpyxl,bs4,matplotlib,reportlab,docx,PySide6.QtPdf,PySide6.QtPdfWidgets" >nul 2>&1
 
 if %errorlevel% equ 0 (
     echo [OK] Seluruh dependensi modern siap dan terpasang.
@@ -55,6 +55,14 @@ if %errorlevel% equ 0 (
     )
     echo ----------------------------------------------------------------------
     echo [OK] Seluruh dependensi berhasil diunduh dan dipasang!
+)
+
+:: Mesin cetak mandiri dan font laporan disiapkan sekali.
+%PY_CMD% packaging\siapkan_weasyprint.py
+if errorlevel 1 (
+    echo [GAGAL] Mesin cetak belum dapat disiapkan. Periksa koneksi saat penyiapan pertama.
+    pause
+    exit /b 1
 )
 
 :: 3. Jalankan aplikasi PySide6

@@ -28,6 +28,7 @@ Laporan_*
 *.jpg
 *.jpeg
 *.svg
+!report_assets/*.png
 
 # 4. Berkas Python & Lingkungan Eksekusi
 __pycache__/
@@ -69,3 +70,10 @@ $RECYCLE.BIN/
 .DS_Store
 *.tmp
 test_*
+
+# Arsip hasil penataan folder proyek
+/SAMPAH/
+audit/
+dokumen/
+humanizer_copywriting/
+data/

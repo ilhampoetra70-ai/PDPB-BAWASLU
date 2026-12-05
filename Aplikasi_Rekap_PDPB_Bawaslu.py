@@ -10,6 +10,8 @@ import re
 import tempfile
 import email
 import math
+from app_language import DIVISION_NAME
+from data_analysis import linear_fit, quality_checks, has_discrepancies, as_text as analysis_text, sections as analysis_sections
 import glob
 import json
 import copy
@@ -158,13 +160,23 @@ DEFAULT_KECAMATAN = [
     ('TALATAKO', 4751),
 ]
 
-def parse_sidalih_file(file_path):
-    """Membaca dan mem-parsing file MHTML atau HTML dari Sidalih KPU."""
-    metadata = {'tahapan': '', 'lokasi': ''}
-    tables_data = []
+_SIDALIH_PARSE_CACHE = {}
+_DATASET_SUMMARY_CACHE = {}
 
+
+def parse_sidalih_file(file_path):
+    """Membaca dan mem-parsing file MHTML atau HTML dari Sidalih KPU (dengan cache SHA-256)."""
+    import hashlib
     with open(file_path, 'rb') as f:
         content = f.read()
+
+    digest = hashlib.sha256(content).hexdigest()
+    cached = _SIDALIH_PARSE_CACHE.get(digest)
+    if cached is not None:
+        return copy.deepcopy(cached[0]), copy.deepcopy(cached[1])
+
+    metadata = {'tahapan': '', 'lokasi': ''}
+    tables_data = []
 
     html_content = None
     if file_path.lower().endswith('.mhtml') or b'From: <Saved by Blink>' in content[:200]:
@@ -199,73 +211,65 @@ def parse_sidalih_file(file_path):
         if rows:
             tables_data.append(rows)
 
+    if len(_SIDALIH_PARSE_CACHE) > 32:
+        _SIDALIH_PARSE_CACHE.clear()
+    _SIDALIH_PARSE_CACHE[digest] = (copy.deepcopy(metadata), copy.deepcopy(tables_data))
     return metadata, tables_data
 
 
 def extract_sidalih_tables(tables_data):
-    """Mengekstrak data dari 4 tabel Sidalih ke format dictionary."""
-    data = {
-        'aktif': {},        # kec -> {tps, lk, pr, total}
-        'tms': {},          # kec -> [meninggal, ganda, dibawah_umur, pindah, wna, tni, polri, tps_tidak_sesuai, total]
-        'baru_ubah': {},    # kec -> {baru_lk, baru_pr, ubah_lk, ubah_pr, total_baru, total_ubah}
-        'disabilitas': {},  # kec -> [fisik, intelektual, mental, sensorik_wicara, sensorik_rungu, sensorik_netra, total]
+    """Read known table headings; preserve failed rows as explicit quality findings."""
+    data = {key: {} for key in ('aktif','tms','baru_ubah','disabilitas')}
+    quality = {'issues': [], 'reported_totals': {}}
+    fields = {'aktif': ('tps','lk','pr','total'),
+              'baru_ubah': ('baru_lk','baru_pr','ubah_lk','ubah_pr','total_baru','total_ubah')}
+    headers = {
+        'aktif': [('tps','jumlahtps'),('lk','lakilaki'),('pr','perempuan'),('total','jumlah')],
+        'tms': [('meninggal',),('ganda',),('dibawahumur',),('pindahdomisili','pindah'),('wna',),('tni',),('polri',),('tpstidaksesuai','tps'),('tms','totaltms')],
+        'baru_ubah': [('barulakilaki','barulk'),('baruperempuan','barupr'),('ubahlakilaki','ubahlk'),('ubahperempuan','ubahpr'),('totalbaru',),('totalubah',)],
+        'disabilitas': [('fisik',),('intelektual',),('mental',),('sensorikwicara','wicara'),('sensorikrungu','rungu'),('sensoriknetra','netra')],
     }
-
-    if len(tables_data) >= 1:
-        # Table 0: Aktif
-        for r in tables_data[0][1:]:
-            if len(r) >= 5 and r[0].upper() != 'TOTAL':
-                kec = r[0].strip().upper()
-                try:
-                    data['aktif'][kec] = {
-                        'tps': int(r[1].replace(',', '')),
-                        'lk': int(r[2].replace(',', '')),
-                        'pr': int(r[3].replace(',', '')),
-                        'total': int(r[4].replace(',', ''))
-                    }
-                except ValueError:
-                    pass
-
-    if len(tables_data) >= 2:
-        # Table 1: TMS
-        for r in tables_data[1][1:]:
-            if len(r) >= 10 and r[0].upper() != 'TOTAL':
-                kec = r[0].strip().upper()
-                try:
-                    vals = [int(x.replace(',', '')) for x in r[1:10]]
-                    data['tms'][kec] = vals
-                except ValueError:
-                    pass
-
-    if len(tables_data) >= 3:
-        # Table 2: Baru & Ubah
-        for r in tables_data[2][1:]:
-            if len(r) >= 7 and r[0].upper() != 'TOTAL':
-                kec = r[0].strip().upper()
-                try:
-                    data['baru_ubah'][kec] = {
-                        'baru_lk': int(r[1].replace(',', '')),
-                        'baru_pr': int(r[2].replace(',', '')),
-                        'ubah_lk': int(r[3].replace(',', '')),
-                        'ubah_pr': int(r[4].replace(',', '')),
-                        'total_baru': int(r[5].replace(',', '')),
-                        'total_ubah': int(r[6].replace(',', ''))
-                    }
-                except ValueError:
-                    pass
-
-    if len(tables_data) >= 4:
-        # Table 3: Disabilitas
-        for r in tables_data[3][1:]:
-            if len(r) >= 7 and r[0].upper() != 'TOTAL':
-                kec = r[0].strip().upper()
-                try:
-                    vals = [int(x.replace(',', '')) for x in r[1:7]]
-                    vals.append(sum(vals))
-                    data['disabilitas'][kec] = vals
-                except ValueError:
-                    pass
-
+    for table in tables_data:
+        if not table:
+            continue
+        header = ' '.join(table[0]).lower()
+        key = ('baru_ubah' if 'ubah' in header and 'baru' in header else
+               'disabilitas' if 'fisik' in header and 'mental' in header else
+               'tms' if 'meninggal' in header and 'ganda' in header else
+               'aktif' if 'tps' in header and ('lk' in header or 'laki' in header) else None)
+        if not key:
+            continue
+        count = {'aktif':4,'tms':9,'baru_ubah':6,'disabilitas':6}[key]
+        normalized = [re.sub(r'[^a-z0-9]','',value.lower()) for value in table[0][1:count+1]]
+        if len(normalized) != count or any(value not in aliases for value,aliases in zip(normalized,headers[key])):
+            quality['issues'].append(dict(status='Belum lengkap',region='Kabupaten',check='Susunan kolom '+key,
+                detail='Judul atau urutan kolom tabel belum dikenali. Tabel tidak dipakai agar angka tidak tertukar.'))
+            continue
+        for row in table[1:]:
+            if not row:
+                continue
+            name = ' '.join(row[0].strip().upper().split())
+            try:
+                if len(row) < count + 1:
+                    raise ValueError('Kolom angka belum lengkap.')
+                values = []
+                for value in row[1:count+1]:
+                    value = value.strip().replace('\u00a0','')
+                    if not re.fullmatch(r'(?:\d+|\d{1,3}([.,])\d{3}(?:\1\d{3})*)', value):
+                        raise ValueError('Ada angka kosong atau format angka tidak dikenali.')
+                    values.append(int(value.replace(',','').replace('.','')))
+                if name in ('TOTAL','JUMLAH','JUMLAH TOTAL'):
+                    quality['reported_totals'][key] = values
+                    continue
+                if name in data[key]:
+                    raise ValueError('Nama kecamatan muncul lebih dari sekali dalam tabel yang sama.')
+                data[key][name] = dict(zip(fields[key],values)) if key in fields else values
+                if key == 'disabilitas':
+                    data[key][name].append(sum(values))
+            except ValueError as exc:
+                quality['issues'].append(dict(status='Belum lengkap',region=name or 'Kabupaten',
+                    check={'aktif':'Pemilih aktif','tms':'TMS','baru_ubah':'Baru dan ubah data','disabilitas':'Disabilitas'}[key], detail=str(exc)))
+    data['_quality'] = quality
     return data
 
 
@@ -368,33 +372,21 @@ def calculate_ols_regression(x_vals, y_vals):
     Menghitung Ordinary Least Squares (OLS) Linear Regression: y = m*x + c,
     beserta koefisien determinasi R^2 dan standard error of the estimate (s_yx).
     """
-    N = len(x_vals)
-    if N < 2:
-        return 0.0, float(y_vals[0]) if y_vals else 0.0, 1.0, 0.0
-
-    sum_x = sum(x_vals)
-    sum_y = sum(y_vals)
-    sum_xx = sum(x * x for x in x_vals)
-    sum_xy = sum(x * y for x, y in zip(x_vals, y_vals))
-    denom = N * sum_xx - sum_x * sum_x
-
-    if denom == 0:
-        m = 0.0
-    else:
-        m = (N * sum_xy - sum_x * sum_y) / denom
-    c = (sum_y - m * sum_x) / N
-
-    y_mean = sum_y / N
-    ss_tot = sum((y - y_mean) ** 2 for y in y_vals)
-    ss_res = sum((y - (m * x + c)) ** 2 for x, y in zip(x_vals, y_vals))
-    r2 = 1.0 - (ss_res / ss_tot) if ss_tot > 0 else 1.0
-    s_yx = math.sqrt(ss_res / max(1, N - 2)) if N > 2 else abs(m) * 0.2
-
-    return m, c, max(0.0, min(1.0, r2)), s_yx
+    return linear_fit(x_vals, y_vals)
 
 
 def parse_dataset_summary(file_path):
     """Membaca dan merangkum metrik lengkap satu file Sidalih (.mhtml / .html) atau Snapshot Berkas Revisi (.pdpb / .json) untuk keperluan komparasi dinamis."""
+    import hashlib
+    with open(file_path, 'rb') as raw_f:
+        file_digest = hashlib.sha256(raw_f.read()).hexdigest()
+    cache_key = (os.path.normcase(os.path.abspath(file_path)), file_digest)
+    cached_summary = _DATASET_SUMMARY_CACHE.get(cache_key)
+    if cached_summary is not None:
+        res = copy.deepcopy(cached_summary)
+        res['file'] = file_path
+        return res
+
     if file_path.lower().endswith(('.pdpb', '.json')):
         with open(file_path, 'r', encoding='utf-8') as f:
             snapshot = json.load(f)
@@ -456,8 +448,12 @@ def parse_dataset_summary(file_path):
             'dis_list': d,
             'rata_tps': (kpu_val / max(1, tps_val)) if tps_val > 0 else 0
         }
+        per_kec[kec]['presence'] = {table: kec in data.get(table,{}) for table in ('aktif','tms','baru_ubah','disabilitas')}
+        per_kec[kec]['tms_cats'] = list(t[:8])
+        if file_path.lower().endswith(('.pdpb', '.json')) and kec in snapshot.get('pemilih_awal_dict', {}):
+            per_kec[kec]['awal'] = snapshot['pemilih_awal_dict'][kec]
 
-    return {
+    result_dict = {
         'file': file_path,
         'label': period_lbl,
         'sort_key': sort_k,
@@ -475,6 +471,10 @@ def parse_dataset_summary(file_path):
         'tot_disabilitas': tot_disabilitas,
         'per_kec': per_kec
     }
+    if len(_DATASET_SUMMARY_CACHE) > 32:
+        _DATASET_SUMMARY_CACHE.clear()
+    _DATASET_SUMMARY_CACHE[cache_key] = copy.deepcopy(result_dict)
+    return result_dict
 
 
 def synthesize_baseline_summary(pemilih_awal_dict, label="Baseline TW II (Juni 2026)"):
@@ -1310,7 +1310,7 @@ class PDPBConverterApp:
         hdr_frame = tk.Frame(win, bg='#0F2C59', padx=16, pady=12)
         hdr_frame.pack(fill=tk.X)
         tk.Label(hdr_frame, text="PANDUAN INSTRUMEN PENGAWASAN INDEKS VOLATILITAS PEMILIH", font=('Arial', 11, 'bold'), fg='#FFFFFF', bg='#0F2C59').pack(anchor='w')
-        tk.Label(hdr_frame, text="Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una | Divisi HPPH", font=('Arial', 9), fg='#94A3B8', bg='#0F2C59').pack(anchor='w')
+        tk.Label(hdr_frame, text=f"Badan Pengawas Pemilihan Umum Kabupaten Tojo Una-Una | {DIVISION_NAME}", font=('Arial', 9), fg='#94A3B8', bg='#0F2C59').pack(anchor='w')
 
         txt_frame = tk.Frame(win, padx=12, pady=10)
         txt_frame.pack(fill=tk.BOTH, expand=True)
@@ -2034,7 +2034,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         add("             PENGAWASAN DATA PEMILIH BERKELANJUTAN (PDPB) & PROYEKSI PERTUMBUHAN")
         add("=" * 100)
         add(f"RENTANG ANALISIS    : {base['label']} s/d {target['label']} ({len(slice_data)} Periode Pengamatan)")
-        add("LEMBAGA PENGAWAS    : Bawaslu Kabupaten Tojo Una-Una (Divisi Pencegahan, Parmas & Humas)")
+        add(f"LEMBAGA PENGAWAS    : Bawaslu Kabupaten Tojo Una-Una ({DIVISION_NAME})")
         add("FOKUS ANALISIS      : Dinamika Pertumbuhan Wilayah, Deret Waktu, Anomali Kematian, Proyeksi & Beban TPS")
         add("=" * 100)
         add()
@@ -2115,8 +2115,19 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         # 5. Titik Kritis TPS
         add("5. PERINGATAN DINI KEPADATAN TPS & ESTIMASI KEBUTUHAN PENATAAN TPS")
         add("-" * 100)
+        pemilu_tps_list = [
+            (kec, d['beban_target'], d['tps'], max(0, math.ceil(d['aktif_target'] / 300) - d['tps']))
+            for kec, d in deltas_kec.items()
+            if d.get('tps', 0) > 0 and d.get('beban_target', 0) > 300
+        ]
+        if pemilu_tps_list:
+            pemilu_names = ", ".join(f"{k} ({b:.1f}/TPS)" for k, b, *_ in sorted(pemilu_tps_list, key=lambda x: x[1], reverse=True))
+            tot_p_extra = sum(ex for *_, ex in pemilu_tps_list)
+            add(f"Acuan Pemilu (maksimal 300 pemilih/TPS): {len(pemilu_tps_list)} kecamatan melebihi 300 pemilih/TPS: {pemilu_names} (indikasi penataan +{tot_p_extra} TPS).")
+        else:
+            add("Acuan Pemilu (maksimal 300 pemilih/TPS): seluruh kecamatan berada di bawah 300 pemilih/TPS.")
         if critical_kec_list:
-            add(f"Ditemukan {len(critical_kec_list)} kecamatan yang mendekati atau melampaui ambang batas regulasi (>500 pemilih/TPS):")
+            add(f"Acuan Pilkada (maksimal 500 pemilih/TPS): ditemukan {len(critical_kec_list)} kecamatan yang mendekati atau melampaui 500 pemilih/TPS:")
             for kec, b_curr, b_proj, tps_c, extra in critical_kec_list:
                 add(f"     * Kecamatan {kec}:")
                 add(f"       - Beban Saat Ini       : {b_curr:.1f} pemilih/TPS ({tps_c} TPS)")
@@ -2124,7 +2135,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                 if extra > 0:
                     add(f"       - Rekomendasi Solusi   : Perlu pemecahan atau penambahan minimal {extra} TPS baru agar beban <450/TPS.")
         else:
-            add("Seluruh kecamatan memiliki beban TPS dalam batas kapasitas aman (<500 pemilih per TPS).")
+            add("Acuan Pilkada (maksimal 500 pemilih/TPS): seluruh kecamatan memiliki beban rata-rata di bawah 500 pemilih per TPS.")
         add()
 
         # 6. Pemeringkatan Volatilitas & Dinamika Wilayah
@@ -3203,7 +3214,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             }
 
         # Total Row Form A
-        tot_status = "Klop" if tot_diff == 0 else f"{tot_diff:+d}"
+        tot_status = "Sesuai" if not discrepancies else f"{len(discrepancies)} Kec Selisih"
         self.tree_forma.insert('', tk.END, values=(
             '', 'JUMLAH TOTAL', f"{tot_c3:,}", f"{tot_meninggal:,}", f"{tot_ganda:,}",
             f"{tot_pindah:,}", f"{tot_tms:,}", f"{tot_baru:,}", f"{tot_hasil:,}",
@@ -3591,7 +3602,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                     f"Lk: {st['tot_ubah_lk']:,} | Pr: {st['tot_ubah_pr']:,} (Perbaikan Data)",
                     text_color="#6A1B9A", border_color="#6A1B9A"
                 )
-                if st['tot_diff'] == 0:
+                if not has_discrepancies(st):
                     self.kpi_audit.update_card(
                         "KLOP (SINKRON)", "100% Selaras dg BA TW2",
                         text_color="#2E7D32", border_color="#2E7D32"
@@ -3744,7 +3755,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             # --- Chart 3: Laju Pertumbuhan Bersih per Kecamatan (%) ---
             ax3 = self.axes[1, 0]
             ax3.set_aspect('auto')
-            base_d = slice_data[0]
+            base_d = slice_data[-2]
             targ_d = slice_data[-1]
             kec_deltas = []
             for k, _ in DEFAULT_KECAMATAN:
@@ -4235,12 +4246,12 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                 kb = base_d['per_kec'].get(kec, {})
                 kt = target_d['per_kec'].get(kec, {})
                 aktif_curr = kt.get('aktif', 0)
-                aktif_prev = kb.get('aktif', 0)
+                aktif_prev = kt.get('awal', kb.get('aktif', 0))
                 baru = kt.get('baru', 0)
                 tms = kt.get('tms', 0)
                 ubah = kt.get('ubah', 0)
 
-                delta_aktif = aktif_curr - aktif_prev
+                delta_aktif = baru - tms
                 net_growth_pct = (delta_aktif / max(1, aktif_prev)) * 100
                 gross_mutasi = baru + tms
                 total_aktivitas = baru + tms + ubah
@@ -4304,36 +4315,40 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                 cr = d['churn_rate']
                 net_g = d['net_growth_pct']
 
-                if cr >= mean_rate * 1.20:
-                    d['tier'] = "Tinggi (Sangat Dinamis)"
+                if cr == 0:
+                    d['tier'] = 'Tidak ada penambahan/pencoretan'
+                    d['tier_code'] = 'LOW'
+                    d['color'] = '#107C41'
+                elif cr >= mean_rate * 1.20:
+                    d['tier'] = "Perubahan tinggi"
                     d['tier_code'] = "HIGH"
                     d['color'] = "#C62828"
                 elif cr >= mean_rate * 0.75:
-                    d['tier'] = "Sedang (Moderat)"
+                    d['tier'] = "Perubahan sedang"
                     d['tier_code'] = "MEDIUM"
                     d['color'] = "#ED6C02"
                 else:
-                    d['tier'] = "Rendah (Stabil)"
+                    d['tier'] = "Perubahan rendah"
                     d['tier_code'] = "LOW"
                     d['color'] = "#107C41"
 
-                if cr >= median_rate:
+                if cr > 0 and cr >= median_rate:
                     if net_g >= 0:
-                        d['quadrant'] = "Ekspansif Dinamis"
-                        d['quadrant_desc'] = "Volatilitas Tinggi & Tumbuh (Rawan Ganda/Baru)"
+                        d['quadrant'] = "Tinggi, bertambah"
+                        d['quadrant_desc'] = "Penambahan dan pencoretan relatif tinggi; jumlah bersih tetap atau bertambah. Periksa dokumen pemilih baru."
                         d['q_code'] = "Q1"
                     else:
-                        d['quadrant'] = "Pembersihan Agresif"
-                        d['quadrant_desc'] = "Volatilitas Tinggi & Menyusut (Rawan Erosi TMS)"
+                        d['quadrant'] = "Tinggi, berkurang"
+                        d['quadrant_desc'] = "Penambahan dan pencoretan relatif tinggi; jumlah bersih berkurang. Periksa dasar pencoretan."
                         d['q_code'] = "Q2"
                 else:
                     if net_g < 0:
-                        d['quadrant'] = "Erosi Pasif"
-                        d['quadrant_desc'] = "Volatilitas Rendah & Menyusut Perlahan"
+                        d['quadrant'] = "Rendah, berkurang"
+                        d['quadrant_desc'] = "Penambahan dan pencoretan relatif rendah; jumlah bersih berkurang. Lakukan pemeriksaan rutin."
                         d['q_code'] = "Q3"
                     else:
-                        d['quadrant'] = "Konsolidasi Stabil"
-                        d['quadrant_desc'] = "Volatilitas Rendah & Tumbuh Terkendali"
+                        d['quadrant'] = "Rendah, tetap/bertambah"
+                        d['quadrant_desc'] = "Penambahan dan pencoretan relatif rendah; jumlah bersih tetap atau bertambah. Lakukan pemeriksaan rutin."
                         d['q_code'] = "Q4"
 
         return results
@@ -4583,7 +4598,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         narasi.append(f"   d. Hasil Matematis Form A (Awal - TMS + Baru)               : {tot_hasil:,} pemilih.")
         narasi.append(f"   e. Jumlah Pemilih Aktif pada Dashboard Sidalih KPU          : {tot_kpu:,} pemilih.\n")
 
-        if tot_diff == 0:
+        if not discrepancies:
             narasi.append("2. KESIMPULAN PENGAWASAN:")
             narasi.append("   [STATUS: SINKRON / KLOP 100%]")
             narasi.append("   Seluruh angka pergerakan pemilih pada Sidalih KPU telah memenuhi prinsip pembukuan")
@@ -4766,7 +4781,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         plt.close(fig2)
         paths['disabilitas'] = p2
 
-        # 3. DIAGRAM 3: Beban Kepadatan TPS vs Batas Regulasi 500
+        # 3. DIAGRAM 3: Beban Kepadatan TPS vs Acuan Pemilu 300 & Pilkada 500
         fig3, ax3 = plt.subplots(figsize=(8.0, 3.2), dpi=250)
         fig3.patch.set_facecolor('#FFFFFF')
 
@@ -4778,19 +4793,19 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         t_dens = [d for _, _, _, d in tps_ranked]
         t_cnts = [cnt for _, _, cnt, _ in tps_ranked]
 
-        bar_colors = ['#DC2626' if v >= 500 else ('#D97706' if v >= 450 else '#0F2C59') for v in t_dens]
+        bar_colors = ['#DC2626' if v >= 500 else ('#D97706' if v > 300 else '#0F2C59') for v in t_dens]
         x_pos = range(len(t_kecs))
         bars = ax3.bar(x_pos, t_dens, color=bar_colors, width=0.62, alpha=0.9)
         ax3.set_xticks(x_pos)
         ax3.set_xticklabels(t_kecs, fontsize=6.8, rotation=25, ha='right')
         ax3.set_ylabel("Rerata Pemilih / TPS", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax3.set_title("Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas Regulasi 500 Pemilih/TPS",
+        ax3.set_title("Kepadatan Rata-rata Pemilih per TPS (Acuan Pemilu 300 & Pilkada 500)",
                       fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
         ax3.grid(axis='y', linestyle='--', alpha=0.35)
         ax3.set_facecolor('#FAFAFA')
 
-        ax3.axhline(500, color='#DC2626', linestyle='--', linewidth=1.2, label='Batas Maksimal Regulasi (500/TPS)')
-        ax3.axhline(450, color='#D97706', linestyle=':', linewidth=1.0, label='Ambang Peringatan Kepadatan (450/TPS)')
+        ax3.axhline(300, color='#2563EB', linestyle='--', linewidth=1.1, label='Acuan Pemilu (300/TPS)')
+        ax3.axhline(500, color='#DC2626', linestyle='--', linewidth=1.2, label='Acuan Pilkada (500/TPS)')
 
         for bar, val, tps in zip(bars, t_dens, t_cnts):
             ax3.annotate(f"{val:.1f}\n({tps} TPS)",
@@ -4811,17 +4826,30 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         fig4, ax4 = plt.subplots(figsize=(8.0, 3.2), dpi=250)
         fig4.patch.set_facecolor('#FFFFFF')
 
-        t_data = self.timeline_datasets if hasattr(self, 'timeline_datasets') and self.timeline_datasets and len(self.timeline_datasets) >= 2 else []
+        strict_periods = getattr(self, 'require_consecutive_periods', False)
+        t_data = self.timeline_datasets if hasattr(self, 'timeline_datasets') and self.timeline_datasets and (len(self.timeline_datasets) >= 2 or strict_periods) else []
         if not t_data:
-            t_data = [
+            t_data = ([{'label': self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else 'Realisasi Berjalan',
+                        'total_kpu': st.get('tot_kpu', 0)}] if strict_periods else [
                 {'label': 'Baseline BA TW II (Juni 2026)', 'total_kpu': st.get('tot_c3', 0)},
                 {'label': self.periode_entry.get().strip() if hasattr(self, 'periode_entry') else 'Realisasi Berjalan', 'total_kpu': st.get('tot_kpu', 0)}
-            ]
+            ])
 
         N = len(t_data)
         hist_x = list(range(N))
+        if strict_periods and all('sort_key' in d for d in t_data):
+            quarter_ids = [d['sort_key'][0] * 4 + (d['sort_key'][1] - 1) // 3 for d in t_data]
+            hist_x = [q - quarter_ids[0] for q in quarter_ids]
+        else:
+            quarter_ids = []
+        can_project = not strict_periods or (N >= 2 and len(quarter_ids) == N and
+                                             all(b - a == 1 for a, b in zip(quarter_ids, quarter_ids[1:])))
+        if strict_periods:
+            from data_analysis import forecast
+            can_project = forecast(t_data) is not None
+        self.report_projection_available = can_project
         hist_y = [d.get('total_kpu', 0) for d in t_data]
-        m, c, r2, s_yx = calculate_ols_regression(hist_x, hist_y)
+        m, c, r2, s_yx = calculate_ols_regression(hist_x, hist_y) if can_project else (0, 0, 0, 0)
 
         step_growth = hist_y[-1] - hist_y[-2] if N >= 2 else (hist_y[-1] * 0.005)
         proj_mod_1 = int(round(m * N + c))
@@ -4832,38 +4860,54 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         proj_kons_1 = int(round(proj_mod_1 - band))
         proj_agr_2 = int(round(proj_mod_2 + band * 1.4))
         proj_kons_2 = int(round(proj_mod_2 - band * 1.4))
+        if strict_periods and can_project:
+            from data_analysis import projection_scenarios
+            proj_kons_1, proj_mod_1, proj_agr_1, proj_kons_2, proj_mod_2, proj_agr_2 = projection_scenarios(m, c, s_yx, N)
 
         short_lbls = [d['label'].replace("Triwulan ", "TW ").replace(" (September 2026)", " (Sep)").replace(" (Juni 2026)", " (Jun)").replace("Baseline ", "") for d in t_data]
+        if strict_periods and quarter_ids:
+            actual_labels = dict(zip(quarter_ids, short_lbls))
+            short_lbls = [actual_labels.get(q, f"Jeda TW {q % 4 + 1} {q // 4}")
+                          for q in range(quarter_ids[0], quarter_ids[-1] + 1)]
 
-        ax4.plot(hist_x, hist_y, color='#0F2C59', linewidth=2.4, marker='o', markersize=6, label='Realisasi Historis')
+        if strict_periods:
+            for i in range(N - 1):
+                if hist_x[i + 1] - hist_x[i] == 1:
+                    ax4.plot(hist_x[i:i + 2], hist_y[i:i + 2], color='#0F2C59', linewidth=2.4)
+            ax4.scatter(hist_x, hist_y, color='#0F2C59', label='Realisasi Historis')
+        else:
+            ax4.plot(hist_x, hist_y, color='#0F2C59', linewidth=2.4, marker='o', markersize=6, label='Realisasi Historis')
 
-        px = [N - 1, N, N + 1]
+        px = [hist_x[-1], hist_x[-1] + 1, hist_x[-1] + 2]
         p_mod = [hist_y[-1], proj_mod_1, proj_mod_2]
         p_agr = [hist_y[-1], proj_agr_1, proj_agr_2]
         p_kons = [hist_y[-1], proj_kons_1, proj_kons_2]
 
-        ax4.plot(px, p_mod, color='#0288D1', linewidth=1.8, linestyle='--', marker='o', markersize=5, label=f'Moderat ({proj_mod_1:,})')
-        ax4.plot(px, p_agr, color='#107C41', linewidth=1.4, linestyle=':', marker='^', markersize=4.5, label=f'Agresif ({proj_agr_1:,})')
-        ax4.plot(px, p_kons, color='#D83B01', linewidth=1.4, linestyle=':', marker='v', markersize=4.5, label=f'Konservatif ({proj_kons_1:,})')
-        ax4.fill_between(px, p_kons, p_agr, color='#0288D1', alpha=0.12, label='Rentang Kepercayaan Estimasi')
+        if can_project:
+            ax4.plot(px, p_mod, color='#0288D1', linewidth=1.8, linestyle='--', marker='o', markersize=5, label=f'Moderat ({proj_mod_1:,})')
+            ax4.plot(px, p_agr, color='#107C41', linewidth=1.4, linestyle=':', marker='^', markersize=4.5, label=f'Agresif ({proj_agr_1:,})')
+            ax4.plot(px, p_kons, color='#D83B01', linewidth=1.4, linestyle=':', marker='v', markersize=4.5, label=f'Konservatif ({proj_kons_1:,})')
+            ax4.fill_between(px, p_kons, p_agr, color='#0288D1', alpha=0.12, label='Rentang Kepercayaan Estimasi')
 
-        all_x = list(range(N + 2))
-        all_lbls = short_lbls + ['Proyeksi (T+1)', 'Proyeksi (T+2)']
+        all_x = list(range(hist_x[-1] + (3 if can_project else 1)))
+        all_lbls = short_lbls + (['Proyeksi (T+1)', 'Proyeksi (T+2)'] if can_project else [])
         ax4.set_xticks(all_x)
         ax4.set_xticklabels(all_lbls, fontsize=7.0, rotation=15, ha='right')
         ax4.set_ylabel("Jumlah Pemilih", fontsize=7.5, fontweight='bold', color='#1E293B')
-        ax4.set_title(f"Model Regresi Tren Deret Waktu & Proyeksi Pertumbuhan (Model OLS R²: {r2:.3f})",
+        ax4.set_title((f"Model Regresi Tren Deret Waktu & Proyeksi Pertumbuhan (Model OLS R²: {r2:.3f})"
+                       if can_project else "Tren historis: proyeksi menunggu triwulan berurutan"),
                       fontsize=8.5, fontweight='bold', color='#0F2C59', pad=8)
         ax4.grid(axis='both', linestyle='--', alpha=0.35)
         ax4.set_facecolor('#FAFAFA')
 
         for i, val in enumerate(hist_y):
-            ax4.annotate(f"{val:,}", (i, val), xytext=(0, 5), textcoords="offset points",
+            ax4.annotate(f"{val:,}", (hist_x[i], val), xytext=(0, 5), textcoords="offset points",
                          ha='center', fontsize=6.8, fontweight='bold', color='#0F2C59')
-        ax4.annotate(f"{proj_mod_1:,}", (N, proj_mod_1), xytext=(0, 5), textcoords="offset points",
-                     ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
-        ax4.annotate(f"{proj_mod_2:,}", (N + 1, proj_mod_2), xytext=(0, 5), textcoords="offset points",
-                     ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
+        if can_project:
+            ax4.annotate(f"{proj_mod_1:,}", (px[1], proj_mod_1), xytext=(0, 5), textcoords="offset points",
+                         ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
+            ax4.annotate(f"{proj_mod_2:,}", (px[2], proj_mod_2), xytext=(0, 5), textcoords="offset points",
+                         ha='center', fontsize=6.8, fontweight='bold', color='#0288D1')
 
         ax4.margins(x=0.06, y=0.18)
         ax4.legend(loc='upper left', fontsize=6.8, framealpha=0.9)
@@ -5161,8 +5205,8 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         story.append(Paragraph("LAPORAN ANALISIS EKSEKUTIF PENGAWASAN DATA PEMILIH BERKELANJUTAN (PDPB)", style_subtitle))
         story.append(Spacer(1, 3))
 
-        audit_status_str = "SINKRON 100% (KLOP)" if tot_diff == 0 else f"SELISIH {tot_diff:+d} PEMILIH (PERLU TELUSUR)"
-        audit_color = '#107C41' if tot_diff == 0 else '#B91C1C'
+        audit_status_str = "SINKRON 100% (KLOP)" if not has_discrepancies(st) else f"SELISIH {tot_diff:+d} PEMILIH (PERLU TELUSUR)"
+        audit_color = '#107C41' if not has_discrepancies(st) else '#B91C1C'
 
         is_non_tahapan = self.is_non_tahapan_mode()
         now_dt = datetime.now()
@@ -5174,7 +5218,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             [Paragraph("PERIODE DATA", style_meta_lbl), Paragraph(f": {periode_str.upper()}", style_meta_val),
              Paragraph("STATUS AUDIT", style_meta_lbl), Paragraph(f": <font color='{audit_color}'><b>{audit_status_str}</b></font>", style_meta_val)],
             [Paragraph("LEMBAGA PENGAWAS", style_meta_lbl), Paragraph(": Bawaslu Kabupaten Tojo Una-Una", style_meta_val),
-             Paragraph("DIVISI TEKNIS", style_meta_lbl), Paragraph(": Pencegahan, Parmas & Humas", style_meta_val)],
+             Paragraph("DIVISI TEKNIS", style_meta_lbl), Paragraph(": " + DIVISION_NAME.removeprefix("Divisi "), style_meta_val)],
             [Paragraph("SUMBER DATA", style_meta_lbl), Paragraph(": Sidalih KPU & Berita Acara Form A", style_meta_val),
              Paragraph("KLASIFIKASI", style_meta_lbl), Paragraph(": Dokumen Resmi Analisis Pengawasan", style_meta_val)],
             [Paragraph("TANGGAL CETAK", style_meta_lbl), Paragraph(f": Dicetak pada tanggal {tgl_cetak_full}", style_meta_val),
@@ -5194,7 +5238,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         story.append(Spacer(1, 6))
 
         # 2. Executive Callout Box
-        rec_status_narr = "Seluruh 12 kecamatan berstatus <b>SINKRON 100%</b> antara Form A dan Sidalih KPU." if tot_diff == 0 else f"Ditemukan selisih <b>{tot_diff:+d} pemilih</b> di {len(disc_kecs_sorted)} kecamatan yang membutuhkan klarifikasi tertulis KPU sebelum pleno."
+        rec_status_narr = "Seluruh 12 kecamatan berstatus <b>SINKRON 100%</b> antara Form A dan Sidalih KPU." if not has_discrepancies(st) else f"Ditemukan selisih <b>{tot_diff:+d} pemilih</b> di {len(disc_kecs_sorted)} kecamatan yang membutuhkan klarifikasi tertulis KPU sebelum pleno."
         callout_text = f"""<b>RINGKASAN EKSEKUTIF & SOROTAN HASIL PENGAWASAN:</b><br/>
 • <b>Populasi & Komposisi:</b> Total pemilih aktif terdaftar mencapai <b>{tot_kpu:,} pemilih</b> ({tot_lk:,} Laki-laki / {pct_lk:.1f}% dan {tot_pr:,} Perempuan / {pct_pr:.1f}%), terdistribusi di {len(kec_names)} kecamatan dan {tot_tps:,} TPS dengan rata-rata beban <b>{avg_tps:.1f} pemilih/TPS</b>.<br/>
 • <b>Perubahan Bersih:</b> Mengalami pertumbuhan bersih sebesar <b>+{net_growth:,} pemilih (+{pct_growth:.2f}%)</b> dibanding Jumlah Pemilih Awal ({tot_c3:,} pemilih), didorong penambahan {tot_baru:,} pemilih baru serta pengurangan {tot_tms:,} pemilih TMS ({tot_meninggal:,} meninggal dunia).<br/>
@@ -5218,7 +5262,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         kpi_card1 = [Paragraph("TOTAL PEMILIH AKTIF", style_kpi_lbl), Paragraph(f"{tot_kpu:,}", style_kpi_val), Paragraph(f"{len(kec_names)} Kec | {tot_tps:,} TPS", style_kpi_sub)]
         kpi_card2 = [Paragraph("PERTUMBUHAN BERSIH", style_kpi_lbl), Paragraph(f"{net_growth:+d}", style_kpi_val), Paragraph(f"{pct_growth:+.2f}% vs Pemilih Awal", style_kpi_sub)]
         kpi_card3 = [Paragraph("PEMILIH DISABILITAS", style_kpi_lbl), Paragraph(f"{tot_disabilitas:,}", style_kpi_val), Paragraph(f"{dis_prevalence:.2f}% dari Total DPT", style_kpi_sub)]
-        kpi_card4 = [Paragraph("STATUS AUDIT REKONSILIASI", style_kpi_lbl), Paragraph("SINKRON 100%" if tot_diff == 0 else f"{tot_diff:+d} SELISIH", style_kpi_val), Paragraph("12/12 Kec Sesuai" if tot_diff == 0 else f"{len(disc_kecs_sorted)} Kec Selisih Data", style_kpi_sub)]
+        kpi_card4 = [Paragraph("STATUS AUDIT REKONSILIASI", style_kpi_lbl), Paragraph("SINKRON 100%" if not has_discrepancies(st) else f"{tot_diff:+d} SELISIH", style_kpi_val), Paragraph("12/12 Kec Sesuai" if not has_discrepancies(st) else f"{len(disc_kecs_sorted)} Kec Selisih Data", style_kpi_sub)]
 
         kpi_table = RLTable([[kpi_card1, kpi_card2, kpi_card3, kpi_card4]], colWidths=[126, 126, 126, 127])
         kpi_table.setStyle(TableStyle([
@@ -5244,7 +5288,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         # 5. Bagian 2: Tabel Rekapitulasi 12 Kecamatan
         story.append(PageBreak())
         story.append(Paragraph("2. REKAPITULASI DATA PER KECAMATAN & HASIL REKONSILIASI FORM A", style_h1))
-        p2_text = f"""Tabel di bawah menyajikan rekapitulasi lengkap 12 kecamatan di Kabupaten Tojo Una-Una. Hasil komparasi antara Jumlah Pemilih Seharusnya (Hitungan BA Form A) berbanding data riil di aplikasi Sidalih KPU menunjukkan status: <b>{'SINKRON 100%' if tot_diff == 0 else f'DITEMUKAN SELISIH {tot_diff:+d} PEMILIH'}</b>."""
+        p2_text = f"""Tabel di bawah menyajikan rekapitulasi lengkap 12 kecamatan di Kabupaten Tojo Una-Una. Hasil komparasi antara Jumlah Pemilih Seharusnya (Hitungan BA Form A) berbanding data riil di aplikasi Sidalih KPU menunjukkan status: <b>{'SINKRON 100%' if not has_discrepancies(st) else f'DITEMUKAN SELISIH {tot_diff:+d} PEMILIH'}</b>."""
         story.append(Paragraph(p2_text, style_body))
 
         table_headers = [
@@ -5432,25 +5476,27 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         # 8. Bagian 5: Kepadatan Beban TPS
         story.append(PageBreak())
         story.append(Paragraph("5. EVALUASI KEPADATAN BEBAN TPS VS AMBANG BATAS REGULASI", style_h1))
-        p4_text = f"""KPU mengatur kapasitas maksimal TPS sebanyak 500 pemilih. Di Kabupaten Tojo Una-Una, rata-rata beban mencapai {avg_tps:.1f} pemilih per TPS. Namun demikian, terdapat disparitas beban antarkecamatan yang signifikan antara wilayah perkotaan padat penduduk dan wilayah kepulauan terpencil yang membutuhkan manajemen logistik dan mitigasi antrean yang cermat."""
+        p4_text = f"""Acuan batas maksimal pemilih per TPS adalah 300 pemilih untuk Pemilu dan 500 pemilih untuk Pilkada. Di Kabupaten Tojo Una-Una, rata-rata beban mencapai {avg_tps:.1f} pemilih per TPS. Namun demikian, terdapat disparitas beban antarkecamatan yang signifikan antara wilayah perkotaan padat penduduk dan wilayah kepulauan terpencil yang membutuhkan manajemen logistik dan antisipasi antrean yang cermat."""
         story.append(Paragraph(p4_text, style_body))
 
         if 'tps' in chart_paths and os.path.exists(chart_paths['tps']):
             story.append(RLImage(chart_paths['tps'], width=505, height=202))
-            story.append(Paragraph("Gambar 5.1: Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas 500 Pemilih", style_caption))
+            story.append(Paragraph("Gambar 5.1: Kepadatan Rata-rata Pemilih per TPS (Acuan Pemilu 300 & Pilkada 500)", style_caption))
 
         # 9. Bagian 6: Deret Waktu & Model Proyeksi Prediktif
         story.append(Paragraph("6. TREN DERET WAKTU & MODEL PROYEKSI PREDIKTIF MULTI-PERIODE", style_h1))
-        p5_text = f"""Berdasarkan model regresi linier Ordinary Least Squares (OLS) terhadap deret waktu pemutakhiran data pemilih berkelanjutan (R² = {r2:.3f}, Standard Error = ±{s_yx:.1f}), estimasi jumlah pemilih pada kuartal mendatang (T+1) diproyeksikan berada pada angka <b>{proj_mod_1:,} pemilih</b> (Skenario Moderat). Rentang estimasi berkisar antara {proj_kons_1:,} pemilih (Skenario Konservatif) hingga {proj_agr_1:,} pemilih (Skenario Agresif)."""
+        p5_text = (f"""Berdasarkan model regresi linier Ordinary Least Squares (OLS) terhadap deret waktu pemutakhiran data pemilih berkelanjutan (R² = {r2:.3f}, Standard Error = ±{s_yx:.1f}), estimasi jumlah pemilih pada kuartal mendatang (T+1) diproyeksikan berada pada angka <b>{proj_mod_1:,} pemilih</b> (Skenario Moderat). Rentang estimasi berkisar antara {proj_kons_1:,} pemilih (Skenario Konservatif) hingga {proj_agr_1:,} pemilih (Skenario Agresif)."""
+                   if getattr(self, 'report_projection_available', True) else
+                   "Data triwulan berurutan belum cukup atau terdapat jeda. Proyeksi belum ditampilkan.")
         story.append(Paragraph(p5_text, style_body))
 
         if 'proyeksi' in chart_paths and os.path.exists(chart_paths['proyeksi']):
             story.append(RLImage(chart_paths['proyeksi'], width=505, height=202))
-            story.append(Paragraph("Gambar 6.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)", style_caption))
+            story.append(Paragraph("Gambar 6.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)" if getattr(self, 'report_projection_available', True) else "Gambar 6.1: Tren historis dengan jeda triwulan", style_caption))
 
         # 10. Bagian 7: Rekomendasi Pengawasan & Tanda Tangan
         story.append(Paragraph("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", style_h1))
-        rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if tot_diff == 0 else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
+        rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if not has_discrepancies(st) else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
         
         if is_non_tahapan:
             rec5 = f"<b>5. Tindak Lanjut Berbasis Tipologi Wilayah:</b> Bawaslu Kabupaten Tojo Una-Una (melalui Tim Pengawas PDPB) memfokuskan pengawasan uji petik faktual secara intensif di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung pemilih TMS langsung di lapangan."
@@ -5461,7 +5507,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             f"<b>1. Penelusuran Selisih Data:</b> {rec1}",
             f"<b>2. Akselerasi Akta Kematian:</b> Memperkuat koordinasi lintas lembaga bersama Dinas Kependudukan dan Pencatatan Sipil guna mempercepat penerbitan akta kematian bagi {tot_meninggal:,} pemilih meninggal dunia agar status TMS memiliki kepastian hukum penuh.",
             f"<b>3. Pemenuhan Aksesibilitas TPS:</b> Memastikan pendirian TPS bagi {tot_disabilitas:,} pemilih disabilitas berlokasi di area datar, bebas undakan, serta menyediakan alat bantu braille bagi pemilih disabilitas netra.",
-            "<b>4. Penataan Beban TPS:</b> Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara.",
+            "<b>4. Penataan Beban TPS:</b> Merencanakan penataan atau pemecahan TPS di kecamatan dengan kepadatan melebihi acuan Pemilu (300 pemilih/TPS) dan mengantisipasi wilayah yang mendekati batas Pilkada (500 pemilih/TPS) guna memperlancar pemungutan suara.",
             rec5
         ]
         for r in recs:
@@ -5471,10 +5517,10 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
 
         # Catatan Penafian (Disclaimer) Sesuai Arahan Pimpinan Bawaslu
         disclaimer_p = Paragraph(
-            "<b>Catatan:</b> Kami dari Bawaslu Kabupaten Tojo Una-una, menyadari sepenuhnya bahwa dokumen analisis ini "
+            "<b>Catatan:</b> Kami dari Bawaslu Kabupaten Tojo Una-Una, menyadari sepenuhnya bahwa dokumen analisis ini "
             "masih jauh dari kata sempurna dan memiliki banyak keterbatasan, terutama pada ruang lingkup sampel data yang dimiliki. "
             "Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta-fakta sebenarnya di lapangan. "
-            "Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-una agar hak pilih masyarakat yang tetap terjaga dengan baik.<br/>"
+            "Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-Una agar hak pilih masyarakat tetap terjaga dengan baik.<br/>"
             f"<font color='#64748B'><i>(Dicetak pada tanggal: {tgl_cetak_full})</i></font>",
             ParagraphStyle('DiscBox', parent=styles['Normal'], fontName='Helvetica', fontSize=6.5, leading=8.5, textColor=colors.HexColor('#334155'))
         )
@@ -5493,7 +5539,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
 
         sig_tim = "TIM PENGAWAS PEMUTAKHIRAN DATA PEMILIH BERKELANJUTAN (PDPB)" if is_non_tahapan else "TIM PENGAWAS TAHAPAN PEMILIHAN"
         sig_data = [
-            [Paragraph("", style_body), Paragraph(f"Ampana, {tgl_cetak_date}<br/><b>BADAN PENGAWAS PEMILIHAN UMUM<br/>KABUPATEN TOJO UNA-UNA</b><br/><br/><br/><br/><u><b>{sig_tim}</b></u><br/>Divisi Pencegahan, Partisipasi Masyarakat & Humas", ParagraphStyle('Sig', parent=styles['Normal'], fontName='Helvetica', fontSize=7.2, leading=9.5, alignment=1))]
+            [Paragraph("", style_body), Paragraph(f"Ampana, {tgl_cetak_date}<br/><b>BADAN PENGAWAS PEMILIHAN UMUM<br/>KABUPATEN TOJO UNA-UNA</b><br/><br/><br/><br/><u><b>{sig_tim}</b></u><br/>{DIVISION_NAME}", ParagraphStyle('Sig', parent=styles['Normal'], fontName='Helvetica', fontSize=7.2, leading=9.5, alignment=1))]
         ]
         sig_tbl = RLTable(sig_data, colWidths=[280, 225])
         sig_tbl.setStyle(TableStyle([
@@ -5572,12 +5618,12 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         r_t2.font.color.rgb = RGBColor(31, 73, 125)
 
         # Metadata Table
-        audit_status_str = "SINKRON 100% (KLOP)" if tot_diff == 0 else f"SELISIH {tot_diff:+d} PEMILIH (PERLU TELUSUR)"
+        audit_status_str = "SINKRON 100% (KLOP)" if not has_discrepancies(st) else f"SELISIH {tot_diff:+d} PEMILIH (PERLU TELUSUR)"
         tbl_meta = doc.add_table(rows=4, cols=4)
         tbl_meta.alignment = WD_TABLE_ALIGNMENT.CENTER
         meta_rows = [
             [("PERIODE DATA", True), (f": {periode_str.upper()}", False), ("STATUS AUDIT", True), (f": {audit_status_str}", True)],
-            [("LEMBAGA PENGAWAS", True), (": Bawaslu Kabupaten Tojo Una-Una", False), ("DIVISI TEKNIS", True), (": Pencegahan, Parmas & Humas", False)],
+            [("LEMBAGA PENGAWAS", True), (": Bawaslu Kabupaten Tojo Una-Una", False), ("DIVISI TEKNIS", True), (": " + DIVISION_NAME.removeprefix("Divisi "), False)],
             [("SUMBER DATA", True), (": Sidalih KPU & BA Form A", False), ("KLASIFIKASI", True), (": Dokumen Resmi Analisis Pengawasan", False)],
             [("TANGGAL CETAK", True), (f": Dicetak pada tanggal {tgl_cetak_full}", False), ("KONTEKS TAHAPAN", True), (f": {konteks_str}", False)]
         ]
@@ -5618,7 +5664,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         bullets = [
             f"Populasi & Komposisi: Total pemilih aktif terdaftar mencapai {tot_kpu:,} pemilih ({tot_lk:,} Lk / {pct_lk:.1f}% dan {tot_pr:,} Pr / {pct_pr:.1f}%), terdistribusi di {len(kec_names)} kecamatan dan {tot_tps:,} TPS dengan rata-rata {avg_tps:.1f} pemilih/TPS.",
             f"Perubahan Bersih: Mengalami penambahan bersih +{net_growth:,} pemilih (+{pct_growth:.2f}%) dibanding baseline {tot_c3:,} pemilih, didorong {tot_baru:,} pemilih baru dan {tot_tms:,} pemilih TMS ({tot_meninggal:,} meninggal dunia).",
-            f"Hasil Rekonsiliasi: {'Seluruh 12 kecamatan berstatus SINKRON 100% antara Form A dan Sidalih KPU.' if tot_diff == 0 else f'Ditemukan selisih {tot_diff:+d} pemilih di {len(disc_kecs_sorted)} kecamatan yang membutuhkan klarifikasi tertulis KPU sebelum pleno.'}",
+            f"Hasil Rekonsiliasi: {'Seluruh 12 kecamatan berstatus SINKRON 100% antara Form A dan Sidalih KPU.' if not has_discrepancies(st) else f'Ditemukan selisih {tot_diff:+d} pemilih di {len(disc_kecs_sorted)} kecamatan yang membutuhkan klarifikasi tertulis KPU sebelum pleno.'}",
             f"Inklusivitas: Terdata {tot_disabilitas:,} pemilih disabilitas ({dis_prevalence:.2f}%) dengan ragam terbanyak fisik ({tot_dis_cats[0]:,}) dan mental ({tot_dis_cats[2]:,}) yang memerlukan jaminan TPS aksesibel."
         ]
         for b in bullets:
@@ -5639,7 +5685,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             ("TOTAL PEMILIH AKTIF", f"{tot_kpu:,}", f"{len(kec_names)} Kec | {tot_tps:,} TPS"),
             ("PERTUMBUHAN BERSIH", f"{net_growth:+d}", f"{pct_growth:+.2f}% vs Pemilih Awal"),
             ("PEMILIH DISABILITAS", f"{tot_disabilitas:,}", f"{dis_prevalence:.2f}% dari Total DPT"),
-            ("STATUS REKONSILIASI", "SINKRON 100%" if tot_diff == 0 else f"{tot_diff:+d} SELISIH", "12/12 Kec Sesuai" if tot_diff == 0 else f"{len(disc_kecs_sorted)} Kec Selisih Data")
+            ("STATUS REKONSILIASI", "SINKRON 100%" if not has_discrepancies(st) else f"{tot_diff:+d} SELISIH", "12/12 Kec Sesuai" if not has_discrepancies(st) else f"{len(disc_kecs_sorted)} Kec Selisih Data")
         ]
         for c_i, (lbl, val, sub) in enumerate(kpis):
             cell = tbl_kpi.cell(0, c_i)
@@ -5666,6 +5712,8 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
         def add_heading_styled(text, level=1):
+            from app_language import plain_language
+            text = plain_language(text)
             h = doc.add_paragraph()
             h.paragraph_format.space_before = Pt(10)
             h.paragraph_format.space_after = Pt(3)
@@ -5681,6 +5729,8 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                 run.font.color.rgb = RGBColor(31, 73, 125)
 
         def add_body_p(text):
+            from app_language import plain_language
+            text = plain_language(text)
             p = doc.add_paragraph()
             p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             p.paragraph_format.space_before = Pt(2)
@@ -5716,7 +5766,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         # 5. Bagian 2
         doc.add_page_break()
         add_heading_styled("2. REKAPITULASI DATA PER KECAMATAN & HASIL REKONSILIASI FORM A", level=1)
-        add_body_p(f"Tabel di bawah menyajikan rekapitulasi lengkap 12 kecamatan di Kabupaten Tojo Una-Una. Hasil komparasi antara Jumlah Pemilih Seharusnya (Hitungan BA Form A) berbanding data riil di aplikasi Sidalih KPU menunjukkan status: {'SINKRON 100%' if tot_diff == 0 else f'DITEMUKAN SELISIH {tot_diff:+d} PEMILIH'}.")
+        add_body_p(f"Tabel di bawah menyajikan rekapitulasi lengkap 12 kecamatan di Kabupaten Tojo Una-Una. Hasil komparasi antara Jumlah Pemilih Seharusnya (Hitungan BA Form A) berbanding data riil di aplikasi Sidalih KPU menunjukkan status: {'SINKRON 100%' if not has_discrepancies(st) else f'DITEMUKAN SELISIH {tot_diff:+d} PEMILIH'}.")
 
         tbl_f = doc.add_table(rows=len(DEFAULT_KECAMATAN) + 2, cols=10)
         tbl_f.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -5820,7 +5870,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             else:
                 return "Stabilitas Optimal (Pengawasan Rutin)"
 
-        add_body_p(f"Indeks Volatilitas mengukur intensitas perputaran pemilih kotor (Gross Churn = Pemilih Baru + TMS) relatif terhadap populasi pemilih aktif: Churn Rate (%) = (Baru + TMS) / Pemilih Aktif × 100%. Instrumen ini dirancang guna mengatasi kelemahan analisis pertumbuhan bersih (Net Growth), di mana arus masuk dan keluar yang seimbang acap kali tersamarkan seolah wilayah tersebut pasif padahal mengalami dinamika administrasi lapangan yang sangat tinggi. Rerata volatilitas Kabupaten Tojo Una-Una tercatat sebesar {kab_churn_rate:.2f}% ({tot_mut_kab:,} mutasi kotor), dengan titik konsentrasi gejolak kependudukan tertinggi berada di Kecamatan {top3_str}.")
+        add_body_p(f"Ada {tot_mut_kab:,} penambahan dan pencoretan, setara dengan {kab_churn_rate:.2f}% dari jumlah pemilih aktif kabupaten. Penambahan dan pencoretan dihitung bersama agar perubahan tetap terlihat ketika keduanya saling menutup. Kecamatan dengan persentase tertinggi: {top3_str}. Angka ini membantu memilih wilayah pemeriksaan; keabsahan data tetap perlu diperiksa melalui bukti pendukung.")
         add_img_caption(chart_paths.get('volatilitas'), "Gambar 4.1: Pemeringkatan Laju Volatilitas Mutasi Kotor (% Churn) dan Matriks 4-Kuadran Tipologi Kerawanan Wilayah")
 
         tbl_v = doc.add_table(rows=len(sorted_vol) + 2, cols=10)
@@ -5898,22 +5948,22 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             r.font.color.rgb = RGBColor(15, 44, 89)
 
         doc.add_paragraph().paragraph_format.space_after = Pt(4)
-        add_body_p(f"VERDICT STRATEGIS PENGAWASAN BAWASLU: Berdasarkan matriks tipologi di atas, Bawaslu Kabupaten Tojo Una-Una menetapkan status prioritas pengawasan: (1) Kuadran 1 (Ekspansif Dinamis - {top3_str}): Menjadi lokus utama pengawasan uji petik faktual door-to-door terhadap dokumen pendukung pemilih baru dan pemilih pemula guna mencegah potensi pemilih ganda; (2) Kuadran 2 (Pembersihan Agresif): Fokus audit diarahkan pada pembuktian fisik surat keterangan kematian dan mutasi domisili untuk mencegah pembersihan data yang menghilangkan hak pilih secara tidak sah; (3) Kuadran 4 (Konsolidasi Stabil): Mengindikasikan kepatuhan dan stabilitas administrasi wilayah yang optimal.")
+        add_body_p('ARAH PEMERIKSAAN: Periksa sebagian dokumen pemilih baru di wilayah dengan banyak penambahan. Periksa bukti kematian dan perpindahan di wilayah dengan banyak pencoretan. Wilayah dengan perubahan rendah tetap memerlukan pemeriksaan rutin. Kelompok perubahan tidak menetapkan pelanggaran atau membuktikan seluruh data sudah benar.')
 
         # 8. Bagian 5
         doc.add_page_break()
-        add_heading_styled("5. EVALUASI KEPADATAN BEBAN TPS VS AMBANG BATAS REGULASI", level=1)
-        add_body_p(f"KPU mengatur kapasitas maksimal TPS sebanyak 500 pemilih. Di Kabupaten Tojo Una-Una, rata-rata beban mencapai {avg_tps:.1f} pemilih per TPS. Namun demikian, terdapat disparitas beban antarkecamatan yang signifikan antara wilayah perkotaan padat penduduk dan wilayah kepulauan terpencil yang membutuhkan manajemen logistik dan mitigasi antrean yang cermat.")
-        add_img_caption(chart_paths.get('tps'), "Gambar 5.1: Kepadatan Rata-rata Pemilih per TPS per Kecamatan vs Ambang Batas 500 Pemilih")
+        add_heading_styled("5. RATA-RATA PEMILIH PER TPS", level=1)
+        add_body_p(f"Rata-rata kabupaten adalah {avg_tps:.1f} pemilih per TPS. Grafik memakai angka 500 sebagai acuan pemeriksaan aplikasi. Rekap kecamatan belum menunjukkan jumlah pemilih di setiap TPS. Periksa rincian TPS dan ketentuan yang berlaku sebelum mengusulkan penataan TPS.")
+        add_img_caption(chart_paths.get('tps'), "Gambar 5.1: Kepadatan Rata-rata Pemilih per TPS (Acuan Pemilu 300 & Pilkada 500)")
 
         # 9. Bagian 6
         add_heading_styled("6. TREN DERET WAKTU & MODEL PROYEKSI PREDIKTIF MULTI-PERIODE", level=1)
-        add_body_p(f"Berdasarkan model regresi linier Ordinary Least Squares (OLS) terhadap deret waktu pemutakhiran data pemilih berkelanjutan (R² = {r2:.3f}, Standard Error = ±{s_yx:.1f}), estimasi jumlah pemilih pada kuartal mendatang (T+1) diproyeksikan berada pada angka {proj_mod_1:,} pemilih (Skenario Moderat). Rentang estimasi berkisar antara {proj_kons_1:,} pemilih (Skenario Konservatif) hingga {proj_agr_1:,} pemilih (Skenario Agresif).")
-        add_img_caption(chart_paths.get('proyeksi'), "Gambar 6.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)")
+        add_body_p(f"Perkiraan sementara untuk triwulan berikutnya adalah {proj_mod_1:,} pemilih. Skenario rendah–tinggi berada pada {proj_kons_1:,}–{proj_agr_1:,} pemilih. Perkiraan mengikuti arah perubahan triwulan yang tersedia. Rentang ini memakai aturan aplikasi, bukan jaminan hasil atau interval kepercayaan statistik." if getattr(self, 'report_projection_available', True) else "Perkiraan belum ditampilkan. Diperlukan sedikitnya dua triwulan berurutan dengan jumlah pemilih yang tersedia.")
+        add_img_caption(chart_paths.get('proyeksi'), "Gambar 6.1: Model Regresi Deret Waktu Historis dan Proyeksi 3 Skenario Masa Depan (OLS)" if getattr(self, 'report_projection_available', True) else "Gambar 6.1: Tren historis dengan jeda triwulan")
 
         # 10. Bagian 7
         add_heading_styled("7. REKOMENDASI PENGAWASAN STRATEGIS BAWASLU KEPADA KPU", level=1)
-        rec1 = "Mempertahankan akurasi dan sinkronisasi 100% pada tahapan pleno berikutnya." if tot_diff == 0 else f"Segera melakukan audit uji petik by name by address terhadap {abs(tot_diff)} pemilih yang menjadi selisih serta memberikan berita acara klarifikasi teknis."
+        rec1 = "Jumlah hasil hitung cocok dengan Sidalih. Tetap periksa kelengkapan dokumen dan keadaan di lapangan." if not has_discrepancies(st) else "Periksa kecamatan yang memiliki selisih. Selisih antarwilayah dapat saling menutup pada jumlah kabupaten; telusuri bukti pendukung setiap wilayah."
         
         if is_non_tahapan:
             rec5_doc = f"5. Tindak Lanjut Berbasis Tipologi Wilayah: Bawaslu Kabupaten Tojo Una-Una (melalui Tim Pengawas PDPB) memfokuskan pengawasan uji petik faktual secara intensif di wilayah Kuadran 1 (khususnya {top3_str}) dan Kuadran 2 untuk memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung pemilih TMS langsung di lapangan."
@@ -5924,7 +5974,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             f"1. Penelusuran Selisih Data: {rec1}",
             f"2. Akselerasi Akta Kematian: Memperkuat koordinasi lintas lembaga bersama Dinas Kependudukan dan Pencatatan Sipil guna mempercepat penerbitan akta kematian bagi {tot_meninggal:,} pemilih meninggal dunia agar status TMS memiliki kepastian hukum penuh.",
             f"3. Pemenuhan Aksesibilitas TPS: Memastikan pendirian TPS bagi {tot_disabilitas:,} pemilih disabilitas berlokasi di area datar, bebas undakan, serta menyediakan alat bantu braille bagi pemilih disabilitas netra.",
-            "4. Penataan Beban TPS: Merencanakan restrukturisasi pemecahan TPS di kecamatan dengan kepadatan tinggi mendekati 500 pemilih guna mencegah penumpukan pemilih dan memperlancar pemungutan suara.",
+            "4. Penataan Beban TPS: Merencanakan penataan atau pemecahan TPS di kecamatan dengan kepadatan melebihi acuan Pemilu (300 pemilih/TPS) dan mengantisipasi wilayah yang mendekati batas Pilkada (500 pemilih/TPS) guna memperlancar pemungutan suara.",
             rec5_doc
         ]
         for r in recs:
@@ -5937,6 +5987,15 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             r_run.font.name = "Arial"
 
         # Catatan Penafian (Disclaimer) Sesuai Arahan Pimpinan Bawaslu
+        if getattr(self, 'analysis_result', None):
+            for part in analysis_sections(self.analysis_result):
+                add_heading_styled(part['title'], level=1)
+                add_body_p(' | '.join(part['headers']))
+                for row in part['rows']:
+                    add_body_p(' | '.join(str(value) for value in row))
+                for text in part['notes']:
+                    add_body_p(text)
+
         p_disc = doc.add_paragraph()
         p_disc.paragraph_format.left_indent = Inches(0.2)
         p_disc.paragraph_format.right_indent = Inches(0.2)
@@ -5949,10 +6008,10 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         r_dc_lbl.font.color.rgb = RGBColor(15, 44, 89)
 
         r_dc_body = p_disc.add_run(
-            "Kami dari Bawaslu Kabupaten Tojo Una-una, menyadari sepenuhnya bahwa dokumen analisis ini "
+            "Kami dari Bawaslu Kabupaten Tojo Una-Una, menyadari sepenuhnya bahwa dokumen analisis ini "
             "masih jauh dari kata sempurna dan memiliki banyak keterbatasan, terutama pada ruang lingkup sampel data yang dimiliki. "
             "Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta-fakta sebenarnya di lapangan. "
-            "Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-una agar hak pilih masyarakat yang tetap terjaga dengan baik.\n"
+            "Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-Una agar hak pilih masyarakat tetap terjaga dengan baik.\n"
             f"(Dicetak pada tanggal: {tgl_cetak_full})"
         )
         r_dc_body.italic = True
@@ -5965,11 +6024,21 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         p_sig = doc.add_paragraph()
         p_sig.alignment = WD_ALIGN_PARAGRAPH.RIGHT
         p_sig.paragraph_format.space_before = Pt(14)
-        r_sig = p_sig.add_run(f"Ampana, {tgl_cetak_date}\nBADAN PENGAWAS PEMILIHAN UMUM\nKABUPATEN TOJO UNA-UNA\n\n\n\n{sig_tim}\nDivisi Pencegahan, Partisipasi Masyarakat & Humas")
+        r_sig = p_sig.add_run(f"Ampana, {tgl_cetak_date}\nBADAN PENGAWAS PEMILIHAN UMUM\nKABUPATEN TOJO UNA-UNA\n\n\n\n{sig_tim}\n{DIVISION_NAME}")
         r_sig.bold = True
         r_sig.font.size = Pt(8)
         r_sig.font.name = "Arial"
 
+        # Keep the institutional note after the signature at the end of the report.
+        p_sig._p.addnext(p_disc._p)
+        from app_language import plain_language
+        # Normalize individual runs so the existing document formatting is preserved.
+        paragraphs = list(doc.paragraphs)
+        for table in doc.tables:
+            paragraphs.extend(paragraph for row in table.rows for cell in row.cells for paragraph in cell.paragraphs)
+        for paragraph in paragraphs:
+            for run in paragraph.runs:
+                run.text = plain_language(run.text)
         doc.save(docx_path)
 
     def generate_laporan_eksekutif(self):
@@ -6049,7 +6118,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         add(f"PERIODE DATA        : {periode.upper()}")
         add(f"TANGGAL CETAK       : Dicetak pada tanggal {tgl_cetak_full}")
         add(f"KONTEKS PENGAWASAN  : {konteks_str}")
-        add("LEMBAGA PENGAWAS    : Bawaslu Kabupaten Tojo Una-Una (Divisi Pencegahan, Parmas & Humas)")
+        add(f"LEMBAGA PENGAWAS    : Bawaslu Kabupaten Tojo Una-Una ({DIVISION_NAME})")
         add("SUMBER DATA         : Rekapitulasi Sidalih KPU & Berita Acara Form A Periode Sebelumnya")
         add("FOKUS PENGAWASAN    : Rekonsiliasi Data Pemilih, Akurasi Mutasi, Ragam Disabilitas & Kepadatan TPS")
         add("=" * 100)
@@ -6072,7 +6141,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         add(f"     tercatat mencapai {turnover:,} mutasi.")
         add()
         add("1.3. Kesimpulan Hasil Rekonsiliasi Data:")
-        if tot_diff == 0:
+        if not has_discrepancies(st):
             add("     [STATUS: DATA SINKRON DAN SESUAI 100%]")
             add("     Hasil perhitungan matematis pada Form A (Pemilih Awal - TMS + Baru) sepenuhnya cocok dengan")
             add("     jumlah pemilih aktif di aplikasi Sidalih KPU di seluruh kecamatan tanpa ada perbedaan.")
@@ -6214,13 +6283,16 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
         add("5. ANALISIS SEBARAN BEBAN PEMILIH PER TPS")
         add("-" * 100)
         add("5.1. Rata-rata Beban Pemilih per TPS:")
+        over_pemilu = sum(1 for _, _, _, r in tps_load_ranked if r > 300)
+        over_pilkada = sum(1 for _, _, _, r in tps_load_ranked if r >= 500)
         add(f"     Total tempat pemungutan suara di Kabupaten Tojo Una-Una berjumlah {tot_tps:,} TPS dengan")
-        add(f"     rata-rata beban {avg_tps:.1f} pemilih per TPS (Kapasitas maksimal yang diatur KPU: 500 pemilih/TPS).")
+        add(f"     rata-rata beban {avg_tps:.1f} pemilih per TPS (Acuan maksimal KPU: 300 pemilih/TPS untuk Pemilu dan 500 pemilih/TPS untuk Pilkada).")
+        add(f"     Ringkasan kepadatan kecamatan: {over_pemilu} kecamatan melebihi acuan Pemilu (>300/TPS) dan {over_pilkada} kecamatan melebihi acuan Pilkada (>=500/TPS).")
         add()
         add("5.2. Perbandingan Kepadatan TPS Antar-Kecamatan:")
         add("     a. Kecamatan dengan Beban TPS Paling Padat (Perlu Antisipasi Antrean):")
         for kec, k_tot, tps, r in tps_load_ranked[:2]:
-            status_risk = "Melebihi Batas Rata-rata 500" if r >= 500 else "Kepadatan Tinggi"
+            status_risk = "Melebihi Pilkada 500" if r >= 500 else ("Melebihi Pemilu 300" if r > 300 else "Di bawah acuan 300")
             add(f"        * {kec:<18}: {r:>5.1f} pemilih/TPS ({tps:>2} TPS, {k_tot:>6,} pemilih) -> [{status_risk}]")
         add("     b. Kecamatan dengan Beban TPS Rendah (Karakteristik Wilayah Kepulauan/Terpencil):")
         for kec, k_tot, tps, r in reversed(tps_load_ranked[-3:]):
@@ -6275,12 +6347,15 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
             add("     door-to-door secara intensif guna memastikan akurasi data pemilih baru dan memverifikasi dokumen pendukung TMS.")
         add()
         add("=" * 100)
+        if getattr(self, 'analysis_result', None):
+            add(analysis_text(self.analysis_result))
+            add()
         add("CATATAN PENAFIAN (DISCLAIMER):")
-        add("Catatan: Kami dari Bawaslu Kabupaten Tojo Una-una, menyadari sepenuhnya bahwa dokumen analisis ini")
+        add("Catatan: Kami dari Bawaslu Kabupaten Tojo Una-Una, menyadari sepenuhnya bahwa dokumen analisis ini")
         add("masih jauh dari kata sempurna dan memiliki banyak keterbatasan, terutama pada ruang lingkup sampel data")
         add("yang dimiliki. Karena itu, kami sangat terbuka terhadap masukan, koreksi, maupun fakta-fakta sebenarnya")
-        add("di lapangan. Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-una agar hak pilih")
-        add("masyarakat yang tetap terjaga dengan baik.")
+        add("di lapangan. Harapan kami sebagai pengawas pemilihan umum di Kabupaten Tojo Una-Una agar hak pilih")
+        add("masyarakat tetap terjaga dengan baik.")
         add("-" * 100)
         add(f"Dicetak pada tanggal: {tgl_cetak_full}")
         add("=" * 100)
@@ -6368,7 +6443,7 @@ KUADRAN 4 (Q4) - KONSOLIDASI STABIL (Volatilitas Rendah, Pertumbuhan Positif)
                 cell.font = font_title
                 cell.alignment = Alignment(horizontal='center', vertical='center')
 
-            ws1['A9'] = 'Nama Kabupaten/Kota: Tojo Una-una'
+            ws1['A9'] = 'Nama Kabupaten/Kota: Tojo Una-Una'
             ws1['A9'].font = Font(name='Arial', size=10)
             ws1['A10'] = 'Provinsi                     : Sulawesi Tengah'
             ws1['A10'].font = Font(name='Arial', size=10)

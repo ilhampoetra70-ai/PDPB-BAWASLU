@@ -1,0 +1,250 @@
+/* Quiet Executive Print Styles — 90/8/2 neutral ink, generous whitespace, 3 distinct designs. */
+:root{
+  --ink:#162231;
+  --ink-soft:#475569;
+  --muted:#64748B;
+  --line:#E2E8F0;
+  --line-strong:#CBD5E1;
+  --navy:#1B365D;
+  --navy-soft:#F3F6FA;
+  --gold:#9A7B3E;
+  --gold-soft:#FBF9F4;
+  --addition:#1E6B52;
+  --removal:#9F2D2D;
+  --correction:#334155;
+  --information:#1B365D;
+  --paper:#FFFFFF;
+  --desk:#EEF1F5;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:auto}
+body{margin:0;background:var(--desk);color:var(--ink);font-family:ReportInter,sans-serif;font-size:15px;line-height:1.55}
+
+/* Base A4 Sheet */
+.paper{width:210mm;height:296.8mm;background:var(--paper);padding:17mm 17mm 15mm;display:flex;flex-direction:column;box-shadow:0 7px 24px #122B4518;font-size:10.5pt;line-height:1.5}
+.running{display:flex;justify-content:space-between;gap:20px;font-size:8pt;font-weight:600;letter-spacing:.05em;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:20px;flex:none}
+.page-content{min-height:0;flex:1}
+.paper h1{font:700 23pt/1.15 ReportDisplay,sans-serif;letter-spacing:-.022em;color:#111C2D;margin:0 0 8px}
+.paper h2{font:600 12pt/1.3 ReportDisplay,sans-serif;color:var(--ink);margin:18px 0 8px}
+.paper h3{font-size:9.8pt;font-weight:600;letter-spacing:.01em;color:#334155;margin:0 0 5px}
+.paper p{margin:7px 0;color:var(--ink-soft)}
+.intro{color:var(--ink-soft);font-size:10.5pt;line-height:1.55;margin:0 0 16px!important;max-width:600px}
+.paper footer{display:flex;justify-content:space-between;gap:18px;border-top:1px solid var(--line);padding-top:8px;font-size:8pt;color:var(--muted);margin-top:16px;flex:none}
+
+/* Cover & Identity */
+.institution{display:flex;gap:14px;align-items:center;margin:0 0 20px}
+.institution img{width:82px;height:54px;object-fit:contain}
+.institution p{font-size:9.5pt;line-height:1.5;margin:0;color:var(--ink)}
+.cover-title{font-size:27pt!important;margin-bottom:6px!important}
+.period{font-size:9.5pt;color:var(--muted);margin:0 0 18px!important}
+.lead-number{font:700 50pt/1 ReportDisplay,sans-serif;letter-spacing:-.035em;color:var(--navy);margin:16px 0 10px}
+.lead-number span{display:block;font:400 10.5pt/1.45 ReportInter,sans-serif;letter-spacing:0;color:var(--muted);margin-top:7px}
+.cover-summary{font-size:11.5pt;line-height:1.55;color:var(--ink);max-width:580px;margin:0 0 18px!important}
+
+/* Quiet 4-column KPI Strip (no rainbow backgrounds) */
+.summary-strip{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);gap:14px;padding:13px 0;margin:16px 0 20px}
+.summary-strip>div{padding-top:2px}
+.summary-strip dt{font-size:8.8pt;color:var(--muted);line-height:1.35;min-height:26px}
+.summary-strip dd{font-size:19pt;font-weight:700;color:var(--ink);margin:4px 0 0;font-variant-numeric:tabular-nums}
+.summary-strip .metric-addition dd{color:var(--addition)}
+.summary-strip .metric-removal dd{color:var(--removal)}
+
+/* Focus List */
+.findings{padding-left:20px;margin:8px 0 16px}
+.findings li{margin-bottom:10px;padding-left:4px;line-height:1.5;color:var(--ink);font-size:10.3pt}
+.compact-findings{margin:5px 0 9px;padding-left:18px}
+.compact-findings li{font-size:9.3pt;line-height:1.4;margin-bottom:4px}
+
+/* Subtle Note Box */
+.scope-note{border-left:3px solid var(--line-strong);background:#F8FAFC;padding:10px 14px;margin-top:16px;font-size:9.5pt;line-height:1.5}
+.scope-note p{margin:3px 0 0;color:var(--ink-soft)}
+.caption{font-size:8.6pt;line-height:1.45;color:var(--muted);margin:6px 0 12px!important}
+
+/* Charts */
+.chart{width:100%;height:auto;display:block;margin:10px 0 4px;overflow:visible}
+.chart-label,.chart-value{font-family:ReportInter,sans-serif;font-size:14px}
+.chart-value{font-weight:600}
+.chart-small{font-size:11px}
+.chart-status{font-size:13px}
+
+/* Quiet Data Tables (90% neutral ink & paper) */
+.data-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5pt;line-height:1.38;margin:8px 0 12px;font-variant-numeric:tabular-nums}
+.data-table th,.data-table td{text-align:right;padding:5.5px 5px;border-bottom:1px solid #E8EDF3;vertical-align:top;overflow-wrap:normal;color:var(--ink)}
+.data-table th{font-size:8.6pt;font-weight:600;line-height:1.3;color:#475569;background:transparent;border-bottom:1.5px solid #1E293B;padding-bottom:6px}
+.data-table th:first-child,.data-table td:first-child{text-align:left;padding-left:2px}
+.data-table th:last-child,.data-table td:last-child{padding-right:2px}
+.data-table tfoot td{font-weight:700;border-top:1.5px solid #1E293B;border-bottom:0;padding-top:6px;background:transparent}
+.data-table tbody tr:nth-child(even){background:#FAFBFD}
+/* Subtle semantic text tint only on key signed deltas (no colored backgrounds) */
+.data-table td.metric-addition{color:var(--addition)}
+.data-table td.metric-removal{color:var(--removal)}
+
+/* Dense & Services tables */
+.dense h2{margin:12px 0 5px;font-size:11pt}
+.dense .data-table{font-size:9pt;line-height:1.28}
+.dense .data-table td,.dense .data-table th{padding:3.2px 4px}
+.dense .caption{font-size:8.4pt}
+.services .data-table{font-size:9.2pt}
+.services .data-table th{font-size:8.2pt}
+.services .data-table td,.services .data-table th{padding:4.5px 3px}
+
+/* Calm Equation Strip */
+.equation{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto 1fr;align-items:center;gap:8px;border-block:1px solid var(--line);padding:14px 0;margin:14px 0 10px;text-align:center}
+.equation b{display:block;font-size:17pt;line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums}
+.equation .metric-addition b{color:var(--addition)}
+.equation .metric-removal b{color:var(--removal)}
+.equation .metric-information b{color:var(--navy)}
+.equation span{font-size:8.5pt;color:var(--muted)}
+.equation i{font-style:normal;font-size:15pt;color:#94A3B8}
+.result-line{font-size:10.5pt;color:var(--ink);margin:0 0 12px!important}
+
+/* Archive & Closing */
+.archive-line{border-block:1px solid var(--line);padding:12px 0;margin:16px 0}
+.archive-line strong{font-size:16pt;color:var(--navy)}
+.archive-line p{font-size:9.5pt;color:var(--muted)}
+.archive-meta{border-top:1px solid var(--line);padding-top:10px;margin-top:14px;font-size:9pt;line-height:1.5;color:var(--ink-soft)}
+.archive-meta p{margin:3px 0}
+.kebutuhan-riwayat td,.tindak-lanjut td{text-align:left;font-size:9.6pt;padding:7px 6px}
+.kebutuhan-riwayat th,.tindak-lanjut th{text-align:left}
+.action-label{border-left:2.5px solid var(--navy);padding-left:8px!important;font-weight:600;color:var(--ink)}
+.source-name{overflow-wrap:anywhere}
+.signature{font-size:9.3pt;line-height:1.5;text-align:right;margin-top:18px;color:var(--ink)}
+.signature p{color:var(--ink);margin:3px 0}
+.sign-space{height:24px}
+.report-disclaimer{margin-top:16px;border-top:1px solid var(--line-strong);padding-top:10px;font-size:9pt;line-height:1.48;color:var(--ink-soft)}
+.report-disclaimer h3{font-size:8.8pt;margin-bottom:4px}
+.report-disclaimer p{margin:4px 0}
+
+/* ── Design 1: Editorial tenang (A4 Portrait) ───────────────────── */
+.editorial .scope-note{border-left-color:var(--navy);background:#F8FAFC}
+.editorial .running{border-bottom-color:var(--line)}
+
+/* ── Design 2: Resmi lembaga (A4 Portrait) ──────────────────────── */
+.design-version[hidden]{display:none!important}
+.formal .running{border-bottom:2px solid var(--gold);color:var(--navy);padding-bottom:8px;margin-bottom:16px}
+.formal .paper h1{font-size:21pt;font-weight:700;letter-spacing:-.015em;color:var(--navy)}
+.formal .institution{border-bottom:2px solid var(--gold);padding-bottom:12px;margin-bottom:16px}
+.formal .institution img{width:96px;height:52px}
+.formal .cover-title{text-align:left;font-size:23pt!important}
+.formal .formal-record{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 16px;background:#F8FAFC;border:1px solid var(--line);border-radius:4px;margin:14px 0;padding:10px 14px}
+.formal .formal-record dt{font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.formal .formal-record dd{font-size:9.8pt;font-weight:600;color:var(--ink);margin:2px 0 0}
+.formal .formal-summary{display:grid;grid-template-columns:1fr 1.45fr;gap:20px;align-items:center;margin:8px 0}
+.formal .lead-number{font-size:36pt;margin:6px 0}
+.formal .lead-number span{font-size:9.5pt}
+.formal .cover-summary{font-size:10.3pt;margin:0!important}
+.formal .summary-strip{margin:14px 0 16px;padding:10px 0}
+.formal .summary-strip dd{font-size:17pt}
+.formal .data-table th{background:var(--navy-soft);border-top:1px solid var(--line-strong);border-bottom:1.5px solid var(--navy);color:var(--navy)}
+.formal .data-table tfoot td{border-top:1.5px solid var(--navy);background:#F8FAFC}
+.formal .scope-note{border-left-color:var(--gold);background:var(--gold-soft)}
+.formal .findings li{margin-bottom:9px}
+.formal .lead-number.incomplete{font-size:22pt}
+
+/* ── Design 3: Paparan visual (A4 Landscape) ────────────────────── */
+.visual .paper{width:297mm;height:209.8mm;padding:12mm 16mm 11mm}
+.visual .running{padding-bottom:7px;margin-bottom:14px}
+.visual .paper h1{font-size:21pt;margin-bottom:6px}
+.visual .intro{margin-bottom:12px!important;font-size:10pt}
+.visual .paper h2{font-size:11.5pt;margin:8px 0 6px}
+.visual .paper p{margin:6px 0}
+.visual-split{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.visual-column{min-width:0}
+.visual .chart{margin-top:4px}
+.visual .scope-note{margin-top:12px;padding:9px 12px;font-size:9.3pt}
+.visual .data-table{margin-top:6px;font-size:9.2pt}
+.visual .data-table td,.visual .data-table th{padding:4px 4px}
+.visual .caption{font-size:8.4pt}
+.visual .cover .institution{margin:0 0 10px}
+.visual .cover .institution img{width:84px;height:40px}
+.visual .cover-title{font-size:24pt!important;margin-bottom:4px!important}
+.visual .cover .period{margin-bottom:12px!important}
+.visual .cover-split{grid-template-columns:1.05fr 1fr;gap:36px}
+.visual .lead-number{font-size:48pt;margin:6px 0 10px}
+.visual .cover-summary{font-size:10.8pt;max-width:none}
+.visual .summary-strip{grid-template-columns:repeat(2,1fr);gap:12px 18px;margin:14px 0;padding:11px 0}
+.visual .summary-strip dt{min-height:0}
+.visual .summary-strip dd{font-size:19pt}
+.visual .findings{font-size:10pt;margin-top:8px}
+.visual .findings li{margin-bottom:10px}
+.visual .priority-split{grid-template-columns:1.5fr 1fr}
+.visual .reasons-split{grid-template-columns:.85fr 1fr}
+.visual .reconciliation-split{grid-template-columns:2.2fr 1fr}
+.visual .reconciliation-split .equation{grid-template-columns:1fr 1fr;gap:12px 10px;background:#F8FAFC;border:1px solid var(--line);border-radius:4px;padding:12px;margin:6px 0 10px}
+.visual .reconciliation-split .equation i{display:none}
+.visual .equation b{font-size:16pt}
+.visual .result-line{font-size:10pt}
+.visual .changes-split{grid-template-columns:1.18fr 1fr;gap:22px}
+.visual .dense .data-table{line-height:1.28}
+.visual .dense .data-table td,.visual .dense .data-table th{padding:3.5px 3px}
+.visual .services-split{grid-template-columns:1fr 1.95fr;gap:24px}
+.visual .tps-split{grid-template-columns:1fr 1.15fr;gap:24px}
+.visual .services .data-table th{font-size:8pt}
+.visual .services .data-table td,.visual .services .data-table th{padding:4.2px 2.5px}
+.paper .disabilitas th,.paper .kepadatan-tps th{overflow-wrap:normal}
+.visual .history-split{grid-template-columns:.85fr 1.15fr;gap:26px}
+.visual .archive-line{margin:6px 0 12px;padding:10px 0}
+.visual .archive-line strong{font-size:15pt}
+.visual .kebutuhan-riwayat td,.visual .tindak-lanjut td{font-size:9.5pt;padding:6px 5px}
+.visual .closing-split{grid-template-columns:1.55fr 1fr;gap:28px}
+.visual .signature{margin-top:16px}
+.visual .report-disclaimer{font-size:8.8pt;line-height:1.45;margin-top:12px;padding-top:8px}
+.visual .report-disclaimer p{margin:4px 0}
+.visual footer{margin-top:10px}
+.visual .sign-space{height:20px}
+.visual .services .data-table th:last-child{overflow-wrap:anywhere}
+
+/* ── Lembar Pleno 1 Halaman (Answer-First Brief) ────────────────── */
+.pleno-brief .institution{margin:0 0 8px}
+.pleno-brief .institution img{width:64px;height:42px}
+.pleno-brief .pleno-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-bottom:1.5px solid var(--line-strong);padding-bottom:8px;margin-bottom:10px}
+.pleno-brief .pleno-title{font:700 18pt/1.15 ReportDisplay,sans-serif;margin:0 0 3px;color:var(--navy)}
+.pleno-brief .pleno-sub{font-size:9pt;color:var(--muted);margin:0}
+.pleno-brief .readiness-pill{font-size:8.5pt;font-weight:700;padding:4px 10px;border-radius:4px;white-space:nowrap;border:1px solid var(--line-strong);color:var(--navy);background:#F8FAFC}
+.pleno-brief .readiness-pill.ok{color:var(--addition);background:#EEF7F3;border-color:#B7DEC9}
+.pleno-brief .readiness-pill.warn{color:#9A5B13;background:#FBF9F4;border-color:#E5CFA0}
+.pleno-brief .readiness-pill.danger{color:var(--removal);background:#FDF2F2;border-color:#EAB8B8}
+.pleno-brief .pleno-hero{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin:8px 0 10px}
+.pleno-brief .lead-number{font-size:32pt;margin:0}
+.pleno-brief .lead-number span{font-size:8.5pt;margin-top:3px}
+.pleno-brief .pleno-answer{font-size:9.8pt;line-height:1.45;color:var(--ink);margin:0}
+.pleno-brief .summary-strip{margin:8px 0 10px;padding:8px 0;gap:10px}
+.pleno-brief .summary-strip dt{font-size:8pt;min-height:0}
+.pleno-brief .summary-strip dd{font-size:15pt;margin-top:2px}
+.pleno-brief h2{font-size:10.5pt;margin:10px 0 5px}
+.pleno-brief .findings{margin:4px 0 8px;padding-left:18px}
+.pleno-brief .findings li{font-size:9.3pt;line-height:1.42;margin-bottom:5px}
+.pleno-brief .data-table{font-size:8.8pt;line-height:1.32;margin:4px 0 8px}
+.pleno-brief .data-table th,.pleno-brief .data-table td{padding:4px 5px}
+.pleno-brief .pleno-foot{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;align-items:end;margin-top:10px;border-top:1px solid var(--line-strong);padding-top:8px}
+.pleno-brief .report-disclaimer{margin:0;border:0;padding:0;font-size:8pt;line-height:1.38}
+.pleno-brief .report-disclaimer h3{font-size:8pt;margin-bottom:2px}
+.pleno-brief .report-disclaimer p{margin:2px 0}
+.pleno-brief .signature{margin:0;font-size:8.5pt;line-height:1.38}
+.pleno-brief .sign-space{height:16px}
+.visual .pleno-brief .institution{margin:0 0 4px}
+.visual .pleno-brief .institution img{width:54px;height:34px}
+.visual .pleno-brief .pleno-title{font-size:16.5pt;margin:0 0 2px}
+.visual .pleno-brief .pleno-head{padding-bottom:4px;margin-bottom:5px}
+.visual .pleno-brief .pleno-grid{display:grid;grid-template-columns:0.95fr 1.15fr;gap:18px;align-items:start}
+.visual .pleno-brief .pleno-hero{gap:12px;margin:4px 0 6px}
+.visual .pleno-brief .lead-number{font-size:28pt}
+.visual .pleno-brief .pleno-answer{font-size:8.8pt;line-height:1.34}
+.visual .pleno-brief .summary-strip{margin:4px 0 6px;padding:6px 0}
+.visual .pleno-brief .summary-strip dd{font-size:14pt}
+.visual .pleno-brief h2{margin:4px 0 3px;font-size:10pt}
+.visual .pleno-brief .findings{margin:2px 0 5px}
+.visual .pleno-brief .findings li{font-size:8.7pt;line-height:1.3;margin-bottom:2.5px}
+.visual .pleno-brief .data-table{font-size:8.3pt;line-height:1.25;margin:2px 0 4px}
+.visual .pleno-brief .data-table th,.visual .pleno-brief .data-table td{padding:3px 4px}
+.visual .pleno-brief .pleno-foot{margin-top:4px;padding-top:5px}
+.visual .pleno-brief .report-disclaimer{font-size:7.6pt;line-height:1.3}
+.visual .pleno-brief .signature{font-size:8pt;line-height:1.3}
+.visual .pleno-brief .sign-space{height:12px}
+
+@media print{
+  @page{size:A4 portrait;margin:0}
+  html,body{background:white!important;margin:0!important;padding:0!important;width:210mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .paper{box-shadow:none!important;break-after:page;break-inside:avoid;page-break-inside:avoid;margin:0!important}
+  .paper footer,.report-disclaimer{break-inside:avoid}
+}

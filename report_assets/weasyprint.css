@@ -1,0 +1,30 @@
+/* Print pagination is handled by WeasyPrint; no browser scripts are required. */
+@page{
+  background:white;
+  margin:23mm 17mm 18mm;
+  @top-center{content:element(report-header);width:100%;vertical-align:bottom;padding-bottom:4.5mm}
+  @bottom-center{content:element(report-footer);width:100%;vertical-align:top;padding-top:3mm}
+}
+html,body{width:auto!important;margin:0!important;padding:0!important;background:white!important}
+#report-header{position:running(report-header);width:176mm;margin:0;padding-bottom:7px}
+#report-footer{position:running(report-footer);display:flex;justify-content:space-between;gap:18px;width:176mm;margin:0;padding-top:7px;border-top:1px solid #E2E8F0;font-size:8pt;line-height:1.5;color:#64748B}
+body.visual #report-header,body.visual #report-footer{width:263mm}
+#report-footer .page-number{white-space:nowrap;flex:none}
+#report-footer .page-number::after{content:counter(page) ' / ' counter(pages)}
+.sheet>.running,.sheet>footer{display:none!important}
+.paper,.visual .paper{display:block!important;width:auto!important;height:auto!important;min-height:0!important;padding:0!important;margin:0!important;box-shadow:none!important;break-inside:auto!important;page-break-inside:auto!important;break-after:page}
+.paper:last-child{break-after:auto}
+.page-content{display:block;min-height:0}
+.paper h1,.paper h2,.paper h3{break-after:avoid}
+.paper p,.paper li{orphans:2;widows:2}
+.data-table{break-inside:auto}
+.data-table thead{display:table-header-group}
+.data-table tfoot{display:table-row-group}
+.data-table tr{break-inside:avoid}
+.paper .data-table th{overflow-wrap:normal!important;word-break:normal;hyphens:none}
+.report-disclaimer,.signature,.scope-note,.archive-meta{break-inside:avoid}
+.visual-split{break-inside:avoid}
+.linear .visual-split{display:block!important;break-inside:auto}
+.linear .visual-column{margin-bottom:16px}
+.linear svg.chart{max-width:160mm}
+.linear .services-split svg.chart{max-width:100mm}

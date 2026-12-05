@@ -5,6 +5,14 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-05
+### Diperbarui
+- Mengganti ikon aplikasi (`.exe`, taskbar Windows, bilah judul jendela, dialog, dan header sidebar) menggunakan emblem resmi Bawaslu beresolusi ganda yang tajam.
+- Menambahkan pembangkit ikon otomatis `packaging/buat_ikon.py` beserta aset `report_assets/app_icon.png` dan `report_assets/logo-bawaslu-emblem.png`.
+
+### Diperbaiki
+- Memperbaiki penamaan arsip rilis portable agar tidak memotong angka patch versi (`PDPB_Bawaslu_Portable_vX.Y.Z.zip`).
+
 ## [1.0.0] - 2026-12-05
 ### Ditambahkan
 - Penomoran versi terstruktur (`Semantic Versioning`) terpusat pada `app_version.py` dan metadata Windows EXE.

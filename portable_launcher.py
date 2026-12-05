@@ -9,6 +9,12 @@ from app_paths import prepare_portable, portable_root, data_directory
 
 def main():
     try:
+        if sys.platform == 'win32':
+            try:
+                import ctypes
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Bawaslu.RekapPDPB.Desktop")
+            except Exception:
+                pass
         prepare_portable()
         if portable_root():
             stream = (data_directory()/'logs/aplikasi.log').open('a',encoding='utf-8',buffering=1)

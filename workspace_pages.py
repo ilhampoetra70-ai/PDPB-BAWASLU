@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel
     QTableWidget, QHeaderView, QScrollArea, QMenu, QSizePolicy, QButtonGroup)
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from app_style import get_qta_icon, ModernKPICardQt, ReadableTable
+from app_style import get_qta_icon, ModernKPICardQt, ReadableTable, load_bawaslu_emblem_pixmap
 from app_version import format_version_label
 from analysis_views import AnalysisGraph
 
@@ -159,8 +159,13 @@ class WorkspacePages:
         brand_row.setSpacing(10)
 
         diamond_icon = QLabel()
-        diamond_icon.setPixmap(get_qta_icon("fa5s.vote-yea", "#2563EB").pixmap(20, 20))
-        diamond_icon.setFixedWidth(22)
+        emblem = load_bawaslu_emblem_pixmap(24)
+        if not emblem.isNull():
+            diamond_icon.setPixmap(emblem)
+            diamond_icon.setFixedWidth(26)
+        else:
+            diamond_icon.setPixmap(get_qta_icon("fa5s.vote-yea", "#2563EB").pixmap(20, 20))
+            diamond_icon.setFixedWidth(22)
 
         brand_text_col = QVBoxLayout()
         brand_text_col.setSpacing(1)

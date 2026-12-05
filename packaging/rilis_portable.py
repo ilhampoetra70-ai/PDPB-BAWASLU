@@ -132,7 +132,7 @@ def main():
         saran_docx=bool(second.get('saran_docx_bytes'))),
         files={str(p.relative_to(release)).replace('\\','/'):digest(p) for p in release.rglob('*') if include(p) and 'data' not in p.relative_to(release).parts[:1]})
     (release/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
-    target = release.with_suffix('.zip')
+    target = release.with_name(release.name + '.zip')
     with zipfile.ZipFile(target,'x',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
         for path in release.rglob('*'):
             if include(path):

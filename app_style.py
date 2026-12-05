@@ -1,9 +1,10 @@
 # Tema dan komponen dasar aplikasi desktop PDPB.
 import os
 import logging
+from pathlib import Path
 import matplotlib.pyplot as plt
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QIcon, QFont
+from PySide6.QtGui import QIcon, QFont, QPixmap
 from PySide6.QtWidgets import (QApplication, QFrame, QLabel, QHBoxLayout, QVBoxLayout,
                                QTableWidget, QTableView, QHeaderView, QSizePolicy, QMenu)
 try:
@@ -162,6 +163,31 @@ def get_qta_icon(name, color=None):
         except Exception:
             pass
     return QIcon()
+
+
+def load_app_icon():
+    """Mengembalikan QIcon resmi Bawaslu untuk jendela, dialog, dan taskbar Windows."""
+    base = Path(__file__).resolve().parent
+    for candidate in (
+        base / 'report_assets' / 'app_icon.png',
+        base / 'packaging' / 'app.ico',
+    ):
+        if candidate.is_file():
+            icon = QIcon(str(candidate))
+            if not icon.isNull():
+                return icon
+    return QIcon()
+
+
+def load_bawaslu_emblem_pixmap(size=24):
+    """Mengembalikan QPixmap emblem Bawaslu polos untuk kop/sidebar."""
+    base = Path(__file__).resolve().parent
+    candidate = base / 'report_assets' / 'logo-bawaslu-emblem.png'
+    if candidate.is_file():
+        pix = QPixmap(str(candidate))
+        if not pix.isNull():
+            return pix.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    return QPixmap()
 
 
 def setup_application_fonts():

@@ -458,10 +458,16 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual(res.info.version, "1.0.0")
 
             vi_path = base / "version_info.txt"
-            version_info.write_version_info(vi_path, version="1.0.0")
+            version_info.write_version_info(vi_path, version="1.0.1")
             vi_text = vi_path.read_text(encoding="utf-8")
-            self.assertIn("filevers=(1, 0, 0, 0)", vi_text)
-            self.assertIn("ProductVersion', '1.0.0'", vi_text)
+            self.assertIn("filevers=(1, 0, 1, 0)", vi_text)
+            self.assertIn("ProductVersion', '1.0.1'", vi_text)
+
+            release_dir = base / "PDPB_Bawaslu_Portable_v1.0.1"
+            self.assertEqual(
+                release_dir.with_name(release_dir.name + ".zip").name,
+                "PDPB_Bawaslu_Portable_v1.0.1.zip",
+            )
 
     def test_update_dialog_and_main_window_offscreen_smoke(self):
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -489,6 +495,10 @@ class UpdaterTests(unittest.TestCase):
 
             win = ui.MainWindowPDPB()
             self.assertTrue(hasattr(win, "btn_update"))
+            self.assertFalse(win.windowIcon().isNull())
+            self.assertTrue((ROOT / "report_assets" / "app_icon.png").is_file())
+            self.assertTrue((ROOT / "report_assets" / "logo-bawaslu-emblem.png").is_file())
+            self.assertTrue((ROOT / "packaging" / "app.ico").is_file())
             self.assertIn(app_version.format_version_label(), win.windowTitle())
             self.assertIn(app_version.format_version_label(), win.btn_update.text())
             win._maybe_auto_check_updates()

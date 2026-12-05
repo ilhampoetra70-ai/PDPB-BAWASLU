@@ -29,7 +29,8 @@ from pathlib import Path
 from data_analysis import analyze, sections as analysis_sections, as_text as analysis_text, projection_scenarios
 from datetime import datetime
 from app_style import (setup_application_fonts, configure_matplotlib_theme, DARK_OBSIDIAN_QSS,
-                       LIGHT_APPLE_QSS, get_qta_icon, ModernKPICardQt, get_theme_tokens)
+                       LIGHT_APPLE_QSS, get_qta_icon, ModernKPICardQt, get_theme_tokens,
+                       load_app_icon)
 from workspace_pages import WorkspacePages
 from pdpb_summary import build_summary
 from app_language import format_angka, plain_language, decimal_angka, signed_angka, DIVISION_NAME
@@ -129,6 +130,11 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         super().__init__()
         setup_application_fonts()
         self.setWindowTitle(f"Rekap PDPB — Bawaslu Tojo Una-Una ({format_version_label()})")
+        icon = load_app_icon()
+        if not icon.isNull():
+            self.setWindowIcon(icon)
+            if QApplication.instance():
+                QApplication.instance().setWindowIcon(icon)
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1420, screen.width()-40), min(900, screen.height()-60))
         self.setMinimumSize(960, 580)
@@ -3086,9 +3092,22 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 # ==============================================================================
 # MAIN LAUNCHER
 # ==============================================================================
+def _set_windows_app_id():
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Bawaslu.RekapPDPB.Desktop")
+        except Exception:
+            pass
+
+
 def main():
+    _set_windows_app_id()
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
+    icon = load_app_icon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
     setup_application_fonts()
     configure_matplotlib_theme(dark_mode=False)
     app.setStyleSheet(LIGHT_APPLE_QSS)

@@ -1294,39 +1294,6 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         """Reuse label abbreviations from the reporting engine."""
         return core.PDPBConverterApp.get_short_names(None, names)
 
-    # ──────────────────────────────────────────────────────────────────────────
-    # UNIFIED NATIVE QTCHARTS THEME & ENGINE CONTROLS
-    # ──────────────────────────────────────────────────────────────────────────
-    def _apply_chart_theme(self, chart, title, fg_col, bg_col, sub_col, grid_col):
-        """Menerapkan palet warna, tipografi, dan animasi secara konsisten pada QChart."""
-        if not chart:
-            return
-        chart.setTitle(title)
-        chart.setTitleFont(QFont("Roboto", 13, QFont.Bold))
-        chart.setTitleBrush(QBrush(fg_col))
-        chart.setBackgroundBrush(QBrush(bg_col))
-        chart.setAnimationOptions(QChart.NoAnimation)
-        chart.setMargins(QMargins(4, 4, 4, 4))
-        if chart.legend():
-            chart.legend().setLabelColor(fg_col)
-            chart.legend().setFont(QFont("Roboto", 9))
-            chart.legend().setAlignment(Qt.AlignBottom)
-            chart.legend().setBackgroundVisible(False)
-        for ax in chart.axes():
-            ax.setLabelsColor(sub_col)
-            ax.setLabelsFont(QFont("Roboto", 10 if isinstance(ax, (QBarCategoryAxis, QCategoryAxis)) else 9))
-            ax.setGridLineColor(grid_col)
-            ax.setTitleBrush(QBrush(sub_col))
-            ax.setTitleFont(QFont("Roboto", 8, QFont.Bold))
-            if isinstance(ax, (QBarCategoryAxis, QCategoryAxis)):
-                ax.setLabelsAngle(-25)
-            elif isinstance(ax, QValueAxis):
-                if "%" not in ax.labelFormat():
-                    if ax.max() <= 10 and not float(ax.max()).is_integer():
-                        ax.setLabelFormat("%.1f")
-                    else:
-                        ax.setLabelFormat("%d")
-
     def _on_comp_engine_changed(self, idx):
         if hasattr(self, 'comp_chart_stack'):
             self.comp_chart_stack.setCurrentIndex(idx)

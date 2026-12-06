@@ -13,7 +13,7 @@ def run(destination):
     from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
     from app_paths import data_directory, portable_root
     from app_version import APP_VERSION, parse_version
-    from report_content import DESIGNS, disclaimer_for_profile
+    from report_content import DESIGNS, build_disclaimer
     from report_pdf import save_pdf_copy
     from app_language import DIVISION_NAME
     import Aplikasi_PDPB_PySide6 as ui
@@ -87,7 +87,7 @@ def run(destination):
             document = workspace.document
             text = '\n'.join(document.getAllText(i).text() for i in range(document.pageCount()))
             normal = lambda value:' '.join(value.split())
-            expected_disclaimer = disclaimer_for_profile(window._active_profile())
+            expected_disclaimer = build_disclaimer(window._active_profile())
             assert normal(expected_disclaimer) in normal(document.getAllText(document.pageCount()-1).text())
             assert normal(DIVISION_NAME) in normal(document.getAllText(document.pageCount()-1).text())
             assert text.count('Kami dari Bawaslu')==1

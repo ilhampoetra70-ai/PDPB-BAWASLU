@@ -5,6 +5,19 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-06
+### Ditambahkan
+- Menambahkan tombol **Tentang Aplikasi** dan dialog informasi aplikasi berstandar ASD-STE100.
+- Mengaktifkan cakupan penuh seluruh 13 file unit test otomatis di GitHub Actions CI dengan fixture sintetik Sidalih (`tests/fixtures.py`, `tests/stage1_accuracy_tests.py`, `tests/stage3_stability_tests.py`, `tests/stage4_5_tests.py`).
+
+### Diperbarui
+- Memisahkan mesin inti bebas Tkinter dan ReportLab ke `pdpb_core.py`, menghapus ketergantungan `PySide6.QtCharts` & 3 aset CSS mati, serta merampingkan konfigurasi build portable (`PDPB_Portable.spec` & `requirements-build.txt`).
+- Meningkatkan responsivitas UI dan performa startup/I/O melalui cache stylesheet global QSS/ikon/font, debounce `resizeEvent`, `draw_idle()`, penyimpanan catatan wilayah massal (`set_district_notes_bulk`), cache ringkasan berkas Sidalih, dan lazy loading di `RevisionDiffDialog`.
+
+### Diperbaiki
+- Memperketat akurasi total agregat per wilayah profil, deteksi *cancellation masking*, konsistensi mode tahapan pada ekspor Word/PDF, serta keamanan validasi URL/token/rollback auto-updater.
+- Mengatasi kebocoran `QThread` & figur Matplotlib `pyplot`, sinkronisasi tabel beku/catatan/tema, persistensi atomik `PeriodLibrary`, serta preflight lebar label grafik PDF WeasyPrint.
+
 ## [1.1.0] - 2026-12-05
 ### Ditambahkan
 - **Edisi Multi-Wilayah Sulawesi Tengah**: mendukung penuh **Bawaslu Provinsi Sulawesi Tengah** (13 Kabupaten/Kota) dan seluruh **13 Bawaslu Kabupaten/Kota** di Sulawesi Tengah beserta 176 kecamatan melalui preset resmi di `app_profile.py`.

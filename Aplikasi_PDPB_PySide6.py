@@ -36,7 +36,8 @@ from pdpb_summary import build_summary
 from app_language import format_angka, plain_language, decimal_angka, signed_angka, DIVISION_NAME
 from app_charts import draw_composition
 from app_paths import portable_root, data_directory
-from app_version import APP_VERSION, format_version_label
+from app_version import (APP_NAME, APP_VERSION, BUILD_CHANNEL, DEFAULT_UPDATE_REPO,
+                         RELEASE_DATE, format_version_label)
 from app_profile import default_profile, load_profile, save_profile
 from app_updater import (cleanup_old_update_artifacts, consume_last_update_result,
                          detect_install_mode, load_update_config)
@@ -427,6 +428,153 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             'Gunakan menu Pembaruan di bilah kiri untuk cek versi baru atau pasang ZIP pembaruan. '
             'Cadangkan seluruh periode sebelum pindah komputer.')
 
+    def show_about_dialog(self):
+        """Tampilkan dialog pop-up Tentang Aplikasi dengan narasi ringkas (ASD-STE100)."""
+        tok = get_theme_tokens(self.is_dark_mode)
+        mode_txt = 'Portable' if detect_install_mode() == 'portable' else 'Unpacked'
+        prof = _owner_profile(self)
+        profile_short = getattr(prof, 'institution_short', '') or 'Bawaslu'
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle('Tentang Aplikasi')
+        dlg.setWindowIcon(load_app_icon())
+        dlg.setMinimumWidth(560)
+        dlg.resize(600, 560)
+
+        root_lay = QVBoxLayout(dlg)
+        root_lay.setContentsMargins(18, 18, 18, 16)
+        root_lay.setSpacing(12)
+
+        # Header identitas aplikasi
+        header_frame = QFrame(dlg)
+        header_frame.setStyleSheet(
+            f"QFrame {{ background: {tok['card_bg']}; border: 1px solid {tok['border']}; border-radius: 10px; }}"
+        )
+        hdr_lay = QHBoxLayout(header_frame)
+        hdr_lay.setContentsMargins(16, 14, 16, 14)
+        hdr_lay.setSpacing(14)
+
+        icon_lbl = QLabel(header_frame)
+        icon_lbl.setStyleSheet("border: none; background: transparent;")
+        icon_pm = load_app_icon().pixmap(48, 48)
+        if not icon_pm.isNull():
+            icon_lbl.setPixmap(icon_pm)
+        icon_lbl.setFixedSize(50, 50)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        hdr_lay.addWidget(icon_lbl)
+
+        title_col = QVBoxLayout()
+        title_col.setSpacing(3)
+        lbl_name = QLabel(APP_NAME, header_frame)
+        lbl_name.setStyleSheet(
+            f"border: none; background: transparent; color: {tok['fg']}; font-size: 16px; font-weight: 700;"
+        )
+        lbl_sub = QLabel('Aplikasi Pengawasan Pemutakhiran Data Pemilih Berkelanjutan', header_frame)
+        lbl_sub.setWordWrap(True)
+        lbl_sub.setStyleSheet(
+            f"border: none; background: transparent; color: {tok['muted']}; font-size: 12px;"
+        )
+        lbl_meta = QLabel(
+            f"Versi {format_version_label()} · Rilis {RELEASE_DATE} · {BUILD_CHANNEL} · Mode {mode_txt}\n"
+            f"Profil aktif: {profile_short}",
+            header_frame,
+        )
+        lbl_meta.setWordWrap(True)
+        lbl_meta.setStyleSheet(
+            f"border: none; background: transparent; color: {tok['blue']}; font-size: 11.5px; font-weight: 600;"
+        )
+        title_col.addWidget(lbl_name)
+        title_col.addWidget(lbl_sub)
+        title_col.addWidget(lbl_meta)
+        hdr_lay.addLayout(title_col, 1)
+        root_lay.addWidget(header_frame)
+
+        # Area konten scrollable (urutan: F -> B -> C)
+        scroll = QScrollArea(dlg)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        content_widget = QWidget()
+        body_lay = QVBoxLayout(content_widget)
+        body_lay.setContentsMargins(0, 0, 4, 0)
+        body_lay.setSpacing(10)
+
+        def _add_section(title, body_html):
+            card = QFrame(content_widget)
+            card.setStyleSheet(
+                f"QFrame {{ background: {tok['card_bg']}; border: 1px solid {tok['border']}; border-radius: 10px; }}"
+            )
+            c_lay = QVBoxLayout(card)
+            c_lay.setContentsMargins(14, 12, 14, 12)
+            c_lay.setSpacing(6)
+            h_lbl = QLabel(title, card)
+            h_lbl.setStyleSheet(
+                f"border: none; background: transparent; color: {tok['fg']}; font-size: 13px; font-weight: 700;"
+            )
+            b_lbl = QLabel(body_html, card)
+            b_lbl.setWordWrap(True)
+            b_lbl.setTextFormat(Qt.RichText)
+            b_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            b_lbl.setStyleSheet(
+                f"border: none; background: transparent; color: {tok['fg']}; font-size: 12px; line-height: 1.45;"
+            )
+            c_lay.addWidget(h_lbl)
+            c_lay.addWidget(b_lbl)
+            body_lay.addWidget(card)
+
+        # Bagian F: Pengembang & Informasi Teknis
+        _add_section(
+            'Pengembang & Informasi Teknis',
+            (
+                f"<p style='margin:0 0 6px 0;'><b>Dikembangkan oleh:</b><br>"
+                f"Muh. Ilham S., S.IP.<br>"
+                f"Staf Divisi Hukum, Pencegahan, Partisipasi Masyarakat, dan Hubungan Masyarakat<br>"
+                f"Bawaslu Kabupaten Tojo Una-Una, Tahun 2026</p>"
+                f"<p style='margin:0 0 4px 0;'><b>Cakupan Pengguna:</b> Bawaslu Provinsi dan Kabupaten/Kota se-Sulawesi Tengah.</p>"
+                f"<p style='margin:0 0 4px 0;'><b>Repositori Pembaruan:</b> <code>github.com/{DEFAULT_UPDATE_REPO}</code></p>"
+                f"<p style='margin:0;'><b>Teknologi Utama:</b> Python, PySide6 (Qt), WeasyPrint, python-docx, openpyxl, Matplotlib.</p>"
+            ),
+        )
+
+        # Bagian B: Tentang Aplikasi (ASD-STE100)
+        _add_section(
+            'Tentang Aplikasi',
+            (
+                "<p style='margin:0;'>Aplikasi ini mendukung pengawasan Pemutakhiran Data Pemilih Berkelanjutan (PDPB). "
+                "Aplikasi ini membaca berkas rekap Sidalih dan mencocokkan jumlah pemilih secara otomatis. "
+                "Anda dapat menganalisis perubahan antartriwulan, menyimpan arsip final, dan mencetak laporan resmi dari satu tempat.</p>"
+            ),
+        )
+
+        # Bagian C: Fitur Utama (ASD-STE100)
+        _add_section(
+            'Fitur Utama',
+            (
+                "<ul style='margin:0; padding-left:18px;'>"
+                "<li style='margin-bottom:4px;'><b>Multi-Wilayah Sulawesi Tengah:</b> Mendukung Bawaslu Provinsi Sulawesi Tengah (13 Kabupaten/Kota) dan 13 Bawaslu Kabupaten/Kota (176 Kecamatan). Tabel, narasi, dan Kop Surat menyesuaikan profil aktif.</li>"
+                "<li style='margin-bottom:4px;'><b>Pemeriksaan Data Sidalih:</b> Memeriksa kelengkapan tabel, mencocokkan angka awal–TMS–baru, memetakan prioritas wilayah, dan menganalisis penyebab TMS serta layanan TPS dan disabilitas.</li>"
+                "<li style='margin-bottom:4px;'><b>Uji Petik &amp; Skrining:</b> Menghitung target sampel berstrata, menyaring indikasi anomali, dan mencatat tindak lanjut pengawasan lapangan.</li>"
+                "<li style='margin-bottom:4px;'><b>Perbandingan &amp; Arsip Final:</b> Membandingkan perubahan antartriwulan, menyimpan arsip final berversi, serta mencadangkan dan memulihkan data melalui berkas ZIP.</li>"
+                "<li><b>Laporan Resmi:</b> Menampilkan pratinjau dan mengekspor PDF dalam 3 desain, dokumen Word (termasuk Surat Saran ber-Kop Surat dinamis), dan Excel Form A.DPB3.</li>"
+                "</ul>"
+            ),
+        )
+
+        body_lay.addStretch()
+        scroll.setWidget(content_widget)
+        root_lay.addWidget(scroll, 1)
+
+        # Tombol tutup
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        btn_close = QPushButton('Tutup', dlg)
+        btn_close.setDefault(True)
+        btn_close.setMinimumWidth(96)
+        btn_close.clicked.connect(dlg.accept)
+        btn_row.addWidget(btn_close)
+        root_lay.addLayout(btn_row)
+
+        dlg.exec()
+
     def open_update_dialog(self):
         dialog = UpdateDialog(
             parent=self,
@@ -665,12 +813,16 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             col = "#94A3B8" if self.is_dark_mode else "#64748B"
             self.btn_help.setIcon(get_qta_icon("fa5s.question-circle", col))
             self.btn_help.setIconSize(QSize(16, 16))
+        if hasattr(self, 'btn_about'):
+            col = "#94A3B8" if self.is_dark_mode else "#64748B"
+            self.btn_about.setIcon(get_qta_icon("fa5s.info-circle", col))
+            self.btn_about.setIconSize(QSize(16, 16))
 
     def _update_sidebar_width(self):
         if not hasattr(self, 'sidebar'):
             return
         buttons = list(getattr(self, 'nav_buttons', []))
-        for extra in ('btn_profile', 'btn_update', 'btn_help'):
+        for extra in ('btn_profile', 'btn_update', 'btn_help', 'btn_about'):
             if hasattr(self, extra):
                 buttons.append(getattr(self, extra))
         widest = max((b.sizeHint().width() for b in buttons), default=180)

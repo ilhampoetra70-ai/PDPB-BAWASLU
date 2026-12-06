@@ -223,10 +223,17 @@ class WorkspacePages:
         lay.addWidget(self.btn_update)
 
         help_button = QPushButton('  Panduan singkat')
-        help_button.setIcon(get_qta_icon('fa5s.question-circle', '#64748B'))
+        help_button.setIcon(get_qta_icon('fa5s.question-circle', '#94A3B8' if self.is_dark_mode else '#64748B'))
         help_button.clicked.connect(self.show_quick_help)
         self.btn_help = help_button
         lay.addWidget(help_button)
+
+        about_button = QPushButton('  Tentang Aplikasi')
+        about_button.setIcon(get_qta_icon('fa5s.info-circle', '#94A3B8' if self.is_dark_mode else '#64748B'))
+        about_button.setToolTip('Informasi pengembang, versi, dan fitur utama aplikasi')
+        about_button.clicked.connect(self.show_about_dialog)
+        self.btn_about = about_button
+        lay.addWidget(about_button)
         font_row = QHBoxLayout()
         font_row.addWidget(QLabel('Teks'))
         for label, step in (('A−', -1), ('A+', 1)):

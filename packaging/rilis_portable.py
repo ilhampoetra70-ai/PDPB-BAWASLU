@@ -49,7 +49,7 @@ def verify(bundle, destination, *, native=False):
 
 
 def licenses(bundle):
-    names = ('PySide6','PySide6_Essentials','PySide6_Addons','shiboken6','numpy','matplotlib','beautifulsoup4','openpyxl','python-docx','reportlab','qtawesome','PyInstaller','Pillow','lxml')
+    names = ('PySide6','PySide6_Essentials','PySide6_Addons','shiboken6','numpy','matplotlib','beautifulsoup4','openpyxl','python-docx','qtawesome','PyInstaller','Pillow','lxml')
     versions = {}
     for name in names:
         distribution = importlib.metadata.distribution(name)

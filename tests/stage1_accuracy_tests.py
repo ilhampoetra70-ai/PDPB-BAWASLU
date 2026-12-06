@@ -2,11 +2,10 @@
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
 import openpyxl
 
-import Aplikasi_Rekap_PDPB_Bawaslu as core
+import pdpb_core as core
 import app_profile
 import data_analysis
 from pdpb_summary import build_summary
@@ -103,10 +102,7 @@ class Stage1AccuracyTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             xlsx = Path(tmp) / "audit_check.xlsx"
-            with patch.object(core.filedialog, "asksaveasfilename", return_value=str(xlsx)), \
-                 patch.object(core.messagebox, "showinfo"), \
-                 patch.object(core.messagebox, "showerror"):
-                proxy.export_to_excel()
+            proxy.export_to_excel(str(xlsx))
             wb = openpyxl.load_workbook(xlsx, data_only=False)
             ws_audit = wb["Analisis Audit & Selisih"]
             tot_row = 5 + len(regions)

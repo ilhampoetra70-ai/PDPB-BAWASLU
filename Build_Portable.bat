@@ -3,9 +3,9 @@ setlocal
 cd /d "%~dp0"
 if not exist build\portable-env\Scripts\python.exe python -m venv --system-site-packages build\portable-env
 if errorlevel 1 exit /b 1
-build\portable-env\Scripts\python.exe -c "import PyInstaller; assert PyInstaller.__version__=='6.22.3'" >nul 2>&1
+build\portable-env\Scripts\python.exe -c "import PyInstaller, fontTools; assert PyInstaller.__version__=='6.22.3'" >nul 2>&1
 if errorlevel 1 (
-    build\portable-env\Scripts\python.exe -m pip install PyInstaller==6.22.3
+    build\portable-env\Scripts\python.exe -m pip install -r requirements-build.txt
     if errorlevel 1 exit /b 1
 )
 build\portable-env\Scripts\python.exe packaging\siapkan_weasyprint.py

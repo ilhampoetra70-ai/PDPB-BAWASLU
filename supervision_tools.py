@@ -72,7 +72,6 @@ class SamplingPlanDialog(QDialog):
         self.spin_total.setKeyboardTracking(False)
         self.spin_total.setSuffix(" responden")
         self.spin_total.valueChanged.connect(self.recalculate)
-        self.spin_total.editingFinished.connect(self.recalculate)
         ctrl.addWidget(self.spin_total)
 
         self.lbl_summary = QLabel()
@@ -285,11 +284,13 @@ class DistrictNotesDialog(QDialog):
 
     def save_notes(self):
         try:
+            notes_map = {}
             for i, name in enumerate(self.regions):
                 status = self.combos[name].currentText()
                 ba_ref = self.table.item(i, 3).text().strip() if self.table.item(i, 3) else ''
                 note = self.table.item(i, 4).text().strip() if self.table.item(i, 4) else ''
-                self.owner.period_library.set_district_note(self.period, name, status, note, ba_ref)
+                notes_map[name] = (status, note, ba_ref)
+            self.owner.period_library.set_district_notes_bulk(self.period, notes_map)
             self.owner.statusBar().showMessage(f"Catatan tindak lanjut {self.unit_plural} berhasil disimpan.", 6000)
             self.accept()
         except Exception as exc:
@@ -309,6 +310,7 @@ class RevisionDiffDialog(QDialog):
         layout.setContentsMargins(18, 16, 18, 16)
         layout.setSpacing(10)
 
+        self._source_cache = {}
         self.sources = self._collect_sources()
         top = QHBoxLayout()
         top.addWidget(QLabel("<b>Sumber A (Awal):</b>"))
@@ -363,15 +365,24 @@ class RevisionDiffDialog(QDialog):
                 items.append((lbl, final['extracted_data']))
         for rec in sorted(lib.records, key=lambda r: (r['period'], r['revision'])):
             if lib.status(rec) == 'Siap':
-                try:
-                    _, ext = self.owner._read_period_source(rec['path'])
-                    lbl = f"{period_label(rec['period'])} · Draf {rec['revision']} ({os.path.basename(rec['path'])})"
-                    items.append((lbl, ext))
-                except Exception:
-                    pass
+                lbl = f"{period_label(rec['period'])} · Draf {rec['revision']} ({os.path.basename(rec['path'])})"
+                items.append((lbl, {'__lazy_path__': rec['path']}))
         if not items and self.owner.extracted_data:
             items.append((f"{self.owner.current_period_label()} (Aktif)", self.owner.extracted_data))
         return items
+
+    def _resolve_source_data(self, entry_data):
+        if isinstance(entry_data, dict) and '__lazy_path__' in entry_data:
+            path = entry_data['__lazy_path__']
+            if path in self._source_cache:
+                return self._source_cache[path]
+            try:
+                _, ext = self.owner._read_period_source(path)
+            except Exception:
+                ext = {}
+            self._source_cache[path] = ext
+            return ext
+        return entry_data or {}
 
     def render_diff(self):
         if not self.sources:
@@ -380,8 +391,10 @@ class RevisionDiffDialog(QDialog):
         prof = _resolve_profile(owner=self.owner)
         unit_lbl = prof.sub_unit_label
         unit_pl = prof.sub_unit_plural
-        label_a, data_a = self.sources[self.combo_a.currentIndex()]
-        label_b, data_b = self.sources[self.combo_b.currentIndex()]
+        label_a, raw_a = self.sources[self.combo_a.currentIndex()]
+        label_b, raw_b = self.sources[self.combo_b.currentIndex()]
+        data_a = self._resolve_source_data(raw_a)
+        data_b = self._resolve_source_data(raw_b)
         mode = self.combo_table.currentIndex()
         regions = sorted(set(data_a.get('aktif', {})) | set(data_b.get('aktif', {})))
         if mode == 0:
@@ -751,7 +764,6 @@ class UjiPetikPage(QWidget):
         self.spin_total.setSuffix(" responden")
         self.spin_total.setToolTip("Ketik jumlah sampel yang diinginkan (1 s.d. 5.000), lalu tekan Enter.")
         self.spin_total.valueChanged.connect(self._recalc_sampling_only)
-        self.spin_total.editingFinished.connect(self._recalc_sampling_only)
         bl.addWidget(self.spin_total)
         bl.addStretch()
 
@@ -1458,11 +1470,13 @@ class UjiPetikPage(QWidget):
             return
         period = self.owner._active_period_key() if hasattr(self.owner, '_active_period_key') else (self.owner.period_library.active or 'preview')
         try:
+            notes_map = {}
             for i, name in enumerate(self.note_regions):
                 status = self.note_combos[name].currentText()
                 ba_ref = self.table_tps_notes.item(i, 5).text().strip() if self.table_tps_notes.item(i, 5) else ''
                 note = self.table_tps_notes.item(i, 6).text().strip() if self.table_tps_notes.item(i, 6) else ''
-                self.owner.period_library.set_district_note(period, name, status, note, ba_ref)
+                notes_map[name] = (status, note, ba_ref)
+            self.owner.period_library.set_district_notes_bulk(period, notes_map)
             prof = _resolve_profile(owner=self.owner)
             self.owner.statusBar().showMessage(
                 f"Catatan tindak lanjut {len(self.note_regions)} {prof.sub_unit_plural} berhasil disimpan.", 6000

@@ -111,15 +111,16 @@ class NativeUxTests(unittest.TestCase):
         for p in self.patches:
             p.start()
         self.window = ui.MainWindowPDPB()
-        source = ROOT / 'SIDALIH PASCA PEMUTAKHIRAN.mhtml'
-        copied = self.root / source.name
-        copied.write_bytes(source.read_bytes())
+        from tests.fixtures import get_or_create_sidalih_fixture
+        copied = get_or_create_sidalih_fixture(self.root, 'SIDALIH PASCA PEMUTAKHIRAN.mhtml')
         record, _ = self.library.add(copied, '2026-3', 'TW III')
         self.library.primary['2026-3'] = record['id']
         self.assertTrue(self.window._activate_period('2026-3'))
 
     def tearDown(self):
         self.window.close()
+        self.window.deleteLater()
+        self.app.processEvents()
         ui.plt.close('all')
         for p in reversed(self.patches):
             p.stop()

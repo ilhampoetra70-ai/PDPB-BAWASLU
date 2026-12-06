@@ -248,9 +248,13 @@ def _http_headers(token="", url=""):
     parsed = urllib.parse.urlparse((url or "").strip())
     host = (parsed.hostname or "").lower()
     is_gh_api = host == "api.github.com"
+    is_gh_asset = is_gh_api and "/releases/assets/" in (parsed.path or "")
     headers = {
         "User-Agent": f"RekapPDPB-Updater/{APP_VERSION}",
-        "Accept": "application/vnd.github+json" if is_gh_api else "application/json, */*",
+        "Accept": (
+            "application/octet-stream" if is_gh_asset
+            else ("application/vnd.github+json" if is_gh_api else "application/json, */*")
+        ),
     }
     if token and token.strip() and parsed.scheme.lower() == "https" and host in _TRUSTED_TOKEN_HOSTS:
         headers["Authorization"] = f"Bearer {token.strip()}"
@@ -537,12 +541,16 @@ def _check_github_release(config, current_version, mode, timeout=15):
     notes = str(release.get("body") or "").strip()
 
     latest_asset = next((a for a in assets if str(a.get("name", "")).lower() == "latest.json"), None)
-    if latest_asset and latest_asset.get("browser_download_url"):
+    latest_asset_url = (
+        (latest_asset.get("url") if (config.token and config.token.strip() and latest_asset.get("url")) else latest_asset.get("browser_download_url"))
+        if latest_asset else None
+    )
+    if latest_asset and latest_asset_url:
         try:
-            manifest_data = _http_read_json(latest_asset["browser_download_url"], timeout=timeout, token=config.token)
+            manifest_data = _http_read_json(latest_asset_url, timeout=timeout, token=config.token)
             info = _info_from_manifest_data(
                 manifest_data,
-                latest_asset["browser_download_url"],
+                latest_asset_url,
                 "github",
                 current_version,
                 mode,

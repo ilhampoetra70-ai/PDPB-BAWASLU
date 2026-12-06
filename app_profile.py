@@ -1,6 +1,7 @@
 """Institutional profile, Sulawesi Tengah multi-region catalog, and region normalization."""
 from dataclasses import asdict, dataclass, field
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -355,8 +356,8 @@ def load_profile(path: Path | None = None, *, has_existing_data: bool = False) -
             raw = json.loads(target.read_text(encoding="utf-8"))
             prof = AppProfile.from_dict(raw)
             return prof, (not prof.configured)
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Gagal membaca profile.json (%s): %s", target, exc)
     if has_existing_data:
         return default_profile(), False
     fresh = default_profile()

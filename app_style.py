@@ -158,13 +158,23 @@ class ReadableTable(QTableWidget):
         self.verticalHeader().setDefaultSectionSize(36)
         self._sync_frozen()
 
+_QTA_ICON_CACHE = {}
+_FONTS_REGISTERED = False
+_MPL_FONT_REGISTERED = False
+
+
 def get_qta_icon(name, color=None):
-    """Mengambil QIcon vektor tajam via QtAwesome dengan fallback aman."""
+    """Mengambil QIcon vektor tajam via QtAwesome dengan cache proses dan fallback aman."""
+    key = (name, color)
+    cached = _QTA_ICON_CACHE.get(key)
+    if cached is not None:
+        return cached
     if HAS_QTAWESOME:
         try:
-            if color:
-                return qta.icon(name, color=color)
-            return qta.icon(name)
+            icon = qta.icon(name, color=color) if color else qta.icon(name)
+            if not icon.isNull():
+                _QTA_ICON_CACHE[key] = icon
+            return icon
         except Exception:
             pass
     return QIcon()
@@ -195,16 +205,24 @@ def load_bawaslu_emblem_pixmap(size=24):
     return QPixmap()
 
 
+def _qss_asset_url(path_obj):
+    return path_obj.as_posix().replace('"', '%22')
+
+
 _ASSETS_DIR = Path(__file__).resolve().parent / 'report_assets'
-_CHEVRON_DARK = (_ASSETS_DIR / 'chevron-down-dark.png').as_posix()
-_CHEVRON_LIGHT = (_ASSETS_DIR / 'chevron-down-light.png').as_posix()
-_CHEVRON_UP_DARK = (_ASSETS_DIR / 'chevron-up-dark.png').as_posix()
-_CHEVRON_UP_LIGHT = (_ASSETS_DIR / 'chevron-up-light.png').as_posix()
+_CHEVRON_DARK = _qss_asset_url(_ASSETS_DIR / 'chevron-down-dark.png')
+_CHEVRON_LIGHT = _qss_asset_url(_ASSETS_DIR / 'chevron-down-light.png')
+_CHEVRON_UP_DARK = _qss_asset_url(_ASSETS_DIR / 'chevron-up-dark.png')
+_CHEVRON_UP_LIGHT = _qss_asset_url(_ASSETS_DIR / 'chevron-up-light.png')
 
 
 def setup_application_fonts():
-    """Mendaftarkan font modern Roboto & Inter ke database font Qt."""
+    """Mendaftarkan font modern Roboto & Inter ke database font Qt (sekali per proses)."""
+    global _FONTS_REGISTERED
+    if _FONTS_REGISTERED:
+        return
     fonts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
+    loaded_any = False
     if os.path.exists(fonts_dir):
         for fn in ['Roboto-Variable.ttf', 'Inter-Variable.ttf']:
             fp = os.path.join(fonts_dir, fn)
@@ -212,20 +230,26 @@ def setup_application_fonts():
                 try:
                     from PySide6.QtGui import QFontDatabase
                     QFontDatabase.addApplicationFont(fp)
+                    loaded_any = True
                 except Exception:
                     pass
+    if loaded_any or not os.path.exists(fonts_dir):
+        _FONTS_REGISTERED = True
 
 
 def configure_matplotlib_theme(dark_mode=True):
     """Konfigurasi tema Matplotlib agar adaptif terhadap tema aktif (Dark / Light)."""
+    global _MPL_FONT_REGISTERED
     logging.getLogger('matplotlib.font_manager').setLevel(logging.ERROR)
-    font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'Roboto-Variable.ttf')
-    if os.path.exists(font_path):
-        try:
-            import matplotlib.font_manager as fm
-            fm.fontManager.addfont(font_path)
-        except Exception:
-            pass
+    if not _MPL_FONT_REGISTERED:
+        font_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'Roboto-Variable.ttf')
+        if os.path.exists(font_path):
+            try:
+                import matplotlib.font_manager as fm
+                fm.fontManager.addfont(font_path)
+            except Exception:
+                pass
+        _MPL_FONT_REGISTERED = True
 
     tokens = get_theme_tokens(dark_mode)
     bg_card  = tokens['card_bg']

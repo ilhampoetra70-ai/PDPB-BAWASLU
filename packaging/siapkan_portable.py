@@ -50,6 +50,9 @@ def prepare(bundle, audit, *, clean_data=False):
                     final['analysis']['file'] = record['path']
         copied.save()
         copied.path.with_name('period_library.previous.json').write_bytes(copied.path.read_bytes())
+        profile_src = source.path.parent / 'profile.json'
+        if profile_src.is_file():
+            shutil.copy2(profile_src, bundle / 'data' / 'profile.json')
         from PySide6.QtCore import QSettings
         settings = QSettings('BawasluTojoUnaUna','RekapPDPB')
         portable = QSettings(str(bundle/'data/preferences.ini'),QSettings.IniFormat)

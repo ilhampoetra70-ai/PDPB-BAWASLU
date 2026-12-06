@@ -194,15 +194,21 @@ class ReportWorkspace(QWidget):
 
     def _apply_section_preset(self, keys):
         target = set(keys)
-        self.one_page_mode = (target == {'lembar_pleno'})
-        for key, act in self.section_actions.items():
-            act.blockSignals(True)
-            act.setChecked(False if self.one_page_mode else (key in target))
-            act.blockSignals(False)
-        self._update_sections_button_text()
+        self._batching_settings = True
+        try:
+            self.one_page_mode = (target == {'lembar_pleno'})
+            for key, act in self.section_actions.items():
+                act.blockSignals(True)
+                act.setChecked(False if self.one_page_mode else (key in target))
+                act.blockSignals(False)
+            self._update_sections_button_text()
+        finally:
+            self._batching_settings = False
         self._settings_changed()
 
     def _settings_changed(self):
+        if getattr(self, '_batching_settings', False):
+            return
         self.owner.preferences.setValue('pdf_design', self.design.currentData())
         self.owner.preferences.setValue('pdf_sections', json.dumps(self.selected_sections()))
         self.owner._render_laporan_eksekutif()
@@ -413,6 +419,7 @@ class ReportWorkspace(QWidget):
         self.owner.statusBar().showMessage(f'{printed} halaman laporan dikirim ke printer.', 8000)
 
     def cleanup(self):
+        self.generation += 1
         self.timer.stop()
         self.view.setDocument(None)
         self.document.close()

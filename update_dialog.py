@@ -586,6 +586,15 @@ class UpdateDialog(QDialog):
         if app is not None:
             app.quit()
 
+    def _persist_auto_check_preference(self):
+        if hasattr(self, 'chk_auto_check') and getattr(self, 'preferences', None) is not None:
+            self.preferences.setValue("update/auto_check", bool(self.chk_auto_check.isChecked()))
+            self.preferences.sync()
+
+    def done(self, result):
+        self._persist_auto_check_preference()
+        super().done(result)
+
     def _handle_close_or_cancel(self):
         if self._stage_worker and self._stage_worker.isRunning():
             self._stage_worker.cancel()
@@ -594,6 +603,7 @@ class UpdateDialog(QDialog):
         self.reject()
 
     def closeEvent(self, event):
+        self._persist_auto_check_preference()
         if self._stage_worker and self._stage_worker.isRunning():
             self._stage_worker.cancel()
             if not self._stage_worker.wait(1500):

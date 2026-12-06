@@ -310,8 +310,9 @@ class AnalysisGraph(QWidget):
         self.axis.set_xlabel('% dari TMS' if as_percent else 'Jumlah TMS tercatat', fontsize=self.font_size)
         self.detail.setText('Langkah berikutnya: periksa dokumen pendukung alasan pencoretan. Rekap ini belum membuktikan keabsahan pencoretan seseorang.')
         if name:
-            reason = next(r for r in self.result['reasons'] if r['region'] == name)
-            self.detail.setText('Langkah berikutnya: ' + reason['action'])
+            reason = next((r for r in self.result.get('reasons', []) if r['region'] == name), None)
+            if reason and reason.get('action'):
+                self.detail.setText('Langkah berikutnya: ' + reason['action'])
             self.open_detail.show()
 
     def _continuity(self):

@@ -22,6 +22,7 @@ Laporan_*
 # Pengecualian untuk dokumentasi proyek
 !README.md
 !requirements.txt
+!requirements-build.txt
 
 # 3. Hasil Tangkapan Gambar & Grafik Ekspor
 *.png

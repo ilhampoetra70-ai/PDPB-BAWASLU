@@ -22,20 +22,28 @@ def digest(path):
 
 def prepare():
     if not (ENGINE/'weasyprint.exe').exists():
-        source = ROOT/'build/pdf-engines-t9zgk2au/weasyprint/onedir/weasyprint'
-        if not source.exists():
-            cache = ROOT/'build/vendor/download'; cache.mkdir(parents=True, exist_ok=True)
-            archive = cache/'weasyprint-70.0.zip'
-            if not archive.exists():
-                urllib.request.urlretrieve(URL, archive)
-            if digest(archive) != ZIP_SHA256:
-                raise ValueError('Unduhan WeasyPrint belum lengkap atau berbeda dari rilis resmi.')
-            with zipfile.ZipFile(archive) as bundle:
-                for member in bundle.infolist():
-                    if not (cache/member.filename).resolve().is_relative_to(cache.resolve()):
-                        raise ValueError('Alamat berkas mesin cetak tidak valid.')
-                bundle.extractall(cache)
-            source = cache/'onedir/weasyprint'
+        cache = ROOT/'build/vendor/download'; cache.mkdir(parents=True, exist_ok=True)
+        archive = cache/'weasyprint-70.0.zip'
+        if not archive.exists() or digest(archive) != ZIP_SHA256:
+            part = cache/'weasyprint-70.0.zip.part'
+            part.unlink(missing_ok=True)
+            try:
+                with urllib.request.urlopen(URL, timeout=60) as resp, part.open('wb') as out:
+                    shutil.copyfileobj(resp, out)
+                if digest(part) != ZIP_SHA256:
+                    raise ValueError('Unduhan WeasyPrint belum lengkap atau berbeda dari rilis resmi.')
+                part.replace(archive)
+            except Exception:
+                part.unlink(missing_ok=True)
+                raise
+        if digest(archive) != ZIP_SHA256:
+            raise ValueError('Unduhan WeasyPrint belum lengkap atau berbeda dari rilis resmi.')
+        with zipfile.ZipFile(archive) as bundle:
+            for member in bundle.infolist():
+                if not (cache/member.filename).resolve().is_relative_to(cache.resolve()):
+                    raise ValueError('Alamat berkas mesin cetak tidak valid.')
+            bundle.extractall(cache)
+        source = cache/'onedir/weasyprint'
         if digest(source/'weasyprint.exe') != EXE_SHA256:
             raise ValueError('Versi mesin cetak tidak sesuai dengan sumber resmi yang diuji.')
         shutil.copytree(source, ENGINE)

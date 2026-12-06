@@ -12,7 +12,7 @@ from PySide6.QtGui import QFont, QColor
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout, QHBoxLayout,
     QLabel, QLineEdit, QSpinBox, QComboBox, QTextEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QPushButton, QFileDialog, QMessageBox)
-import Aplikasi_Rekap_PDPB_Bawaslu as core
+import pdpb_core as core
 from app_profile import (
     default_profile,
     detect_scope_from_lokasi,
@@ -353,6 +353,24 @@ class PeriodWorkflow:
         return {name: 0 for name in self._active_region_names()}
 
 
+    def _cached_dataset_summary(self, path):
+        """Cache ringkasan parser berdasarkan (abspath, mtime_ns, size) agar refresh UI cepat."""
+        abs_path = os.path.abspath(str(path))
+        st = os.stat(abs_path)
+        cache_key = (abs_path, st.st_mtime_ns, st.st_size)
+        cache = getattr(self, '_dataset_summary_cache', None)
+        if cache is None:
+            cache = {}
+            self._dataset_summary_cache = cache
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return dict(cached)
+        summary = core.parse_dataset_summary(abs_path)
+        if len(cache) >= 64:
+            cache.clear()
+        cache[cache_key] = dict(summary)
+        return dict(summary)
+
     def _read_period_source(self, path):
         if path.lower().endswith(('.pdpb', '.json')):
             snap = json.loads(Path(path).read_text(encoding='utf-8'))
@@ -439,7 +457,7 @@ class PeriodWorkflow:
                     item = analysis_from_summary(final['summary'], period, final['source']['path'],
                         state='Final', final_id=final['id'], extracted_data=final['extracted_data'])
                 elif record and library.status(record) == 'Siap':
-                    item = core.parse_dataset_summary(record['path'])
+                    item = self._cached_dataset_summary(record['path'])
                     year, quarter = map(int, period.split('-'))
                     item.update(label=period_label(period) + ' · Draf', period=period, state='Draf',
                                 sort_key=[year, quarter * 3, 1, 0])
@@ -852,7 +870,7 @@ class PeriodWorkflow:
                 status = f"Arsip tersimpan · v{final['revision']}"
             elif status == 'Siap':
                 try:
-                    summary = core.parse_dataset_summary(record['path'])
+                    summary = self._cached_dataset_summary(record['path'])
                 except Exception:
                     status = 'Perlu tinjau ulang'
             vals = [str(idx + 1), label,

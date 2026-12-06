@@ -12,28 +12,32 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox
 import matplotlib.pyplot as plt
+import Aplikasi_PDPB_PySide6 as ui
 from Aplikasi_PDPB_PySide6 import MainWindowPDPB
-import Aplikasi_Rekap_PDPB_Bawaslu as core
+import pdpb_core as core
 from period_library import PeriodLibrary
+from tests.fixtures import get_or_create_sidalih_fixture
 
 
 class PeriodWorkflowTest(unittest.TestCase):
     def test_import_primary_active_and_restart(self):
-        source = Path(__file__).resolve().parent.parent / "SIDALIH PASCA PEMUTAKHIRAN.mhtml"
-        if not source.exists():
-            self.skipTest("Berkas Sidalih lokal tidak tersedia")
         app = QApplication.instance() or QApplication([])
-        with tempfile.TemporaryDirectory() as folder, patch("Aplikasi_PDPB_PySide6.PeriodLibrary", side_effect=lambda: PeriodLibrary(Path(folder) / "library.json")):
+        with tempfile.TemporaryDirectory() as folder:
+            prefs = QSettings(str(Path(folder) / "prefs.ini"), QSettings.IniFormat)
+            seed = get_or_create_sidalih_fixture(folder, "seed.mhtml")
             tw3 = Path(folder) / "source_3.mhtml"
             tw4a = Path(folder) / "source_4a.mhtml"
             tw4b = Path(folder) / "source_4b.mhtml"
             for target in (tw3, tw4a, tw4b):
-                shutil.copyfile(source, target)
+                shutil.copyfile(seed, target)
             for target in (tw4a, tw4b):
                 target.write_bytes(target.read_bytes().replace(b"Triwulan 3 Tahun 2026", b"Triwulan 4 Tahun 2026"))
-            with patch("Aplikasi_PDPB_PySide6.QMessageBox.critical", side_effect=AssertionError):
+            with patch("Aplikasi_PDPB_PySide6.PeriodLibrary", side_effect=lambda: PeriodLibrary(Path(folder) / "library.json")), \
+                 patch.object(ui, "QSettings", return_value=prefs), \
+                 patch("Aplikasi_PDPB_PySide6.QMessageBox.critical", side_effect=AssertionError):
                 window = MainWindowPDPB()
                 with patch("Aplikasi_PDPB_PySide6.QDialog.exec", return_value=1):
                     tag, revision = window._confirm_import_period(str(tw4a), "2026-4", False,
@@ -70,6 +74,8 @@ class PeriodWorkflowTest(unittest.TestCase):
                 window.set_selected_primary()
                 self.assertEqual(window.current_file, str(tw4b))
                 window.close()
+                window.deleteLater()
+                app.processEvents()
                 plt.close('all')
 
                 reopened = MainWindowPDPB()
@@ -103,6 +109,7 @@ class PeriodWorkflowTest(unittest.TestCase):
 
                 pdf = Path(folder) / "current.pdf"
                 with patch("Aplikasi_PDPB_PySide6.QFileDialog.getSaveFileName", return_value=(str(pdf), "")), \
+                     patch("report_workspace.QMessageBox.warning", return_value=QMessageBox.Yes), \
                      patch("Aplikasi_PDPB_PySide6.QMessageBox.question", return_value=QMessageBox.No):
                     reopened.export_pdf_action()
                 self.assertTrue(pdf.exists())
@@ -129,6 +136,8 @@ class PeriodWorkflowTest(unittest.TestCase):
                     self.assertIn("Perkiraan belum ditampilkan", report)
                     self.assertIn("TRIWULAN I TAHUN 2027", report)
                 reopened.close()
+                reopened.deleteLater()
+                app.processEvents()
                 plt.close('all')
 
                 moved = Path(folder) / "relocated_4b.mhtml"
@@ -141,8 +150,9 @@ class PeriodWorkflowTest(unittest.TestCase):
                     missing.relink_selected_record()
                 self.assertEqual(missing.current_file, str(moved))
                 missing.close()
+                missing.deleteLater()
+                app.processEvents()
                 plt.close('all')
-        app.quit()
 
 
 if __name__ == "__main__":

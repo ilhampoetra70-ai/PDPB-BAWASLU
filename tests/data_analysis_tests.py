@@ -13,6 +13,7 @@ import Aplikasi_PDPB_PySide6 as ui
 from data_analysis import analyze, quality_checks, sections, evaluate_forecasts
 from period_library import PeriodLibrary, analysis_from_summary
 from tests.finalization_tests import fixture_data
+from tests.fixtures import get_or_create_sidalih_fixture
 
 
 def history_item(summary, data, period):
@@ -21,22 +22,23 @@ def history_item(summary, data, period):
 
 class DataAnalysisTests(unittest.TestCase):
     def test_real_mhtml_explains_causes_and_priority_without_changing_source(self):
-        source = Path(__file__).resolve().parent.parent/'SIDALIH PASCA PEMUTAKHIRAN.mhtml'
-        raw = source.read_bytes()
-        _, tables = ui.core.parse_sidalih_file(str(source))
-        data = ui.core.extract_sidalih_tables(tables)
-        self.assertEqual(quality_checks(data,dict(ui.core.DEFAULT_KECAMATAN)),[])
-        # Use its saved final summary if available; never write the real library.
-        baseline = dict(ui.core.DEFAULT_KECAMATAN)
-        summary = summary_from_data(data,baseline)
-        result = analyze(summary,data,[history_item(summary,data,'2026-3')])
-        self.assertEqual(result['gross'],2641)
-        self.assertAlmostEqual(result['top_volume_share'],1496/2641*100)
-        self.assertEqual(set(result['top_volume_names']),{'RATOLINDO','AMPANA KOTA','AMPANA TETE'})
-        self.assertEqual(len(result['priorities']),12)
-        self.assertEqual(next(r for r in result['priorities'] if r['region']=='BATUDAKA')['gross'],98)
-        self.assertEqual(next(r for r in result['reasons'] if r['region']=='RATOLINDO')['cause'],'Pindah domisili')
-        self.assertEqual(source.read_bytes(),raw)
+        with tempfile.TemporaryDirectory() as fx_dir:
+            source = get_or_create_sidalih_fixture(fx_dir)
+            raw = source.read_bytes()
+            _, tables = ui.core.parse_sidalih_file(str(source))
+            data = ui.core.extract_sidalih_tables(tables)
+            self.assertEqual(quality_checks(data,dict(ui.core.DEFAULT_KECAMATAN)),[])
+            # Use its saved final summary if available; never write the real library.
+            baseline = dict(ui.core.DEFAULT_KECAMATAN)
+            summary = summary_from_data(data,baseline)
+            result = analyze(summary,data,[history_item(summary,data,'2026-3')])
+            self.assertEqual(result['gross'],2641)
+            self.assertAlmostEqual(result['top_volume_share'],1496/2641*100)
+            self.assertEqual(set(result['top_volume_names']),{'RATOLINDO','AMPANA KOTA','AMPANA TETE'})
+            self.assertEqual(len(result['priorities']),12)
+            self.assertEqual(next(r for r in result['priorities'] if r['region']=='BATUDAKA')['gross'],98)
+            self.assertEqual(next(r for r in result['reasons'] if r['region']=='RATOLINDO')['cause'],'Pindah domisili')
+            self.assertEqual(source.read_bytes(),raw)
 
     def test_parser_reorders_tables_and_retains_missing_invalid_rows_and_source_totals(self):
         tables = [
@@ -192,7 +194,7 @@ def summary_from_data(data, baseline):
         window.pemilih_awal_dict=dict(baseline)
         window._recalculate_and_refresh()
         result=copy.deepcopy(window.summary_stats)
-        window.close(); ui.plt.close('all')
+        window.close(); window.deleteLater(); app.processEvents(); ui.plt.close('all')
     return result
 
 
@@ -258,9 +260,10 @@ class NativeAnalysisTests(unittest.TestCase):
 
     def test_advanced_analytical_instruments_supervision_tools_and_ux_features(self):
         from supervision_tools import SamplingPlanDialog, DistrictNotesDialog, RevisionDiffDialog, build_saran_perbaikan_docx
-        source = Path(__file__).resolve().parent.parent / 'SIDALIH PASCA PEMUTAKHIRAN.mhtml'
-        _, tables = ui.core.parse_sidalih_file(str(source))
-        data = ui.core.extract_sidalih_tables(tables)
+        with tempfile.TemporaryDirectory() as fx_dir:
+            source = get_or_create_sidalih_fixture(fx_dir)
+            _, tables = ui.core.parse_sidalih_file(str(source))
+            data = ui.core.extract_sidalih_tables(tables)
         baseline = dict(ui.core.DEFAULT_KECAMATAN)
         summary = summary_from_data(data, baseline)
         h1 = history_item(summary, data, '2026-2')
@@ -298,30 +301,34 @@ class NativeAnalysisTests(unittest.TestCase):
         self.assertEqual(len(result['component_forecast']), 2)
 
         # 5. UI Table Filtering, KPI Trend Pill, District Notes, Sampling Dialog, Revision Diff & Saran DOCX
-        with tempfile.TemporaryDirectory() as folder, patch.object(ui, 'PeriodLibrary', return_value=PeriodLibrary(Path(folder) / 'library.json')):
-            window = ui.MainWindowPDPB()
-            window.extracted_data = copy.deepcopy(data)
-            window.pemilih_awal_dict = dict(baseline)
-            window.period_library.active = '2026-3'
-            window.period_library.set_baseline('2026-3', baseline)
-            window._recalculate_and_refresh()
+        with tempfile.TemporaryDirectory() as folder:
+            from PySide6.QtCore import QSettings
+            prefs = QSettings(str(Path(folder) / 'prefs.ini'), QSettings.IniFormat)
+            with patch.object(ui, 'QSettings', return_value=prefs), \
+                 patch.object(ui, 'PeriodLibrary', return_value=PeriodLibrary(Path(folder) / 'library.json')):
+                window = ui.MainWindowPDPB()
+                window.extracted_data = copy.deepcopy(data)
+                window.pemilih_awal_dict = dict(baseline)
+                window.period_library.active = '2026-3'
+                window.period_library.set_baseline('2026-3', baseline)
+                window._recalculate_and_refresh()
 
-            # KPI trend pill is active when data is loaded and hidden when cleared
-            self.assertTrue(window.kpi_aktif.lbl_trend.text())
-            self.assertFalse(window.kpi_aktif.lbl_trend.isHidden())
+                # KPI trend pill is active when data is loaded and hidden when cleared
+                self.assertTrue(window.kpi_aktif.lbl_trend.text())
+                self.assertFalse(window.kpi_aktif.lbl_trend.isHidden())
 
-            # Quick table filter hides non-matching kecamatan and restores on clear
-            window._filter_data_tables('RATOLINDO')
-            hidden_count = sum(window.table_forma.isRowHidden(r) for r in range(window.table_forma.rowCount()))
-            self.assertEqual(hidden_count, 11)
-            window._filter_data_tables('')
-            self.assertEqual(sum(window.table_forma.isRowHidden(r) for r in range(window.table_forma.rowCount())), 0)
+                # Quick table filter hides non-matching kecamatan and restores on clear
+                window._filter_data_tables('RATOLINDO')
+                hidden_count = sum(window.table_forma.isRowHidden(r) for r in range(window.table_forma.rowCount()))
+                self.assertEqual(hidden_count, 11)
+                window._filter_data_tables('')
+                self.assertEqual(sum(window.table_forma.isRowHidden(r) for r in range(window.table_forma.rowCount())), 0)
 
-            # District notes persistence
-            window.period_library.set_district_note('2026-3', 'RATOLINDO', 'Uji petik lapangan', 'Cek TPS padat', 'BA-01/2026')
-            saved_note = window.period_library.get_district_note('2026-3', 'RATOLINDO')
-            self.assertEqual(saved_note['status'], 'Uji petik lapangan')
-            self.assertEqual(saved_note['ba_ref'], 'BA-01/2026')
+                # District notes persistence
+                window.period_library.set_district_note('2026-3', 'RATOLINDO', 'Uji petik lapangan', 'Cek TPS padat', 'BA-01/2026')
+                saved_note = window.period_library.get_district_note('2026-3', 'RATOLINDO')
+                self.assertEqual(saved_note['status'], 'Uji petik lapangan')
+                self.assertEqual(saved_note['ba_ref'], 'BA-01/2026')
 
             # Dialogs & DOCX Generator
             samp_dlg = SamplingPlanDialog(window)

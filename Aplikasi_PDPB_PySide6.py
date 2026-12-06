@@ -57,15 +57,8 @@ from PySide6.QtWidgets import (
     QDialog, QSizePolicy, QTabWidget, QToolTip, QSpinBox, QDialogButtonBox
 )
 
-# QtCharts (Hardware-Accelerated Native Qt Engine)
-try:
-    from PySide6.QtCharts import (
-        QChart, QChartView, QBarSeries, QBarSet,
-        QBarCategoryAxis, QValueAxis, QCategoryAxis
-    )
-    HAS_QTCHARTS = True
-except Exception:
-    HAS_QTCHARTS = False
+# QtCharts tidak dipakai runtime (dihapus demi mempercepat startup & build ramping)
+HAS_QTCHARTS = False
 
 # QtAwesome Vector Icons
 try:
@@ -81,11 +74,14 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 import numpy as np
 
-# Core Engine — parser, export, math
-import Aplikasi_Rekap_PDPB_Bawaslu as core
+# Core Engine — parser, export, math (bebas Tkinter & ReportLab)
+import pdpb_core as core
 from period_library import (PeriodLibrary, period_key, period_label, period_from_text,
                             fingerprint, previous_period, analysis_from_summary, default_library_path)
 from period_workflow import PeriodWorkflow, BaselineEditorDialog
+
+
+_THEME_QSS_CACHE = {}
 
 
 def _owner_profile(owner):
@@ -156,6 +152,9 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         self.chart_forma_bar = None
         self._latest_update_result = None
         self._bg_update_worker = None
+        self._resize_timer = QTimer(self)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.timeout.connect(self._resize_analysis_rows)
         self.setAcceptDrops(True)
         self._init_ui()
         self._setup_shortcuts()
@@ -312,8 +311,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             self.period_library.scope_id = prof.scope_id
             try:
                 self.period_library.save()
-            except Exception:
-                pass
+            except Exception as exc:
+                logging.getLogger(__name__).warning("Gagal menyimpan period_library setelah ganti profil: %s", exc)
         if not self.extracted_data:
             if prof.scope_id == 'kab_tojo_una_una':
                 self.pemilih_awal_dict = {kec: val for kec, val in core.DEFAULT_KECAMATAN}
@@ -407,12 +406,24 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         QTimer.singleShot(0, self._resize_analysis_rows)
 
     def _set_theme_stylesheet(self):
-        stylesheet = DARK_OBSIDIAN_QSS if self.is_dark_mode else LIGHT_APPLE_QSS
-        stylesheet = stylesheet.replace('QTableWidget', 'QTableView')
-        stylesheet = re.sub(r'font-size:\s*(\d+)px',
-                            lambda m: f'font-size: {round(int(m[1]) * self.text_size / 13)}px', stylesheet)
-        stylesheet += '\nQPushButton:focus:!checked, QComboBox:focus, QLineEdit:focus, QSpinBox:focus { border: 2px solid #2563EB; }'
-        QApplication.instance().setStyleSheet(stylesheet)
+        app = QApplication.instance()
+        key = (bool(self.is_dark_mode), int(self.text_size))
+        if app is not None and app.property('_pdpb_qss_key') == key and app.styleSheet():
+            return
+        stylesheet = _THEME_QSS_CACHE.get(key)
+        if stylesheet is None:
+            stylesheet = DARK_OBSIDIAN_QSS if self.is_dark_mode else LIGHT_APPLE_QSS
+            stylesheet = stylesheet.replace('QTableWidget', 'QTableView')
+            stylesheet = re.sub(
+                r'font-size:\s*(\d+)px',
+                lambda m: f'font-size: {round(int(m[1]) * self.text_size / 13)}px',
+                stylesheet,
+            )
+            stylesheet += '\nQPushButton:focus:!checked, QComboBox:focus, QLineEdit:focus, QSpinBox:focus { border: 2px solid #2563EB; }'
+            _THEME_QSS_CACHE[key] = stylesheet
+        if app is not None:
+            app.setStyleSheet(stylesheet)
+            app.setProperty('_pdpb_qss_key', key)
 
     def show_quick_help(self):
         mode_txt = 'Portable' if detect_install_mode() == 'portable' else 'Unpacked'
@@ -764,6 +775,9 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         dialog.exec()
 
     def closeEvent(self, event):
+        rw = getattr(self, 'report_workspace', None)
+        if rw is not None and getattr(rw, 'busy', False):
+            rw.generation += 1
         worker = getattr(self, '_bg_update_worker', None)
         if worker is not None:
             try:
@@ -774,7 +788,8 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                 worker.wait(500)
                 if worker.isRunning():
                     worker.setParent(None)
-        self.report_workspace.cleanup()
+        if rw is not None:
+            rw.cleanup()
         super().closeEvent(event)
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -860,7 +875,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, 'analysis_tabs'):
-            QTimer.singleShot(0, self._resize_analysis_rows)
+            self._resize_timer.start(80)
 
     def _open_trend_detail(self):
         self._switch_nav_page(3)
@@ -1394,7 +1409,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                                           transform=self.ax_dashboard_change.transAxes)
             for ax in axes[1:]:
                 ax.set_axis_off()
-            self.canvas_dashboard.draw()
+            self.canvas_dashboard.draw_idle()
             return
 
         current = next((d for d in self.timeline_datasets
@@ -1540,7 +1555,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                     color=secondary, transform=ax.transAxes)
         self.fig_dashboard.subplots_adjust(left=0.18, right=0.97, top=0.87,
                                            bottom=0.10, wspace=0.65)
-        self.canvas_dashboard.draw()
+        self.canvas_dashboard.draw_idle()
 
     def _show_reconciliation_flow(self):
         if not self.summary_stats.get('per_kec'):
@@ -1624,7 +1639,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                 pct_txt = f" ({decimal_angka(value / tot_r * 100, 1)}%)" if tot_r else ""
                 targets.append((bar, f"{name}\n{label}: {format_angka(value)}{pct_txt} dari {format_angka(tot_r)} pemilih"))
         self._set_chart_hover(self.canvas_forma_regions, targets)
-        self.canvas_forma_regions.draw()
+        self.canvas_forma_regions.draw_idle()
         total = st['tot_lk'] + st['tot_pr']
         segments=[('Laki-laki',st['tot_lk'],male_col),('Perempuan',st['tot_pr'],female_col),
                   ('Belum terinci',max(0,st['tot_kpu']-total),'#94A3B8')]
@@ -1710,7 +1725,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                     color=secondary, transform=ax.transAxes, fontsize=10)
             fig.subplots_adjust(left=0.05, right=0.95, top=0.9, bottom=0.05)
         self._set_chart_hover(canvas, hover_targets)
-        canvas.draw()
+        canvas.draw_idle()
 
     def _draw_top_stacked_barh(self, fig, ax, canvas, title, categories, cat_colors,
                                chart_rows, total_word, empty_msg, show_rate,
@@ -1782,7 +1797,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.spines['bottom'].set_color(grid)
         fig.subplots_adjust(left=0.27, right=0.96, top=0.9, bottom=bottom_margin)
         self._set_chart_hover(canvas, bar_hover_targets)
-        canvas.draw()
+        canvas.draw_idle()
 
     def _render_tms_charts(self):
         if not self.summary_stats.get('per_kec'):
@@ -1890,7 +1905,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.spines['bottom'].set_color(grid)
         self.fig_baru.subplots_adjust(left=0.25, right=0.96, top=0.90, bottom=0.10)
         self._set_chart_hover(self.canvas_baru, baru_hover_targets)
-        self.canvas_baru.draw()
+        self.canvas_baru.draw_idle()
 
         # Right panel: clean grouped horizontal bar chart (% Laki-laki vs % Perempuan)
         st = self.summary_stats
@@ -1950,7 +1965,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax_g.spines['bottom'].set_color(grid)
         self.fig_baru_pie.subplots_adjust(left=0.30, right=0.95, top=0.83, bottom=0.12)
         self._set_chart_hover(self.canvas_baru_pie, g_hover)
-        self.canvas_baru_pie.draw()
+        self.canvas_baru_pie.draw_idle()
 
         b_lk, b_pr = st.get('tot_baru_lk', 0), st.get('tot_baru_pr', 0)
         u_lk, u_pr = st.get('tot_ubah_lk', 0), st.get('tot_ubah_pr', 0)
@@ -2191,7 +2206,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.spines['bottom'].set_color(grid)
         self.fig_gender_kec.subplots_adjust(left=0.26, right=0.97, top=0.85, bottom=0.11)
         self._set_chart_hover(self.canvas_gender_kec, hover_left)
-        self.canvas_gender_kec.draw()
+        self.canvas_gender_kec.draw_idle()
 
         # Right chart: Diverging active sex ratio (centered at 100)
         self.fig_gender_summary.patch.set_facecolor(bg)
@@ -2241,7 +2256,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax2.spines['bottom'].set_color(grid)
         self.fig_gender_summary.subplots_adjust(left=0.31, right=0.95, top=0.84, bottom=0.14)
         self._set_chart_hover(self.canvas_gender_summary, hover_right)
-        self.canvas_gender_summary.draw()
+        self.canvas_gender_summary.draw_idle()
 
         if d_rows and st.get('tot_kpu', 0) > 0:
             hi_m = d_rows[0]
@@ -2316,7 +2331,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax1.spines['bottom'].set_color(grid)
         self.fig_growth_net.subplots_adjust(left=0.26, right=0.96, top=0.90, bottom=0.13)
         self._set_chart_hover(self.canvas_growth_net, hover1)
-        self.canvas_growth_net.draw()
+        self.canvas_growth_net.draw_idle()
 
         # Right chart: Multi-quarter progress per kecamatan if >=2 quarters, else Laju Mutasi ranking
         self.fig_growth_progress.patch.set_facecolor(bg)
@@ -2388,7 +2403,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax2.spines['bottom'].set_color(grid)
         self.fig_growth_progress.subplots_adjust(left=0.29, right=0.96, top=0.90, bottom=0.14)
         self._set_chart_hover(self.canvas_growth_progress, hover2)
-        self.canvas_growth_progress.draw()
+        self.canvas_growth_progress.draw_idle()
 
         tot_net = st.get('tot_baru', 0) - st.get('tot_tms', 0)
         tot_pct = (tot_net / st.get('tot_c3', 1) * 100.0) if st.get('tot_c3', 0) else 0.0
@@ -2590,7 +2605,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
                 self._style_region_links()
 
         except Exception as e:
-            print(f"Error running comparison analysis: {e}")
+            logging.getLogger(__name__).warning("Error running comparison analysis: %s", e)
 
     def render_comp_table(self, base, target, deltas_kec, d_aktif, d_baru, d_tms, d_dis):
         comp_regions = list(deltas_kec.keys())
@@ -2682,7 +2697,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.spines['bottom'].set_color(grid)
         self.fig_comp_growth.subplots_adjust(left=0.22, right=0.96, top=0.90, bottom=0.10)
         self._set_chart_hover(self.canvas_comp_growth, growth_hover)
-        self.canvas_comp_growth.draw()
+        self.canvas_comp_growth.draw_idle()
 
         # Actual periods are solid; each scenario continues through two future periods.
         ax = self.ax_comp_trend
@@ -2732,7 +2747,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             ax.spines[side].set_visible(False)
         ax.spines['bottom'].set_color(grid)
         self.fig_comp.subplots_adjust(left=0.13, right=0.96, top=0.96, bottom=0.20)
-        self.canvas_comp.draw()
+        self.canvas_comp.draw_idle()
 
     def render_comp_volatility(self, slice_data, deltas_kec, base, target):
         """Memperbarui tabel dan grafik pemeringkatan volatilitas."""
@@ -2845,7 +2860,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.spines['bottom'].set_color(grid)
         self.fig_vol_rank.subplots_adjust(left=0.27, right=0.96, top=0.9, bottom=0.16)
         self._set_chart_hover(self.canvas_vol_rank, rank_hover)
-        self.canvas_vol_rank.draw()
+        self.canvas_vol_rank.draw_idle()
 
         # The table rank identifies each point; the tooltip carries the full values.
         ax = self.ax_vol_matrix
@@ -2914,7 +2929,7 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         ax.spines['left'].set_color(grid)
         self.fig_vol.subplots_adjust(left=0.17, right=0.96, top=0.92, bottom=0.17)
         self._set_chart_hover(self.canvas_vol, hover_targets)
-        self.canvas_vol.draw()
+        self.canvas_vol.draw_idle()
 
     def render_comp_narrative(self, slice_data, base, target, deltas_kec, d_aktif, pct_growth, cqgr, d_baru, d_tms, d_dis,
                               m, c, r2, proj_kons_1, proj_mod_1, proj_agr_1,
@@ -3233,32 +3248,15 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
         if not self.summary_stats:
             return
 
-        proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-        proxy.app_profile       = self._active_profile()
-        proxy.summary_stats     = self.summary_stats
-        proxy.timeline_datasets = self.timeline_datasets
-        proxy.analysis_result   = self.analysis_result
-
-        class _Entry:
-            def __init__(self, txt): self.txt = txt
-            def get(self): return self.txt
-
-        class _Combo:
-            def __init__(self, txt): self.txt = txt
-            def get(self): return self.txt
-
-        class _Txt:
-            def __init__(self): self.t = ""
-            def delete(self, *a): self.t = ""
-            def insert(self, _, text): self.t = text
-
-        periode_label = self.current_period_label()
-        proxy.periode_entry      = _Entry(periode_label)
-        proxy.combo_mode_tahapan = _Combo(self.combo_mode_tahapan.currentText())
-        proxy.txt_laporan        = _Txt()
-        proxy.generate_laporan_eksekutif()
-
-        self.txt_laporan.setPlainText(plain_language(proxy.txt_laporan.t))
+        txt = core.generate_laporan_eksekutif_text(
+            self.summary_stats,
+            self.current_period_label(),
+            app_profile=self._active_profile(),
+            is_non_tahapan=("Non-Tahapan" in self.combo_mode_tahapan.currentText()),
+            analysis_result=self.analysis_result,
+            regions=self._active_region_names() if hasattr(self, '_active_region_names') else None,
+        )
+        self.txt_laporan.setPlainText(plain_language(txt))
         self.report_workspace.invalidate()
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -3338,21 +3336,30 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
 
         temp_dir = tempfile.mkdtemp()
         try:
-            proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-            proxy.app_profile       = self._active_profile()
-            proxy.summary_stats     = self.summary_stats
-            proxy.timeline_datasets = self._dashboard_history()
-            proxy.analysis_result = self._calculate_analysis()
-            proxy.require_consecutive_periods = True
-            proxy.combo_mode_tahapan = self.combo_mode_tahapan
-
-            class _Entry:
-                def __init__(self, txt): self.txt = txt
-                def get(self): return self.txt
-            proxy.periode_entry = _Entry(self.current_period_label())
-
-            chart_paths, proj_metrics = proxy.generate_report_diagrams(temp_dir)
-            proxy._build_python_docx(fn, chart_paths, proj_metrics, self.current_period_label())
+            prof = self._active_profile()
+            periode_lbl = self.current_period_label()
+            history = self._dashboard_history()
+            analysis_res = self._calculate_analysis()
+            chart_paths, proj_metrics, can_project = core.generate_report_diagrams_files(
+                self.summary_stats,
+                temp_dir,
+                app_profile=prof,
+                timeline_datasets=history,
+                periode_label=periode_lbl,
+                require_consecutive_periods=True,
+            )
+            core.build_python_docx_file(
+                fn,
+                self.summary_stats,
+                chart_paths,
+                proj_metrics,
+                periode_lbl,
+                app_profile=prof,
+                is_non_tahapan=("Non-Tahapan" in self.combo_mode_tahapan.currentText()),
+                analysis_result=analysis_res,
+                report_projection_available=can_project,
+                regions=self._active_region_names() if hasattr(self, '_active_region_names') else None,
+            )
 
             reply = QMessageBox.question(self, "Sukses",
                 f"Laporan Word (.docx) berhasil diekspor!\n{fn}\n\nBuka berkas sekarang?",
@@ -3375,45 +3382,16 @@ class MainWindowPDPB(PeriodWorkflow, WorkspacePages, QMainWindow):
             return
 
         try:
-            proxy = core.PDPBConverterApp.__new__(core.PDPBConverterApp)
-            proxy.app_profile       = self._active_profile()
-            proxy.summary_stats     = self.summary_stats
-            proxy.extracted_data    = self.extracted_data
-            proxy.pemilih_awal_dict = self.pemilih_awal_dict
-            proxy.current_file      = self.current_file
-
-            class _Entry:
-                def __init__(self, t): self.t = t
-                def get(self): return self.t
-            proxy.periode_entry = _Entry(self.current_period_label())
-
-            class _Check:
-                def get(self): return False
-            proxy.auto_open_var = _Check()
-
-            class _Lbl:
-                def __init__(self): self.text = ""
-                def config(self, *a, **kw): self.text = kw.get("text", self.text)
-            proxy.status_lbl = _Lbl()
-
-            orig_ask = core.filedialog.asksaveasfilename
-            orig_info = core.messagebox.showinfo
-            orig_error = core.messagebox.showerror
-            core.filedialog.asksaveasfilename = lambda **kw: fn
-            core.messagebox.showinfo = lambda *a, **kw: None
-            core.messagebox.showerror = lambda *a, **kw: None
-            try:
-                proxy.export_to_excel()
-            finally:
-                core.filedialog.asksaveasfilename = orig_ask
-                core.messagebox.showinfo = orig_info
-                core.messagebox.showerror = orig_error
-
-            exported_path = fn if proxy.status_lbl.text.startswith("Berhasil menyimpan file Excel lengkap:") else None
-
-            if not exported_path:
-                QMessageBox.critical(self, "Error", proxy.status_lbl.text or "Ekspor Excel gagal.")
-                return
+            core.export_excel_workbook(
+                fn,
+                self.summary_stats,
+                self.extracted_data,
+                self.pemilih_awal_dict,
+                self.current_period_label(),
+                app_profile=self._active_profile(),
+                current_file=self.current_file,
+                regions=self._active_region_names() if hasattr(self, '_active_region_names') else None,
+            )
 
             reply = QMessageBox.question(self, "Sukses",
                 f"File Excel Lengkap berhasil diekspor!\n{fn}\n\nBuka berkas sekarang?",

@@ -387,8 +387,9 @@ class PeriodLibrary:
             analysis=analysis_from_summary(summary, period, record['path'], state='Final', final_id=identifier,
                                            extracted_data=extracted_data))
         snapshot['reopened_from'] = copy.deepcopy(self.reopened.get(period))
-        old_finals, old_reopened = copy.deepcopy(self.finals), copy.deepcopy(self.reopened)
-        old_forecasts = copy.deepcopy(self.forecasts)
+        had_period = period in self.finals
+        old_reopened_entry = self.reopened.get(period)
+        prev_forecast_len = len(self.forecasts)
         self.finals.setdefault(period, []).append(snapshot)
         self.reopened.pop(period, None)
         # Only future predictions are recorded. Backdated corrections cannot create a hindsight forecast.
@@ -403,8 +404,15 @@ class PeriodLibrary:
         try:
             self.save()
         except Exception:
-            self.finals, self.reopened = old_finals, old_reopened
-            self.forecasts = old_forecasts
+            if had_period:
+                self.finals[period].pop()
+            else:
+                self.finals.pop(period, None)
+            if old_reopened_entry is not None:
+                self.reopened[period] = old_reopened_entry
+            else:
+                self.reopened.pop(period, None)
+            del self.forecasts[prev_forecast_len:]
             raise
         return copy.deepcopy(snapshot)
 
@@ -433,15 +441,37 @@ class PeriodLibrary:
         )
 
     def set_district_note(self, period, region, status, note='', ba_ref=''):
-        if not period or not region:
-            raise ValueError('Periode dan kecamatan harus dipilih.')
+        self.set_district_notes_bulk(period, {region: (status, note, ba_ref)})
+
+    def set_district_notes_bulk(self, period, notes_map):
+        """Simpan seluruh catatan tindak lanjut wilayah pada satu periode dalam satu operasi save."""
+        if not period:
+            raise ValueError('Periode harus dipilih.')
+        if not notes_map:
+            return
         old_notes = copy.deepcopy(self.district_notes)
-        self.district_notes.setdefault(period, {})[region] = dict(
-            status=status.strip() or 'Belum diperiksa',
-            note=note.strip(),
-            ba_ref=ba_ref.strip(),
-            updated_at=datetime.now(timezone(timedelta(hours=8))).isoformat()
-        )
+        now_iso = datetime.now(timezone(timedelta(hours=8))).isoformat()
+        bucket = self.district_notes.setdefault(period, {})
+        for region, payload in notes_map.items():
+            if not region:
+                raise ValueError('Periode dan kecamatan harus dipilih.')
+            if isinstance(payload, dict):
+                status = str(payload.get('status', '') or '').strip()
+                note = str(payload.get('note', '') or '').strip()
+                ba_ref = str(payload.get('ba_ref', '') or '').strip()
+            else:
+                status, note, ba_ref = (str(x or '').strip() for x in payload)
+            if (not status or status == 'Belum diperiksa') and not note and not ba_ref:
+                bucket.pop(region, None)
+            else:
+                bucket[region] = dict(
+                    status=status or 'Belum diperiksa',
+                    note=note,
+                    ba_ref=ba_ref,
+                    updated_at=now_iso,
+                )
+        if not bucket:
+            self.district_notes.pop(period, None)
         try:
             self.save()
         except Exception:

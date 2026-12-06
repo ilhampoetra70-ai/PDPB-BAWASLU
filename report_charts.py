@@ -1,11 +1,6 @@
 """The approved report charts, populated from the active application's data."""
 from pathlib import Path
 
-import matplotlib as mpl
-from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.figure import Figure
-from matplotlib.ticker import FuncFormatter
-
 
 def number(value):
     return f"{value:,.0f}".replace(",", ".")
@@ -44,6 +39,11 @@ def check_labels(fig, bars, labels):
 
 
 def generate_charts(summary, volatility, folder, *, visual=False, history=(), projection=None):
+    import matplotlib as mpl
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    from matplotlib.ticker import FuncFormatter
+
     folder = Path(folder).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     paths = {}

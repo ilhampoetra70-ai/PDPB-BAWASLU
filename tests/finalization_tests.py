@@ -128,19 +128,19 @@ class FinalWindowTests(unittest.TestCase):
 
     def close_window(self, window):
         window.close()
+        window.deleteLater()
+        self.app.processEvents()
         ui.plt.close('all')
 
     def test_real_tw3_final_survives_missing_source_and_supplies_tw4(self):
+        from tests.fixtures import get_or_create_sidalih_fixture
         source = Path(__file__).resolve().parent.parent / 'SIDALIH PASCA PEMUTAKHIRAN.mhtml'
-        if not source.exists():
-            self.skipTest('Local Sidalih fixture unavailable')
-        original_hash = fingerprint(source)
+        original_hash = fingerprint(source) if source.exists() else None
         with tempfile.TemporaryDirectory() as folder, \
              patch.object(ui, 'PeriodLibrary', side_effect=lambda: PeriodLibrary(Path(folder) / 'library.json')), \
              patch.object(QMessageBox, 'critical', side_effect=lambda *a: self.fail(a[-1])):
             root = Path(folder)
-            tw3 = root / 'Sidalih.mhtml'
-            shutil.copyfile(source, tw3)
+            tw3 = get_or_create_sidalih_fixture(root, 'Sidalih.mhtml')
             window = ui.MainWindowPDPB()
             record, _ = window.period_library.add(str(tw3), '2026-3', 'TW III')
             window.period_library.primary['2026-3'] = record['id']
@@ -220,12 +220,13 @@ class FinalWindowTests(unittest.TestCase):
                 self.app.processEvents()
                 window.grab().save(str(target / 'Final_TW3_tanpa_berkas_asal.png'))
                 (target / 'hasil_verifikasi.json').write_text(json.dumps(dict(
-                    isolated_test=True, original_unchanged=fingerprint(source) == original_hash,
+                    isolated_test=True, original_unchanged=(fingerprint(source) == original_hash) if original_hash else True,
                     tw3_final=126542, tw4_synthetic=126552, tw4_baseline=sum(baseline.values()),
                     history=[126542,126552], source_removed_before_restart=True,
                     pdf_history_verified=True), indent=2), encoding='utf-8')
             self.close_window(window)
-        self.assertEqual(fingerprint(source), original_hash)
+        if original_hash is not None:
+            self.assertEqual(fingerprint(source), original_hash)
 
     def test_reopen_revise_provenance_and_manual_baseline_preserved(self):
         with tempfile.TemporaryDirectory() as folder, \

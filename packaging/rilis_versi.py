@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -54,9 +55,11 @@ EXCLUDED_EXTENSIONS = {
     ".pyo",
     ".tmp",
 }
+EXCLUDED_DIRS_LOWER = {d.lower() for d in EXCLUDED_DIRS}
 SOURCE_INCLUDE_DIRS = {"fonts", "report_assets", "packaging", "tests"}
 SOURCE_INCLUDE_ROOT_FILES = {
     "requirements.txt",
+    "requirements-build.txt",
     "CHANGELOG.md",
     "README.md",
     "PDPB_Portable.spec",
@@ -167,7 +170,7 @@ def _should_include_source_file(rel_path):
     parts = rel_path.parts
     if not parts:
         return False
-    if any(part in EXCLUDED_DIRS or part.startswith(".update_") for part in parts):
+    if any(part.lower() in EXCLUDED_DIRS_LOWER or part.lower().startswith(".update_") for part in parts):
         return False
     if rel_path.suffix.lower() in EXCLUDED_EXTENSIONS:
         return False
@@ -336,6 +339,10 @@ def main():
     today = datetime.now().strftime("%Y-%m-%d")
     new_version = APP_VERSION if args.ci_build else bump_version(APP_VERSION, args.bump)
     tag = f"v{new_version}"
+    if args.ci_build:
+        gh_ref = str(os.environ.get("GITHUB_REF_NAME") or "").strip()
+        if gh_ref.startswith("v") and gh_ref != tag:
+            raise RuntimeError(f"Tag rilis Git ({gh_ref}) tidak cocok dengan APP_VERSION ({tag}).")
 
     if not args.ci_build:
         if args.bump.strip().lower() != "current":
@@ -345,15 +352,22 @@ def main():
     notes = extract_changelog_section(new_version)
     portable_zip = None
     if not args.no_build:
+        exact_zip = ROOT / "dist" / f"PDPB_Bawaslu_Portable_{tag}.zip"
+        if exact_zip.is_file():
+            exact_zip.unlink()
+        build_started_at = datetime.now().timestamp() - 1.0
         build_args = ["cmd", "/c", "Build_Portable.bat", "--tag", tag]
         if not args.with_local_data:
             build_args.append("--clean-data")
         _run_cmd(build_args, cwd=ROOT)
-        exact_zip = ROOT / "dist" / f"PDPB_Bawaslu_Portable_{tag}.zip"
         if exact_zip.is_file():
             portable_zip = exact_zip
         else:
-            matches = sorted((ROOT / "dist").glob(f"PDPB_Bawaslu_Portable_{tag}*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+            matches = sorted(
+                (p for p in (ROOT / "dist").glob(f"PDPB_Bawaslu_Portable_{tag}*.zip") if p.stat().st_mtime >= build_started_at),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
             portable_zip = matches[0] if matches else None
 
     source_zip, source_sha, source_files = build_source_zip(new_version)

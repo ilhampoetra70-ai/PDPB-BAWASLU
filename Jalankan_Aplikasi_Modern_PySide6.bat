@@ -12,9 +12,9 @@ echo.
 
 :: 1. Deteksi ketersediaan Python
 python --version >nul 2>&1
-if %errorlevel% neq 0 (
+if !errorlevel! neq 0 (
     py --version >nul 2>&1
-    if %errorlevel% neq 0 (
+    if !errorlevel! neq 0 (
         echo [ERROR] Python tidak ditemukan di komputer ini!
         echo.
         echo Silakan unduh dan pasang Python dari: https://www.python.org/downloads/
@@ -30,10 +30,10 @@ if %errorlevel% neq 0 (
 )
 
 :: 2. Periksa kelengkapan dependensi pustaka (termasuk PySide6)
-echo [1/2] Memeriksa kelengkapan pustaka dependensi (PySide6, OpenPyXL, Docx, ReportLab, Matplotlib)...
-%PY_CMD% -c "import openpyxl,bs4,matplotlib,reportlab,docx,PySide6.QtPdf,PySide6.QtPdfWidgets" >nul 2>&1
+echo [1/2] Memeriksa kelengkapan pustaka dependensi (PySide6, OpenPyXL, Docx, Matplotlib, Pillow, QtAwesome)...
+%PY_CMD% -c "import openpyxl,bs4,matplotlib,docx,PySide6.QtPdf,PySide6.QtPdfWidgets,PIL,qtawesome,lxml" >nul 2>&1
 
-if %errorlevel% equ 0 (
+if !errorlevel! equ 0 (
     echo [OK] Seluruh dependensi modern siap dan terpasang.
 ) else (
     echo.
@@ -43,7 +43,7 @@ if %errorlevel% equ 0 (
     if exist requirements.txt (
         %PY_CMD% -m pip install -r requirements.txt
     ) else (
-        %PY_CMD% -m pip install openpyxl beautifulsoup4 matplotlib reportlab python-docx PySide6
+        %PY_CMD% -m pip install openpyxl beautifulsoup4 matplotlib python-docx PySide6 qtawesome Pillow lxml
     )
     if !errorlevel! neq 0 (
         echo.

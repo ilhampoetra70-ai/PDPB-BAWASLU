@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 import openpyxl
 import docx
 
-import Aplikasi_Rekap_PDPB_Bawaslu as core
+import pdpb_core as core
 import app_profile
 from pdpb_summary import build_summary
 from data_analysis import analyze
@@ -195,10 +195,7 @@ class SidalihHeaderMappingAndExportsTests(unittest.TestCase):
             proxy.auto_open_var = type("_C", (), {"get": lambda self_: False})()
             proxy.status_lbl = type("_L", (), {"text": "", "config": lambda self_, **kw: setattr(self_, "text", kw.get("text", ""))})()
             xlsx_path = tmp_dir / "form_a_prov.xlsx"
-            with patch.object(core.filedialog, "asksaveasfilename", return_value=str(xlsx_path)), \
-                 patch.object(core.messagebox, "showinfo"), \
-                 patch.object(core.messagebox, "showerror"):
-                proxy.export_to_excel()
+            proxy.export_to_excel(str(xlsx_path))
             self.assertTrue(xlsx_path.is_file())
             wb = openpyxl.load_workbook(xlsx_path)
             ws = wb["Form A.DPB3"]
@@ -238,14 +235,17 @@ class SetupWizardAndMainWindowTests(unittest.TestCase):
         dlg.close()
 
     def test_main_window_has_profile_button_and_suppresses_wizard_offscreen(self):
+        from PySide6.QtCore import QSettings
         from PySide6.QtWidgets import QApplication
         import Aplikasi_PDPB_PySide6 as ui
 
         app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
+            prefs = QSettings(str(tmp_dir / "prefs.ini"), QSettings.IniFormat)
             with patch("Aplikasi_PDPB_PySide6.data_directory", return_value=tmp_dir), \
-                 patch("app_profile.data_directory", return_value=tmp_dir):
+                 patch("app_profile.data_directory", return_value=tmp_dir), \
+                 patch.object(ui, "QSettings", return_value=prefs):
                 win = ui.MainWindowPDPB()
                 self.assertTrue(hasattr(win, "btn_profile"))
                 self.assertEqual(win.btn_profile.text().strip(), "Pengaturan Lembaga")

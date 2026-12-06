@@ -511,17 +511,21 @@ class UpdaterTests(unittest.TestCase):
             self.assertFalse(reloaded.auto_check)
             dlg.close()
 
-            win = ui.MainWindowPDPB()
-            self.assertTrue(hasattr(win, "btn_update"))
-            self.assertFalse(win.windowIcon().isNull())
-            self.assertTrue((ROOT / "report_assets" / "app_icon.png").is_file())
-            self.assertTrue((ROOT / "report_assets" / "logo-bawaslu-emblem.png").is_file())
-            self.assertTrue((ROOT / "packaging" / "app.ico").is_file())
-            self.assertIn(app_version.format_version_label(), win.windowTitle())
-            self.assertIn(app_version.format_version_label(), win.btn_update.text())
-            win._maybe_auto_check_updates()
-            self.assertIsNone(win._bg_update_worker)
-            win.close()
+            from period_library import PeriodLibrary
+            with patch.object(ui, "QSettings", return_value=prefs), \
+                 patch.object(ui, "PeriodLibrary", side_effect=lambda: PeriodLibrary(Path(folder) / "library.json")), \
+                 patch.object(ui.MainWindowPDPB, "autoload_initial_file"):
+                win = ui.MainWindowPDPB()
+                self.assertTrue(hasattr(win, "btn_update"))
+                self.assertFalse(win.windowIcon().isNull())
+                self.assertTrue((ROOT / "report_assets" / "app_icon.png").is_file())
+                self.assertTrue((ROOT / "report_assets" / "logo-bawaslu-emblem.png").is_file())
+                self.assertTrue((ROOT / "packaging" / "app.ico").is_file())
+                self.assertIn(app_version.format_version_label(), win.windowTitle())
+                self.assertIn(app_version.format_version_label(), win.btn_update.text())
+                win._maybe_auto_check_updates()
+                self.assertIsNone(win._bg_update_worker)
+                win.close()
 
     def test_security_validation_url_schemes_token_scoping_and_sha256_enforcement(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -8,7 +8,7 @@ interface AboutDialogProps {
 }
 
 export function AboutDialog({ open, state, onClose }: AboutDialogProps) {
-  const version = state?.version || '2.0.0';
+  const version = state?.version || '2.0.1';
   const channel = state?.build_channel || 'Stabil';
   const releaseDate = state?.release_date || '2026';
   const repo = state?.update_repo || 'bawaslu-touna/rekap-pdpb';

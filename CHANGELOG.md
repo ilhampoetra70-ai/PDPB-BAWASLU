@@ -5,6 +5,11 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-07
+### Diperbaiki
+- Menghapus pita batang proporsi panjang (`comp-strip`) pada seluruh pratinjau cetak **Ringkasan 1 Halaman** dan **Laporan Lengkap** agar diagram alasan TMS tampil konsisten dengan dasbor.
+- Memperbaiki penyaringan bagian laporan pada pratinjau agar mematuhi status centang **Rencana uji petik lapangan (1 hal)** saat pengguna menghapus centangnya.
+
 ## [2.0.0] - 2026-12-07
 ### Ditambahkan
 - **Antarmuka Desktop Tauri v2 + Python Analysis Sidecar**: menghadirkan shell desktop modern berbasis Edge WebView2 (`tauri-app/`) yang berkomunikasi secara offline melalui JSON-RPC stdio (`pdpb_sidecar.py`) tanpa memutus kompatibilitas arsip/profil sebelumnya.

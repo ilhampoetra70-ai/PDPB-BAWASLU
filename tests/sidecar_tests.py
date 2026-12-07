@@ -122,6 +122,7 @@ class SidecarSubprocessTests(unittest.TestCase):
         self.assertNotIn('file:///', rep['html'])
         self.assertIn('http://tauri.localhost/assets/report-fonts/', rep['html'])
         self.assertIn('data:image/png;base64,', rep['html'])
+        self.assertNotIn('<div class="comp-strip', rep['html'])
         self.assertLess(len(rep['html']), 300_000)
 
         # Visual (landscape) preview/print rules + auto-fit zoom script
@@ -129,6 +130,7 @@ class SidecarSubprocessTests(unittest.TestCase):
         self.assertIn('@page{size:A4 landscape', rep_vis['html'])
         self.assertIn('set-zoom', rep_vis['html'])
         self.assertIn('Dicetak pada tanggal', rep_vis['html'])
+        self.assertNotIn('<div class="comp-strip', rep_vis['html'])
 
         # Ringkasan 1 Halaman across all 3 designs (no TL;DR, print date present, disabilitas before TPS)
         for des in ('editorial', 'formal', 'visual'):
@@ -140,6 +142,7 @@ class SidecarSubprocessTests(unittest.TestCase):
             self.assertEqual(rep_1h['html'].count('<article class="sheet '), 1)
             self.assertIn('tldr-page', rep_1h['html'])
             self.assertIn('Dicetak pada tanggal', rep_1h['html'])
+            self.assertNotIn('<div class="comp-strip', rep_1h['html'])
             self.assertNotIn('TL;DR', rep_1h['html'])
             self.assertNotIn('&amp;ge;', rep_1h['html'])
             self.assertNotIn('&amp;gt;', rep_1h['html'])
@@ -147,6 +150,22 @@ class SidecarSubprocessTests(unittest.TestCase):
                 rep_1h['html'].index('<dt>Disabilitas</dt>'),
                 rep_1h['html'].index('<dt>Rata-rata / TPS</dt>'),
             )
+
+        # Explicit included_sections must respect unchecked uji_petik
+        rep_no_samp = self.rpc('get_report_html', {
+            'design': 'editorial',
+            'non_stage': True,
+            'included_sections': ['pencocokan', 'tms'],
+        })
+        self.assertNotIn('Rencana uji petik lapangan', rep_no_samp['html'])
+        self.assertNotIn('<div class="comp-strip', rep_no_samp['html'])
+
+        rep_with_samp = self.rpc('get_report_html', {
+            'design': 'editorial',
+            'non_stage': True,
+            'included_sections': ['pencocokan', 'uji_petik'],
+        })
+        self.assertIn('Rencana uji petik lapangan', rep_with_samp['html'])
 
         # Laporan Lengkap with Section Dividers (4 chapters + disabilitas prioritized before TPS)
         rep_div = self.rpc('get_report_html', {

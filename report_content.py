@@ -61,20 +61,6 @@ TMS_COLORS_MAP = {
 }
 
 
-def composition_strip(pairs, total, colors_map, *, compact=False):
-    if not total or total <= 0 or not pairs:
-        return ''
-    segs = ''.join(
-        f'<span class="comp-seg" style="width:{val / total * 100:.2f}%;background:{colors_map.get(lbl, "#64748B")}"></span>'
-        for lbl, val in pairs
-        if val and val > 0
-    )
-    if not segs:
-        return ''
-    cls = 'comp-strip compact' if compact else 'comp-strip'
-    return f'<div class="{cls}">{segs}</div>'
-
-
 def date_text(now):
     now = now.astimezone(WITA)
     return f'{now.day} {MONTHS[now.month - 1]} {now.year}'
@@ -470,7 +456,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
     if 'layanan' in selected_sections:
         selected_sections.discard('layanan')
         selected_sections.update(('tps', 'disabilitas'))
-    if include_sampling and selected_sections not in ({'lembar_pleno'}, {'ringkasan_1_hal'}):
+    if include_sampling and included_sections is None:
         selected_sections.add('uji_petik')
     st, vol = summary, volatility
     regions = list(st.get('per_kec',{}).items())
@@ -848,7 +834,6 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
                 f'<text x="250" y="{y + 12}" font-size="11.2" font-weight="700" fill="#142136">{fmt(val)}</text>'
                 f'<text x="304" y="{y + 12}" font-size="10.8" fill="#475569">{percent(pct_v, 1)}</text>'
             )
-        tms_strip = composition_strip(tms_bars_top, removed, TMS_COLORS_MAP, compact=True)
         tms_svg_h = max(34, 6 + len(tms_bars_top) * 24)
         tms_svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 {tms_svg_h}" style="width:100%;height:auto;display:block">'
                    + (''.join(tms_svg_rows) if tms_svg_rows else '<text x="0" y="18" font-size="11.5" fill="#64748B">Tidak ada catatan TMS</text>')
@@ -883,7 +868,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             f'<div class="add"><b>{fmt(new)}</b><span>Baru</span></div><i>=</i>'
             f'<div><b>{fmt(st.get("tot_hasil") if gross is not None else None)}</b><span>Hasil Hitung</span></div>'
             '</div></div>'
-            f'<div class="tldr-box"><div class="tldr-subhdr">Komposisi Pencoretan (TMS)</div>{tms_strip}{tms_svg}</div>'
+            f'<div class="tldr-box"><div class="tldr-subhdr">Komposisi Pencoretan (TMS)</div>{tms_svg}</div>'
             f'<div class="tldr-box"><div class="tldr-subhdr">Ragam Pemilih Disabilitas</div>{dis_svg}</div>'
             '</div>'
         )
@@ -999,7 +984,7 @@ def build_html(summary, volatility, period, design, charts=None, *, history=(), 
             tms_intro += ' Fokuskan pengecekan lapangan pada bukti kategori terbesar.'
         body = heading('Penyebab pencoretan pemilih (TMS)',tms_intro)
         chart_reasons = reasons if removed is not None else []
-        left = composition_strip(chart_reasons, removed, TMS_COLORS_MAP) + bars(
+        left = bars(
             'alasan-tms',
             [r[0] for r in chart_reasons],
             [r[1] for r in chart_reasons],

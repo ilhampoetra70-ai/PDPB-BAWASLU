@@ -180,7 +180,7 @@ export function UpdateDialog({
       wide
       titleId="dlgUpdateTitle"
       title="Pembaruan Aplikasi"
-      subtitle={`Versi terpasang v${updaterInfo?.current_version || '2.0.0'} · Mode ${modeLabel}`}
+      subtitle={`Versi terpasang v${updaterInfo?.current_version || '2.0.1'} · Mode ${modeLabel}`}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <section className="dropdown-panel" style={{ marginTop: 0 }}>

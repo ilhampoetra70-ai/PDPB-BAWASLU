@@ -3,7 +3,7 @@ import re
 
 APP_NAME = "Rekap PDPB Bawaslu"
 APP_SLUG = "PDPB_Bawaslu"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 RELEASE_DATE = "2026-12-07"
 BUILD_CHANNEL = "stable"
 DEFAULT_UPDATE_REPO = "ilhampoetra70-ai/PDPB-BAWASLU"

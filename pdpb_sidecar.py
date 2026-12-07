@@ -1318,7 +1318,7 @@ class SidecarEngine:
             non_stage=non_stage,
             analysis=self.analysis_result,
             report_context=self._report_context(),
-            include_sampling=True,
+            include_sampling=(included_sections is None),
             included_sections=included_sections,
             profile=self.profile,
             include_dividers=include_dividers,

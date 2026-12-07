@@ -1,6 +1,6 @@
 [package]
 name = "rekap_pdpb_tauri"
-version = "2.0.0"
+version = "2.0.1"
 description = "Aplikasi Rekapitulasi & Pengawasan PDPB Bawaslu (Tauri v2 + Python Sidecar)"
 authors = ["Bawaslu Kabupaten Tojo Una-Una"]
 edition = "2021"

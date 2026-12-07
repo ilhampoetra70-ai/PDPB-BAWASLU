@@ -34,6 +34,8 @@ EXCLUDED_DIRS = {
     ".venv",
     "venv",
     "env",
+    "node_modules",
+    "target",
     "SAMPAH",
     "dokumen",
     "humanizer_copywriting",
@@ -56,13 +58,14 @@ EXCLUDED_EXTENSIONS = {
     ".tmp",
 }
 EXCLUDED_DIRS_LOWER = {d.lower() for d in EXCLUDED_DIRS}
-SOURCE_INCLUDE_DIRS = {"fonts", "report_assets", "packaging", "tests"}
+SOURCE_INCLUDE_DIRS = {"fonts", "report_assets", "packaging", "tests", "tauri-app"}
 SOURCE_INCLUDE_ROOT_FILES = {
     "requirements.txt",
     "requirements-build.txt",
     "CHANGELOG.md",
     "README.md",
     "PDPB_Portable.spec",
+    "PDPB_Sidecar.spec",
 }
 
 
@@ -94,7 +97,36 @@ def update_app_version_file(new_version, release_date, version_file=None):
     if count_ver != 1 or count_date != 1:
         raise RuntimeError(f"Gagal memperbarui APP_VERSION / RELEASE_DATE pada {target}")
     target.write_text(text, encoding="utf-8")
+
+    if version_file is None:
+        _sync_tauri_versions(canonical)
     return canonical
+
+
+def _sync_tauri_versions(canonical):
+    """Keep Tauri frontend/Rust manifests aligned with app_version.py on real bumps."""
+    pkg_json = ROOT / "tauri-app" / "package.json"
+    if pkg_json.is_file():
+        data = json.loads(pkg_json.read_text(encoding="utf-8"))
+        data["version"] = canonical
+        pkg_json.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    tauri_conf = ROOT / "tauri-app" / "src-tauri" / "tauri.conf.json"
+    if tauri_conf.is_file():
+        conf = json.loads(tauri_conf.read_text(encoding="utf-8"))
+        conf["version"] = canonical
+        tauri_conf.write_text(json.dumps(conf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    cargo_toml = ROOT / "tauri-app" / "src-tauri" / "Cargo.toml"
+    if cargo_toml.is_file():
+        cargo_txt = cargo_toml.read_text(encoding="utf-8")
+        cargo_txt, _ = re.subn(
+            r'(?m)^version\s*=\s*"[^"]+"',
+            f'version = "{canonical}"',
+            cargo_txt,
+            count=1,
+        )
+        cargo_toml.write_text(cargo_txt, encoding="utf-8")
 
 
 def update_changelog(new_version, release_date, notes=None, category="Ditambahkan", changelog_path=None):
@@ -172,6 +204,8 @@ def _should_include_source_file(rel_path):
         return False
     if any(part.lower() in EXCLUDED_DIRS_LOWER or part.lower().startswith(".update_") for part in parts):
         return False
+    if rel_path.as_posix() == "tauri-app/index.html":
+        return True
     if rel_path.suffix.lower() in EXCLUDED_EXTENSIONS:
         return False
     if len(parts) == 1:
@@ -331,6 +365,8 @@ def main():
     parser.add_argument("--release-repo", default=DEFAULT_UPDATE_REPO, help="Repositori GitHub target rilis")
     parser.add_argument("--with-local-data", action="store_true", help="Sertakan arsip data lokal pada paket portable (default: bersih)")
     parser.add_argument("--no-build", action="store_true", help="Lewati build portable EXE (hanya source ZIP & latest.json)")
+    parser.add_argument("--engine", choices=["tauri", "pyside6"], default="tauri", help="Target engine paket rilis portable")
+    parser.add_argument("--skip-tauri-build", action="store_true", help="Lewati kompilasi ulang Tauri (pakai biner release yang ada)")
     parser.add_argument("--publish", action="store_true", help="Buat tag Git dan unggah rilis ke GitHub Releases via gh")
     parser.add_argument("--skip-git", action="store_true", help="Lewati git commit/tag/push")
     parser.add_argument("--ci-build", action="store_true", help="Mode build CI (tidak mengubah versi/git, langsung build rilis)")
@@ -356,9 +392,19 @@ def main():
         if exact_zip.is_file():
             exact_zip.unlink()
         build_started_at = datetime.now().timestamp() - 1.0
-        build_args = ["cmd", "/c", "Build_Portable.bat", "--tag", tag]
-        if not args.with_local_data:
-            build_args.append("--clean-data")
+        if args.engine == "tauri":
+            build_args = [
+                sys.executable,
+                str(ROOT / "packaging" / "rilis_tauri_portable.py"),
+                "--tag",
+                tag,
+            ]
+            if args.skip_tauri_build:
+                build_args.append("--skip-tauri-build")
+        else:
+            build_args = ["cmd", "/c", "Build_Portable.bat", "--tag", tag]
+            if not args.with_local_data:
+                build_args.append("--clean-data")
         _run_cmd(build_args, cwd=ROOT)
         if exact_zip.is_file():
             portable_zip = exact_zip

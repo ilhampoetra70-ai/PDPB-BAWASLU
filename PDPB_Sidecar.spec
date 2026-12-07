@@ -20,10 +20,10 @@ a = Analysis(
     [str(root / 'pdpb_sidecar.py')],
     pathex=[str(root)],
     datas=assets,
-    hiddenimports=['saran_docx', 'pdpb_core', 'openpyxl', 'docx', 'bs4', 'lxml'],
+    hiddenimports=['app_updater', 'saran_docx', 'pdpb_core', 'openpyxl', 'docx', 'bs4', 'lxml', 'PIL.ImageFont'],
     excludes=[
         'PySide6', 'PyQt5', 'PyQt6', 'PySide2', 'qtawesome',
-        'matplotlib', 'numpy', 'pandas', 'scipy', 'PIL',
+        'matplotlib', 'numpy', 'pandas', 'scipy',
         'tkinter', '_tkinter', 'reportlab', 'pytest', 'IPython',
     ],
     noarchive=False,

@@ -46,3 +46,33 @@ jobs:
           PDPB_DISABLE_AUTO_UPDATE_CHECK: "1"
           PDPB_DISABLE_SETUP_WIZARD: "1"
         run: python -m unittest discover -s tests -p "*_tests.py" -v
+
+  tauri-check:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: tauri-app/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tauri-app/src-tauri
+
+      - name: Install & build TypeScript frontend
+        working-directory: tauri-app
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check Rust Tauri backend
+        run: cargo check --manifest-path tauri-app/src-tauri/Cargo.toml

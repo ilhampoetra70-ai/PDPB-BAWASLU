@@ -25,7 +25,22 @@ jobs:
             requirements.txt
             requirements-build.txt
 
-      - name: Install dependencies
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: tauri-app/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tauri-app/src-tauri
+
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-build.txt ruff
@@ -36,23 +51,51 @@ jobs:
       - name: Prepare WeasyPrint engine and report fonts
         run: python packaging/siapkan_weasyprint.py
 
-      - name: Run unit tests
+      - name: Run full unit test suite
         env:
           QT_QPA_PLATFORM: offscreen
           PDPB_DISABLE_AUTO_UPDATE_CHECK: "1"
           PDPB_DISABLE_SETUP_WIZARD: "1"
         run: python -m unittest discover -s tests -p "*_tests.py" -v
 
-      - name: Build portable & source release packages
-        run: python packaging/rilis_versi.py current --ci-build
+      - name: Build Tauri v2 desktop binary
+        working-directory: tauri-app
+        run: |
+          npm ci
+          npx tauri build --no-bundle
+
+      - name: Build & self-test portable and source release packages
+        run: python packaging/rilis_versi.py current --ci-build --engine tauri --skip-tauri-build
+
+      - name: Prepare release metadata and notes
+        id: meta
+        shell: pwsh
+        run: |
+          python -c "
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'packaging')
+          import rilis_versi
+          from app_version import APP_VERSION
+          tag = os.environ.get('GITHUB_REF_NAME', '')
+          if not tag.startswith('v'):
+              tag = f'v{APP_VERSION}'
+          notes = rilis_versi.extract_changelog_section(APP_VERSION) or f'Rilis Rekap PDPB Bawaslu {tag}'
+          Path('dist/RELEASE_NOTES.md').write_text(notes + '\n', encoding='utf-8')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'tag={tag}\n')
+          "
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Rekap PDPB Bawaslu ${{ steps.meta.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
           files: |
             dist/PDPB_Bawaslu_Portable_*.zip
             dist/PDPB_Bawaslu_Portable_*.sha256
             dist/PDPB_Bawaslu_Source_*.zip
             dist/PDPB_Bawaslu_Source_*.sha256
             dist/latest.json
-          generate_release_notes: true
+          generate_release_notes: false

@@ -5,6 +5,17 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-07
+### Ditambahkan
+- **Antarmuka Desktop Tauri v2 + Python Analysis Sidecar**: menghadirkan shell desktop modern berbasis Edge WebView2 (`tauri-app/`) yang berkomunikasi secara offline melalui JSON-RPC stdio (`pdpb_sidecar.py`) tanpa memutus kompatibilitas arsip/profil sebelumnya.
+- **Ambil Data Langsung Portal Sidalih (WebView Terisolasi + Sesi 24 Jam)**: dialog **Buka Data** di header menyediakan pilihan ambil dari file lokal maupun jendela Portal Sidalih mandiri dengan dukungan penggabungan multi-tab dan sesi sementara 24 jam tanpa menyimpan kata sandi atau kunci OTP.
+- **Input Periode Manual & Modul Pembaruan Aplikasi**: formulir input data periode manual (dengan salin-tempel Excel) serta menu **Pembaruan Aplikasi** dengan notifikasi non-intrusif di header/sidebar.
+- **Laporan Resmi ASD-STE100 & Surat Saran `.docx`**: desain **Ringkasan 1 Halaman**, pembagi 4 bab, komposisi alasan TMS terurut dengan warna terbedakan, penanda tanggal cetak pada setiap halaman, serta modul ekspor Surat Saran Perbaikan (`saran_docx.py`).
+
+### Diperbaiki
+- Memastikan penutupan aplikasi total (*clean exit*) menghentikan jendela sekunder serta proses anak `pdpb_sidecar.py` tanpa proses menggantung di Task Manager.
+- Melengkapi metadata penerbit resmi Windows (*Bawaslu Provinsi Sulawesi Tengah*) dan menghapus flag penonaktifan `msSmartScreenProtection` pada browser WebView2.
+
 ## [1.2.0] - 2026-12-06
 ### Ditambahkan
 - Menambahkan tombol **Tentang Aplikasi** dan dialog informasi aplikasi berstandar ASD-STE100.

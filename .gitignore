@@ -6,6 +6,7 @@
 # 1. Berkas Data Mentah & Rekapitulasi (Sensitif / Volume Besar)
 *.mhtml
 *.html
+!tauri-app/index.html
 *.htm
 *.xlsx
 *.xls
@@ -30,6 +31,8 @@ Laporan_*
 *.jpeg
 *.svg
 !report_assets/*.png
+!tauri-app/src-tauri/icons/*.png
+!tauri-app/public/assets/*.png
 
 # 4. Berkas Python & Lingkungan Eksekusi
 __pycache__/
@@ -78,3 +81,6 @@ audit/
 dokumen/
 humanizer_copywriting/
 data/
+tauri-app/node_modules/
+tauri-app/dist/
+tauri-app/src-tauri/target/

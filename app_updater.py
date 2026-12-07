@@ -714,8 +714,17 @@ def inspect_local_zip(zip_path, current_version=APP_VERSION, mode=None):
             all_names = [m.filename for m in archive.infolist() if not m.is_dir()]
             rel_names = _strip_common_zip_prefix(all_names)
             rel_set = set(rel_names)
-            has_portable = "PDPB_Bawaslu.exe" in rel_set and any(n.startswith("_internal/") for n in rel_names)
-            has_unpacked = "Aplikasi_PDPB_PySide6.py" in rel_set and "app_version.py" in rel_set
+            has_pyside_portable = "PDPB_Bawaslu.exe" in rel_set and any(n.startswith("_internal/") for n in rel_names)
+            has_tauri_portable = "rekap-pdpb.exe" in rel_set and (
+                "pdpb-sidecar.exe" in rel_set
+                or "sidecar/pdpb-sidecar.exe" in rel_set
+                or any(n.startswith("_internal/") for n in rel_names)
+            )
+            has_portable = has_pyside_portable or has_tauri_portable
+            has_unpacked = (
+                ("Aplikasi_PDPB_PySide6.py" in rel_set or "pdpb_sidecar.py" in rel_set)
+                and "app_version.py" in rel_set
+            )
 
             if has_portable and not has_unpacked:
                 zip_mode = "portable"
@@ -726,7 +735,7 @@ def inspect_local_zip(zip_path, current_version=APP_VERSION, mode=None):
             else:
                 raise UpdateError(
                     "Isi berkas ZIP tidak dikenali sebagai paket pembaruan Rekap PDPB Bawaslu "
-                    "(tidak ditemukan PDPB_Bawaslu.exe/_internal maupun Aplikasi_PDPB_PySide6.py)."
+                    "(tidak ditemukan berkas aplikasi portable maupun sumber aplikasi)."
                 )
 
             if zip_mode != active_mode:
@@ -853,14 +862,21 @@ def _unwrap_payload_dir(extracted_dir):
 
 def _validate_payload(payload_dir, mode):
     if mode == "portable":
-        if not (payload_dir / "PDPB_Bawaslu.exe").is_file() or not (payload_dir / "_internal").is_dir():
+        has_pyside = (payload_dir / "PDPB_Bawaslu.exe").is_file() and (payload_dir / "_internal").is_dir()
+        has_tauri = (payload_dir / "rekap-pdpb.exe").is_file() and (
+            (payload_dir / "pdpb-sidecar.exe").is_file()
+            or (payload_dir / "sidecar" / "pdpb-sidecar.exe").is_file()
+            or (payload_dir / "_internal").is_dir()
+        )
+        if not (has_pyside or has_tauri):
             raise UpdateError(
-                "Paket pembaruan portable tidak lengkap (PDPB_Bawaslu.exe atau folder _internal tidak ditemukan)."
+                "Paket pembaruan portable tidak lengkap (berkas utama atau folder pendukung tidak ditemukan)."
             )
     else:
-        if not (payload_dir / "Aplikasi_PDPB_PySide6.py").is_file() or not (payload_dir / "app_version.py").is_file():
+        has_entry = (payload_dir / "Aplikasi_PDPB_PySide6.py").is_file() or (payload_dir / "pdpb_sidecar.py").is_file()
+        if not has_entry or not (payload_dir / "app_version.py").is_file():
             raise UpdateError(
-                "Paket pembaruan unpacked tidak lengkap (Aplikasi_PDPB_PySide6.py atau app_version.py tidak ditemukan)."
+                "Paket pembaruan unpacked tidak lengkap (berkas utama atau app_version.py tidak ditemukan)."
             )
 
 
@@ -1045,7 +1061,7 @@ try {
             $payloadNames[$child.Name.ToLowerInvariant()] = $true
         }
     }
-    $portableCoreNames = @('pdpb_bawaslu.exe', '_internal', 'licenses', 'manifest.json', 'baca_dulu.txt', 'changelog.md')
+    $portableCoreNames = @('pdpb_bawaslu.exe', 'rekap-pdpb.exe', 'pdpb-sidecar.exe', 'sidecar', '_internal', 'licenses', 'manifest.json', 'baca_dulu.txt', 'changelog.md')
 
     foreach ($existing in @(Get-ChildItem -LiteralPath $appDir -Force)) {
         if (Is-ProtectedItem $existing.Name $protectedNames $protectedExts) {
@@ -1147,9 +1163,12 @@ catch {
 '''
 
 
-def _relaunch_command(app_dir, mode):
+def _relaunch_command(app_dir, mode, entry_exe=None):
     if mode == "portable":
-        return str(Path(app_dir) / "PDPB_Bawaslu.exe"), []
+        exe_name = entry_exe or "PDPB_Bawaslu.exe"
+        return str(Path(app_dir) / exe_name), []
+    if entry_exe:
+        return str(entry_exe), []
     py = Path(sys.executable)
     pythonw = py.with_name("pythonw.exe")
     exe = str(pythonw if pythonw.is_file() else py)
@@ -1164,6 +1183,7 @@ def launch_update_helper(
     parent_pid=None,
     relaunch=True,
     wait_for_completion=False,
+    entry_exe=None,
 ):
     """Write an out-of-directory PowerShell swap plan and execute it."""
     target_dir = Path(app_dir or app_install_dir()).resolve()
@@ -1176,20 +1196,34 @@ def launch_update_helper(
     result_path = state / "last_update_result.json"
     log_path = state / "updater.log"
 
+    payload_root = Path(staged.payload_dir).resolve()
+    if staged.mode == "portable":
+        if entry_exe:
+            portable_entry = Path(entry_exe).name
+        elif (payload_root / "rekap-pdpb.exe").is_file() and not (payload_root / "PDPB_Bawaslu.exe").is_file():
+            portable_entry = "rekap-pdpb.exe"
+        else:
+            portable_entry = "PDPB_Bawaslu.exe"
+        entry_check = portable_entry
+        relaunch_target = portable_entry
+    else:
+        entry_check = "Aplikasi_PDPB_PySide6.py" if (payload_root / "Aplikasi_PDPB_PySide6.py").is_file() else "app_version.py"
+        relaunch_target = entry_exe
+
     if relaunch:
-        relaunch_exe, relaunch_args = _relaunch_command(target_dir, staged.mode)
+        relaunch_exe, relaunch_args = _relaunch_command(target_dir, staged.mode, entry_exe=relaunch_target)
     else:
         relaunch_exe, relaunch_args = "", []
 
     plan = {
         "mode": staged.mode,
         "app_dir": str(target_dir),
-        "payload_dir": str(Path(staged.payload_dir).resolve()),
+        "payload_dir": str(payload_root),
         "staging_dir": str(Path(staged.staging_dir).resolve()),
         "from_version": normalize_version(current_version),
         "to_version": normalize_version(staged.info.version),
         "parent_pid": int(os.getpid() if parent_pid is None else parent_pid),
-        "entry_check": "PDPB_Bawaslu.exe" if staged.mode == "portable" else "Aplikasi_PDPB_PySide6.py",
+        "entry_check": entry_check,
         "protected_names": sorted(_protected_names_for_mode(staged.mode)),
         "protected_extensions": sorted(USER_DATA_EXTENSIONS),
         "result_path": str(result_path),

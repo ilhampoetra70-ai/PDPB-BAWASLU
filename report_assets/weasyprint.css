@@ -12,7 +12,7 @@ body.visual #report-header,body.visual #report-footer{width:263mm}
 #report-footer .page-number{white-space:nowrap;flex:none}
 #report-footer .page-number::after{content:counter(page) ' / ' counter(pages)}
 .sheet>.running,.sheet>footer{display:none!important}
-.paper,.visual .paper{display:block!important;width:auto!important;height:auto!important;min-height:0!important;padding:0!important;margin:0!important;box-shadow:none!important;break-inside:auto!important;page-break-inside:auto!important;break-after:page}
+.paper,.visual .paper{display:block!important;overflow:visible!important;width:auto!important;height:auto!important;min-height:0!important;padding:0!important;margin:0!important;box-shadow:none!important;break-inside:auto!important;page-break-inside:auto!important;break-after:page}
 .paper:last-child{break-after:auto}
 .page-content{display:block;min-height:0}
 .paper h1,.paper h2,.paper h3{break-after:avoid}
@@ -22,7 +22,7 @@ body.visual #report-header,body.visual #report-footer{width:263mm}
 .data-table tfoot{display:table-row-group}
 .data-table tr{break-inside:avoid}
 .paper .data-table th{overflow-wrap:normal!important;word-break:normal;hyphens:none}
-.report-disclaimer,.signature,.scope-note,.archive-meta{break-inside:avoid}
+.report-disclaimer,.signature,.scope-note,.archive-meta,.appendix-note{break-inside:avoid}
 .visual-split{break-inside:avoid}
 .linear .visual-split{display:block!important;break-inside:auto}
 .linear .visual-column{margin-bottom:16px}

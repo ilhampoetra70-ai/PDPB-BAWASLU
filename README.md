@@ -1,58 +1,93 @@
 # Rekap PDPB Bawaslu
 
-Aplikasi desktop untuk mengolah rekap data Sidalih, mencocokkan perhitungan Pemilih Awal–TMS–Baru, memantau perubahan antartriwulan, menguji petik wilayah prioritas, menyimpan arsip final berversi, dan menyusun laporan pengawasan PDPB (PDF/Cetak, Word `.docx`, Surat Saran Perbaikan `.docx`, dan Excel `.xlsx`) secara **100% offline** untuk Bawaslu Provinsi dan Kabupaten/Kota se-Sulawesi Tengah.
+Aplikasi desktop ini mengolah data rekapitulasi Sidalih secara **100% offline** untuk Bawaslu Provinsi dan Kabupaten/Kota se-Sulawesi Tengah. Aplikasi mencocokkan angka Pemilih Awal, TMS, dan Pemilih Baru secara otomatis. Selain itu, aplikasi menguji petik wilayah prioritas, menyimpan arsip final berversi, dan menyusun laporan pengawasan PDPB.
 
-## Arsitektur & Susunan Repositori
+## Fungsi Utama
 
-Aplikasi menggunakan arsitektur **Tauri v2 (Edge WebView2 + Rust)** dengan backend analisis **Python stdio JSON-RPC sidecar**:
+- **Pengambilan Data:** Tombol **Buka Data** menerima berkas lokal (`.mhtml`, `.html`, `.htm`, `.pdpb`), data langsung dari Portal Sidalih, dan input periode manual.
+- **Pemeriksaan Data dan Uji Petik:** Mesin analisis melakukan pencocokan angka dan mendeteksi wilayah dengan penduduk minimal 3.000 jiwa yang mencatat 0 kematian. Sistem juga memeriksa kepadatan TPS (di atas 300 atau 500 pemilih), menyusun sampel uji petik berstrata, dan mencatat hal yang perlu diperiksa sesuai Berita Acara.
+- **Perbandingan dan Arsip Final:** Sistem membandingkan riwayat antartriwulan, menghitung tingkat perubahan, dan membuat perkiraan garis lurus. Pengguna dapat membuka revisi final berversi dan mencadangkan semua periode ke dalam arsip `.zip`.
+- **Laporan dan Pembaruan Aplikasi:** Aplikasi menyediakan pratinjau cetak A4 (`Ringkasan 1 Halaman`, `Lembar Pleno`, atau `Laporan Lengkap`) dan ekspor berkas Word (`.docx`) atau Excel (`.xlsx`). Modul pembaruan menampilkan notifikasi ringan dan memperbarui aplikasi dari `GitHub Releases` dalam satu klik.
 
-- `tauri-app/`: antarmuka desktop React + TypeScript (`src/`) dan shell Rust/Tauri (`src-tauri/`).
-- `pdpb_sidecar.py`: backend JSON-RPC stdio yang menghubungkan antarmuka Tauri dengan mesin analisis Python.
-- `pdpb_core.py`, `pdpb_summary.py`, `data_analysis.py`, `saran_docx.py`: parser Sidalih, perhitungan rekapitulasi, analisis pengawasan (prioritas wilayah, skrining 0 kematian, kepadatan TPS Pemilu 300 / Pilkada 500, uji petik berstrata, kuadran volatilitas), serta generator Word/Excel/Surat Saran.
-- `period_library.py`, `period_backup.py`, `app_profile.py`: manajemen arsip periode & versi final, cadangan/pemulihan ZIP, dan preset 14 wilayah Bawaslu se-Sulawesi Tengah.
-- `report_content.py` & `report_assets/`: generator HTML/CSS cetak A4 berstandar ASD-STE100 (Editorial tenang, Resmi lembaga, Paparan visual, serta Ringkasan 1 Halaman).
-- `app_version.py` & `app_updater.py`: manajemen Semantic Versioning serta modul pembaruan aplikasi 1-klik (GitHub Releases & ZIP offline dengan verifikasi SHA-256).
-- `packaging/`: skrip rilis & pengemasan Tauri Portable (`rilis_tauri_portable.py`, `rilis_versi.py`, `version_info.py`, `app.ico`).
-- `Jalankan_Aplikasi_Tauri.bat` & `Rilis_Versi.bat`: pintasan peluncur aplikasi desktop dan perintah rilis.
-- `tests/`: rangkaian unit test & integrasi otomatis.
+## Arsitektur dan Struktur Repositori
 
-> **Catatan Arsip Versi Lama:** Kode antarmuka PySide6 terakhir tetap tersimpan utuh pada Git tag [`v1.2.0`](https://github.com/ilhampoetra70-ai/PDPB-BAWASLU/releases/tag/v1.2.0).
+Aplikasi menggunakan **Tauri v2** (`Edge WebView2` dan `Rust`) sebagai antarmuka utama dan sidecar `Python` `JSON-RPC` sebagai mesin analisis.
 
-## Cara Menjalankan (Pengembangan & Pengguna)
+| Berkas atau Folder | Fungsi |
+| :--- | :--- |
+| `tauri-app/` | Kode antarmuka React, TypeScript (`src/`), dan shell Rust (`src-tauri/`). |
+| `pdpb_sidecar.py` | Layanan `JSON-RPC` stdio yang menghubungkan antarmuka Tauri dengan modul analisis Python. |
+| `pdpb_core.py`, `pdpb_summary.py`, `data_analysis.py`, `saran_docx.py` | Parser Sidalih, modul pencocokan rekapitulasi, skrining pengawasan, dan generator laporan Word atau Excel. |
+| `period_library.py`, `period_backup.py`, `app_profile.py`, `app_paths.py`, `app_language.py` | Pengelola arsip periode, cadangan `.zip`, profil 14 wilayah Sulawesi Tengah, jalur direktori, dan kamus bahasa lugas. |
+| `report_content.py`, `report_assets/` | Generator laporan HTML/CSS cetak A4 berstandar `ASD-STE100` beserta aset gambarnya. |
+| `app_version.py`, `app_updater.py` | Pengelola versi SemVer dan pembaru aplikasi dari `GitHub Releases` atau paket `.zip` offline. |
+| `PDPB_Sidecar.spec`, `packaging/` | Konfigurasi `PyInstaller` dan skrip pengemasan rilis Tauri Portable (`rilis_tauri_portable.py`, `rilis_versi.py`, `version_info.py`, `app.ico`). |
+| `Jalankan_Aplikasi_Tauri.bat`, `Rilis_Versi.bat` | Pintasan peluncur aplikasi desktop dan skrip pembuat paket rilis. |
+| `tests/` | Kumpulan pengujian unit dan integrasi otomatis Python. |
+
+> **CATATAN:** Kode antarmuka PySide6 lama tetap tersimpan utuh pada Git tag [`v1.2.0`](https://github.com/ilhampoetra70-ai/PDPB-BAWASLU/releases/tag/v1.2.0).
+
+## Prasyarat Sistem
+
+### Pengguna Akhir (Windows Portable)
+- Sistem operasi Windows 10 atau Windows 11 64-bit.
+- Runtime `Microsoft Edge WebView2` (tersedia secara bawaan pada Windows 11).
+
+### Pengembang (Mode Lokal)
+- `Python` 3.11 atau lebih baru.
+- `Node.js` 20 atau lebih baru.
+- `Rust` dan `Cargo` versi stabil terbaru.
+
+## Prosedur Menjalankan Aplikasi
 
 ### 1. Paket Portable Windows (Pengguna Akhir)
-Unduh `PDPB_Bawaslu_Portable_vX.Y.Z.zip` dari [GitHub Releases](https://github.com/ilhampoetra70-ai/PDPB-BAWASLU/releases), ekstrak ke folder yang dapat ditulisi, lalu jalankan `PDPB_Bawaslu.exe`. Data periode disimpan otomatis di subfolder `./data/` dan tetap terjaga saat melakukan pembaruan lewat menu **Pembaruan Aplikasi**.
+
+1. Unduh berkas `PDPB_Bawaslu_Portable_vX.Y.Z.zip` dari halaman [GitHub Releases](https://github.com/ilhampoetra70-ai/PDPB-BAWASLU/releases).
+2. Ekstrak seluruh isi arsip ke folder yang memiliki izin tulis.
+3. Klik dua kali `PDPB_Bawaslu.exe` untuk menjalankan aplikasi.
+
+> **PERHATIAN:** Jangan jalankan `PDPB_Bawaslu.exe` langsung dari dalam arsip `.zip` atau dari folder khusus baca.
+
+> **CATATAN:** Aplikasi menyimpan data periode pada subfolder `./data/`. Data tersebut tetap aman saat Anda memperbarui aplikasi lewat menu **Pembaruan Aplikasi**.
 
 ### 2. Mode Pengembangan Lokal
-1. Siapkan lingkungan Python dan pasang dependensi:
+
+1. Buat lingkungan virtual `Python` lalu pasang semua dependensi proyek.
    ```powershell
    python -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-build.txt
    ```
-2. Pasang dependensi frontend & jalankan aplikasi Tauri:
+2. Masuk ke folder `tauri-app`, pasang dependensi frontend, lalu jalankan mode pengembangan.
    ```powershell
    cd tauri-app
    npm install
    npm run tauri dev
    ```
-   Atau klik dua kali `Jalankan_Aplikasi_Tauri.bat` setelah build (`npx tauri build --no-bundle`).
+3. Jika sudah menjalankan `npx tauri build --no-bundle`, jalankan `Jalankan_Aplikasi_Tauri.bat` untuk membuka aplikasi langsung.
 
-## Fitur Utama
+## Prosedur Pengujian dan Rilis
 
-- **Ambil Data Fleksibel:** tombol **Buka Data** mendukung unggah berkas lokal (`.mhtml`, `.html`, `.htm`, `.pdpb`), pengambilan langsung dari **Portal Sidalih** (jendela browser terisolasi dengan dukungan multi-tab dan sesi sementara 24 jam tanpa menyimpan kata sandi/OTP), maupun **Input Periode Manual**.
-- **Pemeriksaan & Uji Petik:** skrining otomatis ketidaksesuaian angka, desa/kecamatan berpenduduk >= 3.000 dengan 0 kematian, kepadatan TPS (> 300 / > 500), alokasi sampel uji petik berstrata, dan catatan tindak lanjut berreferensi Berita Acara.
-- **Perbandingan & Arsip Final:** analisis rentang antartriwulan, proyeksi regresi linier, pembukaan perbaikan final berversi, serta cadangan seluruh periode dalam arsip `.zip`.
-- **Laporan Resmi & Pembaruan 1-Klik:** pratinjau cetak A4 langsung (`Ringkasan 1 Halaman`, `Lembar Pleno`, atau `Laporan Lengkap` dengan bagian yang dapat dipilih), ekspor Word/Excel, serta notifikasi pembaruan non-intrusif dari GitHub Releases.
+1. Jalankan pemeriksa kode `Python` dengan `ruff`.
+   ```powershell
+   ruff check .
+   ```
+2. Jalankan seluruh pengujian otomatis `Python`.
+   ```powershell
+   python -m unittest discover -s tests -p "*_tests.py" -v
+   ```
+3. Periksa kompilasi antarmuka `TypeScript` dan kode `Rust` di dalam folder `tauri-app`.
+   ```powershell
+   cd tauri-app
+   npm run build
+   cargo check --manifest-path src-tauri/Cargo.toml
+   ```
+4. Buat paket rilis Tauri Portable dan arsip kode sumber dari folder utama repositori.
+   ```powershell
+   Rilis_Versi.bat current
+   ```
 
-## Pengujian & Rilis
+## Keamanan dan Privasi Data
 
-```powershell
-# Lint kode Python
-ruff check .
-
-# Jalankan seluruh pengujian otomatis Python
-python -m unittest discover -s tests -p "*_tests.py" -v
-
-# Bangun paket rilis Tauri Portable & Source ZIP
-Rilis_Versi.bat current
-```
+- Semua pengolahan data pemilih, analisis wilayah, dan penyusunan laporan berjalan 100% secara offline di komputer pengguna.
+- Jendela Portal Sidalih berjalan dalam sesi terisolasi selama 24 jam tanpa menyimpan kata sandi atau kode OTP.
+- Modul pembaruan memverifikasi nilai hash `SHA-256` dari paket rilis sebelum memperbarui berkas aplikasi.

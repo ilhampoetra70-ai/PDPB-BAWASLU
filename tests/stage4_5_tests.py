@@ -20,11 +20,9 @@ from tests.fixtures import get_or_create_sidalih_fixture
 
 
 class Stage4And5Tests(unittest.TestCase):
-    def test_pdpb_core_and_ui_cold_imports_exclude_tkinter_reportlab_qtcharts(self):
+    def test_pdpb_core_and_sidecar_cold_imports_exclude_gui_packages(self):
         env = os.environ.copy()
-        env["QT_QPA_PLATFORM"] = "offscreen"
         env["PDPB_DISABLE_AUTO_UPDATE_CHECK"] = "1"
-        env["PDPB_DISABLE_SETUP_WIZARD"] = "1"
 
         core_code = (
             "import sys, pdpb_core; "
@@ -34,13 +32,12 @@ class Stage4And5Tests(unittest.TestCase):
         res1 = subprocess.run([sys.executable, "-c", core_code], cwd=str(ROOT), env=env, capture_output=True, text=True, check=False)
         self.assertEqual(res1.returncode, 0, res1.stderr or res1.stdout)
 
-        ui_code = (
-            "import sys, Aplikasi_PDPB_PySide6 as ui; "
-            "assert ui.HAS_QTCHARTS is False; "
-            "bad = [m for m in ('tkinter', 'reportlab', 'PySide6.QtCharts') if m in sys.modules]; "
-            "assert not bad, f'Unexpected modules on UI import: {bad}'"
+        sidecar_code = (
+            "import sys, pdpb_sidecar; "
+            "bad = [m for m in ('tkinter', 'reportlab', 'matplotlib', 'PySide6', 'PySide6.QtCharts') if m in sys.modules]; "
+            "assert not bad, f'Unexpected modules on pdpb_sidecar import: {bad}'"
         )
-        res2 = subprocess.run([sys.executable, "-c", ui_code], cwd=str(ROOT), env=env, capture_output=True, text=True, check=False)
+        res2 = subprocess.run([sys.executable, "-c", sidecar_code], cwd=str(ROOT), env=env, capture_output=True, text=True, check=False)
         self.assertEqual(res2.returncode, 0, res2.stderr or res2.stdout)
 
     def test_period_library_set_district_notes_bulk_saves_once(self):
@@ -120,12 +117,19 @@ class Stage4And5Tests(unittest.TestCase):
             self.assertIn("BADAN PENGAWAS PEMILIHAN UMUM PROVINSI SULAWESI TENGAH", xml)
 
     def test_spec_and_assets_slimming(self):
-        spec_text = (ROOT / "PDPB_Portable.spec").read_text(encoding="utf-8")
-        self.assertIn("'backends':['QtAgg']", spec_text.replace(" ", ""))
-        for excluded in ("'tkinter'", "'reportlab'", "'PySide6.QtCharts'"):
+        spec_text = (ROOT / "PDPB_Sidecar.spec").read_text(encoding="utf-8")
+        for excluded in ("'tkinter'", "'reportlab'", "'PySide6'", "'matplotlib'"):
             self.assertIn(excluded, spec_text)
-        for removed_css in ("editorial.css", "formal.css", "visual.css"):
-            self.assertFalse((ROOT / "report_assets" / removed_css).exists())
+        for removed_asset in (
+            "editorial.css",
+            "formal.css",
+            "visual.css",
+            "chevron-down-dark.png",
+            "chevron-down-light.png",
+            "chevron-up-dark.png",
+            "chevron-up-light.png",
+        ):
+            self.assertFalse((ROOT / "report_assets" / removed_asset).exists())
 
 
 if __name__ == "__main__":

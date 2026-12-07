@@ -64,7 +64,6 @@ SOURCE_INCLUDE_ROOT_FILES = {
     "requirements-build.txt",
     "CHANGELOG.md",
     "README.md",
-    "PDPB_Portable.spec",
     "PDPB_Sidecar.spec",
 }
 
@@ -363,9 +362,7 @@ def main():
     parser.add_argument("--note", action="append", default=[], help="Catatan perubahan (dapat diulang)")
     parser.add_argument("--category", default="Ditambahkan", help="Kategori catatan pada CHANGELOG.md")
     parser.add_argument("--release-repo", default=DEFAULT_UPDATE_REPO, help="Repositori GitHub target rilis")
-    parser.add_argument("--with-local-data", action="store_true", help="Sertakan arsip data lokal pada paket portable (default: bersih)")
     parser.add_argument("--no-build", action="store_true", help="Lewati build portable EXE (hanya source ZIP & latest.json)")
-    parser.add_argument("--engine", choices=["tauri", "pyside6"], default="tauri", help="Target engine paket rilis portable")
     parser.add_argument("--skip-tauri-build", action="store_true", help="Lewati kompilasi ulang Tauri (pakai biner release yang ada)")
     parser.add_argument("--publish", action="store_true", help="Buat tag Git dan unggah rilis ke GitHub Releases via gh")
     parser.add_argument("--skip-git", action="store_true", help="Lewati git commit/tag/push")
@@ -392,19 +389,14 @@ def main():
         if exact_zip.is_file():
             exact_zip.unlink()
         build_started_at = datetime.now().timestamp() - 1.0
-        if args.engine == "tauri":
-            build_args = [
-                sys.executable,
-                str(ROOT / "packaging" / "rilis_tauri_portable.py"),
-                "--tag",
-                tag,
-            ]
-            if args.skip_tauri_build:
-                build_args.append("--skip-tauri-build")
-        else:
-            build_args = ["cmd", "/c", "Build_Portable.bat", "--tag", tag]
-            if not args.with_local_data:
-                build_args.append("--clean-data")
+        build_args = [
+            sys.executable,
+            str(ROOT / "packaging" / "rilis_tauri_portable.py"),
+            "--tag",
+            tag,
+        ]
+        if args.skip_tauri_build:
+            build_args.append("--skip-tauri-build")
         _run_cmd(build_args, cwd=ROOT)
         if exact_zip.is_file():
             portable_zip = exact_zip

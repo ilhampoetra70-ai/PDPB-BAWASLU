@@ -5,9 +5,16 @@ import math
 from pathlib import Path
 
 from data_analysis import sections as analysis_sections, quarter, quarter_name
-from report_charts import number, decimal
 from app_language import DIVISION_NAME
 from app_profile import default_profile
+
+
+def number(value):
+    return f"{value:,.0f}".replace(",", ".")
+
+
+def decimal(value, places=2):
+    return f"{value:.{places}f}".replace(".", ",")
 
 ROOT = Path(__file__).resolve().parent
 DESIGNS = {

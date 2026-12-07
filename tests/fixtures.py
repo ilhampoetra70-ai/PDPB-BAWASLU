@@ -114,3 +114,56 @@ def get_or_create_sidalih_fixture(temp_dir, filename="SIDALIH_SYNTHETIC_TW3.mhtm
         shutil.copyfile(local, dest)
         return dest
     return write_synthetic_sidalih_mhtml(dest)
+
+
+def fixture():
+    """Return a balanced synthetic 12-kecamatan summary dict for analysis and library tests."""
+    import pdpb_core as core
+
+    rows = {}
+    for i, (name, _) in enumerate(core.DEFAULT_KECAMATAN):
+        new, removed = 25 + i, 20 + i
+        rows[name] = dict(
+            c3=1000,
+            tms_sum=removed,
+            total_baru=new,
+            total_kpu=1005,
+            baru_lk=new // 2 + (i % 2),
+            baru_pr=new - (new // 2 + (i % 2)),
+            ubah_lk=1,
+            ubah_pr=2,
+            hasil_form_a=1005,
+            diff=0,
+            tps=3,
+            lk=505,
+            pr=500,
+            total_ubah=3,
+            tms_list=[2, 1, 0, removed - 3, 0, 0, 0, 0, removed],
+            dis_list=[4, 1, 2, 1, 1, 1, 10],
+        )
+    result = dict(per_kec=rows, kec_names=list(rows), discrepancies=[])
+    for key, column in [
+        ("tot_c3", "c3"),
+        ("tot_kpu", "total_kpu"),
+        ("tot_hasil", "hasil_form_a"),
+        ("tot_diff", "diff"),
+        ("tot_baru", "total_baru"),
+        ("tot_tms", "tms_sum"),
+        ("tot_tps", "tps"),
+        ("tot_lk", "lk"),
+        ("tot_pr", "pr"),
+        ("tot_ubah", "total_ubah"),
+        ("tot_baru_lk", "baru_lk"),
+        ("tot_baru_pr", "baru_pr"),
+        ("tot_ubah_lk", "ubah_lk"),
+        ("tot_ubah_pr", "ubah_pr"),
+    ]:
+        result[key] = sum(row[column] for row in rows.values())
+    result["tot_dis_cats"] = [sum(row["dis_list"][i] for row in rows.values()) for i in range(7)]
+    result["tot_tms_cats"] = [sum(row["tms_list"][i] for row in rows.values()) for i in range(9)]
+    result.update(
+        tot_meninggal=result["tot_tms_cats"][0],
+        tot_ganda=result["tot_tms_cats"][1],
+        tot_pindah=result["tot_tms_cats"][3],
+    )
+    return result

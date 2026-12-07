@@ -22,7 +22,7 @@ import app_profile
 from pdpb_summary import build_summary
 from data_analysis import analyze
 from report_content import DISCLAIMER, build_disclaimer, build_html
-from supervision_tools import build_saran_perbaikan_docx
+from saran_docx import build_saran_perbaikan_docx
 
 
 def _synthetic_prov_html() -> str:
@@ -206,51 +206,6 @@ class SidalihHeaderMappingAndExportsTests(unittest.TestCase):
             data_rows = [ws.cell(row=r, column=2).value for r in range(15, 28)]
             self.assertEqual(len([v for v in data_rows if v]), 13)
             wb.close()
-
-
-class SetupWizardAndMainWindowTests(unittest.TestCase):
-    def test_setup_wizard_provinsi_and_kabkota_selection(self):
-        from PySide6.QtWidgets import QApplication
-        from setup_wizard import SetupWizardDialog
-
-        app = QApplication.instance() or QApplication([])
-        dlg = SetupWizardDialog(is_first_run=True)
-        dlg.btn_level_prov.click()
-        prof = dlg.selected_profile()
-        self.assertEqual(prof.scope_id, "prov_sulteng")
-        self.assertEqual(len(prof.expected_regions), 13)
-        self.assertEqual(prof.office_address, "")
-
-        dlg.btn_level_kab.click()
-        idx = dlg.combo_kabkota.findData("kota_palu")
-        self.assertGreaterEqual(idx, 0)
-        dlg.combo_kabkota.setCurrentIndex(idx)
-        dlg.edit_address.setText("Jl. Balaikota No. 1, Palu")
-        prof_palu = dlg.selected_profile()
-        self.assertEqual(prof_palu.scope_id, "kota_palu")
-        self.assertEqual(len(prof_palu.expected_regions), 8)
-        self.assertEqual(prof_palu.office_address, "Jl. Balaikota No. 1, Palu")
-        self.assertIn("KOTA PALU", dlg.lbl_kop_preview.text())
-        self.assertIn("Jl. Balaikota No. 1, Palu", dlg.lbl_kop_preview.text())
-        dlg.close()
-
-    def test_main_window_has_profile_button_and_suppresses_wizard_offscreen(self):
-        from PySide6.QtCore import QSettings
-        from PySide6.QtWidgets import QApplication
-        import Aplikasi_PDPB_PySide6 as ui
-
-        app = QApplication.instance() or QApplication([])
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
-            prefs = QSettings(str(tmp_dir / "prefs.ini"), QSettings.IniFormat)
-            with patch("Aplikasi_PDPB_PySide6.data_directory", return_value=tmp_dir), \
-                 patch("app_profile.data_directory", return_value=tmp_dir), \
-                 patch.object(ui, "QSettings", return_value=prefs):
-                win = ui.MainWindowPDPB()
-                self.assertTrue(hasattr(win, "btn_profile"))
-                self.assertEqual(win.btn_profile.text().strip(), "Pengaturan Lembaga")
-                win._maybe_run_setup_wizard()  # Should safely no-op in offscreen
-                win.close()
 
 
 if __name__ == "__main__":

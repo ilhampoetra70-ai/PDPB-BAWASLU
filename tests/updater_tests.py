@@ -487,46 +487,6 @@ class UpdaterTests(unittest.TestCase):
                 "PDPB_Bawaslu_Portable_v1.0.1.zip",
             )
 
-    def test_update_dialog_and_main_window_offscreen_smoke(self):
-        os.environ["QT_QPA_PLATFORM"] = "offscreen"
-        os.environ["PDPB_DISABLE_AUTO_UPDATE_CHECK"] = "1"
-        from PySide6.QtCore import QSettings
-        from PySide6.QtWidgets import QApplication
-        import Aplikasi_PDPB_PySide6 as ui
-        from update_dialog import UpdateDialog
-
-        app = QApplication.instance() or QApplication([])
-        self.assertIsNotNone(app)
-
-        with tempfile.TemporaryDirectory() as folder:
-            prefs = QSettings(str(Path(folder) / "prefs.ini"), QSettings.IniFormat)
-            dlg = UpdateDialog(preferences=prefs, current_version="1.0.0", install_mode="unpacked", install_dir=ROOT)
-            self.assertIn("v1.0.0", dlg.windowTitle())
-            dlg.edit_repo.setText("bawaslu/pdpb-test")
-            dlg.chk_auto_check.setChecked(False)
-            cfg = dlg._collect_config_from_inputs()
-            app_updater.save_update_config(cfg, prefs)
-            reloaded = app_updater.load_update_config(preferences=prefs, app_dir=ROOT)
-            self.assertEqual(reloaded.repo, "bawaslu/pdpb-test")
-            self.assertFalse(reloaded.auto_check)
-            dlg.close()
-
-            from period_library import PeriodLibrary
-            with patch.object(ui, "QSettings", return_value=prefs), \
-                 patch.object(ui, "PeriodLibrary", side_effect=lambda: PeriodLibrary(Path(folder) / "library.json")), \
-                 patch.object(ui.MainWindowPDPB, "autoload_initial_file"):
-                win = ui.MainWindowPDPB()
-                self.assertTrue(hasattr(win, "btn_update"))
-                self.assertFalse(win.windowIcon().isNull())
-                self.assertTrue((ROOT / "report_assets" / "app_icon.png").is_file())
-                self.assertTrue((ROOT / "report_assets" / "logo-bawaslu-emblem.png").is_file())
-                self.assertTrue((ROOT / "packaging" / "app.ico").is_file())
-                self.assertIn(app_version.format_version_label(), win.windowTitle())
-                self.assertIn(app_version.format_version_label(), win.btn_update.text())
-                win._maybe_auto_check_updates()
-                self.assertIsNone(win._bg_update_worker)
-                win.close()
-
     def test_security_validation_url_schemes_token_scoping_and_sha256_enforcement(self):
         with tempfile.TemporaryDirectory() as folder:
             base = Path(folder)
@@ -620,10 +580,11 @@ class UpdaterTests(unittest.TestCase):
                 app_updater.cleanup_old_update_artifacts(app_dir=app_dir, state_dir=state_dir)
             self.assertTrue((app_dir / ".update_backup_20261205_000000").is_dir())
 
-            # 7) siapkan_portable excludes update/token and update/manifest_url
-            siapkan_text = (ROOT / "packaging" / "siapkan_portable.py").read_text(encoding="utf-8")
-            self.assertIn("update/token", siapkan_text)
-            self.assertIn("update/manifest_url", siapkan_text)
+            # 7) Portable Tauri packaging always creates a clean data directory without leaking secrets
+            tauri_rel_text = (ROOT / "packaging" / "rilis_tauri_portable.py").read_text(encoding="utf-8")
+            self.assertNotIn("preferences.ini", tauri_rel_text)
+            self.assertNotIn("updater_settings.json", tauri_rel_text)
+            self.assertIn("PeriodLibrary(data_dir", tauri_rel_text)
 
 
 if __name__ == "__main__":

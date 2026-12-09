@@ -30,6 +30,7 @@ export interface PeriodRecord {
   revision: string;
   path: string;
   filename: string;
+  added_at?: string | null;
   status: string;
   is_primary: boolean;
   is_active: boolean;

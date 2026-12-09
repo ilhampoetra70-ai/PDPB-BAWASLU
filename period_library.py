@@ -253,7 +253,8 @@ class PeriodLibrary:
             raise ValueError('Berkas ini masih dipakai draf periode lain. Simpan berkas triwulan baru dengan nama berbeda.')
         record = {"id": uuid.uuid4().hex, "path": path, "period": period,
                   "revision": revision.strip() or Path(path).stem,
-                  "sha256": fingerprint(path)}
+                  "sha256": fingerprint(path),
+                  "added_at": datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")}
         if self.portable:
             record['original_path'] = original_path
         self.records.append(record)
@@ -380,7 +381,8 @@ class PeriodLibrary:
         identifier = uuid.uuid4().hex
         snapshot = dict(id=identifier, period=period, revision=len(self.finals.get(period, [])) + 1,
             finalized_at=datetime.now(timezone(timedelta(hours=8))).isoformat(), note=note.strip(),
-            source=dict(record_id=record['id'], path=record['path'], sha256=record['sha256'], kind=source_kind),
+            source=dict(record_id=record['id'], path=record['path'], sha256=record['sha256'], kind=source_kind,
+                        added_at=record.get('added_at')),
             baseline_source=copy.deepcopy(self.baseline_sources.get(period, {'kind': 'manual'})),
             extracted_data=copy.deepcopy(extracted_data), pemilih_awal_dict=copy.deepcopy(baseline),
             summary=copy.deepcopy(summary), parsed_metadata=copy.deepcopy(metadata or {}),

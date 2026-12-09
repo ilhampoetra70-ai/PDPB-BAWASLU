@@ -5,6 +5,13 @@ Format penomoran versi mengikuti [Semantic Versioning](https://semver.org/): `MA
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-09
+### Ditambahkan
+- Menambahkan pencatatan waktu masuk (`added_at`, zona waktu WITA) pada pustaka periode dan menampilkan kolom **Waktu Masuk** di halaman **Pustaka & Arsip**.
+
+### Diperbarui
+- Membersihkan berkas lama Tkinter/PySide6/WeasyPrint dari repositori aktif (tetap tersimpan di tag `v1.2.0`) dan menyelaraskan dokumentasi `README.md` dengan standar ASD-STE100 bahasa Indonesia.
+
 ## [2.0.1] - 2026-12-07
 ### Diperbaiki
 - Menghapus pita batang proporsi panjang (`comp-strip`) pada seluruh pratinjau cetak **Ringkasan 1 Halaman** dan **Laporan Lengkap** agar diagram alasan TMS tampil konsisten dengan dasbor.

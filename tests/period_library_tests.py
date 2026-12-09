@@ -21,6 +21,8 @@ class PeriodLibraryTest(unittest.TestCase):
             library = PeriodLibrary(root / "library.json")
             first, _ = library.add(a, "2026-4", "revisi A")
             second, _ = library.add(b, "2026-4", "revisi B")
+            self.assertIn("added_at", first)
+            self.assertTrue(first["added_at"].endswith("+08:00"))
             library.primary["2026-4"] = first["id"]
             library.active = "2026-4"
             library.baselines["2026-4"] = {"AMPANA KOTA": 123}
@@ -29,6 +31,7 @@ class PeriodLibraryTest(unittest.TestCase):
             reopened = PeriodLibrary(root / "library.json")
             self.assertEqual(len(reopened.records), 2)
             self.assertEqual(reopened.primary_record("2026-4")["id"], first["id"])
+            self.assertEqual(reopened.primary_record("2026-4")["added_at"], first["added_at"])
             self.assertEqual(reopened.active, "2026-4")
             self.assertEqual(reopened.baselines["2026-4"]["AMPANA KOTA"], 123)
             self.assertEqual(reopened.status(second), "Siap")

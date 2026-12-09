@@ -30,6 +30,27 @@ export function fmtSigned(value: number | null | undefined): string {
   return '0';
 }
 
+const dateTimeFmt = new Intl.DateTimeFormat('id-ID', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'Asia/Makassar',
+});
+
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
+  const parts = dateTimeFmt.formatToParts(parsed);
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('day')} ${get('month')} ${get('year')}, ${get('hour')}:${get('minute')} WITA`;
+}
+
 export function titleCase(name: string): string {
   return (name || '')
     .toLowerCase()

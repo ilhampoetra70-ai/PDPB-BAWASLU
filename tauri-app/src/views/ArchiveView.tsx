@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AppState } from '../types';
-import { fmtInt } from '../utils/format';
+import { fmtDateTime, fmtInt } from '../utils/format';
 
 interface ArchiveViewProps {
   state: AppState;
@@ -99,12 +99,13 @@ export function ArchiveView({
 
         {state.periods.length > 0 ? (
           <div className="table-wrapper" style={{ marginBottom: 14 }}>
-            <table className="pdpb-table" style={{ minInlineSize: 660 }}>
+            <table className="pdpb-table" style={{ minInlineSize: 780 }}>
               <thead>
                 <tr>
                   <th style={{ textAlign: 'left' }}>Periode</th>
                   <th style={{ textAlign: 'left' }}>Revisi</th>
                   <th style={{ textAlign: 'left' }}>Berkas Sumber</th>
+                  <th style={{ textAlign: 'left' }}>Waktu Masuk</th>
                   <th style={{ textAlign: 'left' }}>Status</th>
                   <th>Pemilih Final</th>
                   <th style={{ textAlign: 'right' }}>Aksi</th>
@@ -116,6 +117,13 @@ export function ArchiveView({
                     <th scope="row">{rec.period_label}</th>
                     <td style={{ textAlign: 'left' }}>{rec.revision}</td>
                     <td style={{ textAlign: 'left' }}>{rec.filename}</td>
+                    <td
+                      className="num"
+                      style={{ textAlign: 'left', whiteSpace: 'nowrap', color: 'var(--ink-soft)' }}
+                      title={rec.added_at || undefined}
+                    >
+                      {fmtDateTime(rec.added_at)}
+                    </td>
                     <td style={{ textAlign: 'left' }}>
                       <span className={`pill ${rec.is_final ? 'pill-success' : ''}`}>
                         {rec.status} {rec.is_final ? `· Final v${rec.final_revision ?? 1}` : ''}
